@@ -235,6 +235,11 @@ def health_check():
     )
 
 
+@app.get("/api/storage/status", response_model=StorageConfigInfo)
+def storage_status():
+    return get_disk_capacity_info()
+
+
 # ==============================================================================
 # RESUMABLE, IDEMPOTENT CHUNKED UPLOAD ENDPOINTS (UP TO 10 GB)
 # ==============================================================================
@@ -432,17 +437,21 @@ async def upload_resumable_chunk(
                 detail=f"chunk_index {chunk_index} di luar rentang (0..{total_chunks - 1}).",
             )
 
+        offset = chunk_index * chunk_size_bytes
+        expected_length = min(chunk_size_bytes, total_bytes - offset)
+        if expected_length <= 0 or len(data) != expected_length:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Ukuran chunk {chunk_index} tidak valid: diterima {len(data)} bytes, "
+                    f"diharapkan {expected_length} bytes."
+                ),
+            )
+
         if chunk_index == 0 and not _validate_video_magic_bytes(data[:64]):
             raise HTTPException(
                 status_code=400,
                 detail="Berkas ditolak: header biner bukan kontainer video MP4/MOV/WebM/MKV yang valid.",
-            )
-
-        offset = chunk_index * chunk_size_bytes
-        if offset + len(data) > total_bytes:
-            raise HTTPException(
-                status_code=413,
-                detail="Ukuran potongan melebihi total ukuran berkas yang dideklarasikan.",
             )
 
         with open(p_path, "r+b") as pf:
@@ -635,7 +644,9 @@ async def upload_video(file: UploadFile = File(...)):
 @app.post("/api/probe", response_model=VideoMetadata)
 def probe_existing_video(video_path: str = Form(...)):
     try:
-        return probe_video(video_path)
+        return probe_video(_validate_managed_media_path(video_path, "video sumber"))
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -684,15 +695,23 @@ def transcribe_endpoint(
     audio_path: str = Form(...),
     language: str = Form("id"),
     use_cache: bool = Form(True),
+    groq_api_key: Optional[str] = Form(None),
+    gemini_api_key: Optional[str] = Form(None),
 ):
     try:
         segments, cache_hit = transcribe_indonesian_audio_with_meta(
-            audio_path, language=language, use_cache=use_cache
+            _validate_managed_media_path(audio_path, "audio sumber"),
+            language=language,
+            use_cache=use_cache,
+            groq_api_key=groq_api_key,
+            gemini_api_key=gemini_api_key,
         )
         return {
             "segments": [s.model_dump() if hasattr(s, "model_dump") else s.dict() for s in segments],
             "cache_hit": cache_hit,
         }
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -706,6 +725,8 @@ def analyze_moments_endpoint(req: AnalyzeMomentsRequest):
             max_duration=req.max_duration,
             sensitivity=req.sensitivity,
             use_gemini=req.use_gemini,
+            groq_api_key=req.groq_api_key,
+            gemini_api_key=req.gemini_api_key,
             preserve_chronological_order=req.preserve_chronological_order,
         )
     except Exception as e:
@@ -714,7 +735,8 @@ def analyze_moments_endpoint(req: AnalyzeMomentsRequest):
 
 @app.post("/api/render-clip")
 def render_clip_endpoint(req: RenderClipRequest):
-    if not os.path.exists(req.source_video_path):
+    source_video_path = _validate_managed_media_path(req.source_video_path, "video sumber")
+    if not os.path.exists(source_video_path):
         raise HTTPException(status_code=404, detail="Berkas sumber video tidak ditemukan.")
     if req.end_time <= req.start_time:
         raise HTTPException(status_code=400, detail="Waktu selesai harus lebih besar dari waktu mulai.")
@@ -743,7 +765,7 @@ def render_clip_endpoint(req: RenderClipRequest):
     try:
         if req.preserve_original or req.aspect_ratio == "original":
             rendered = render_auto_split_segment(
-                source_video=req.source_video_path,
+                source_video=source_video_path,
                 output_path=out_path,
                 start_time=req.start_time,
                 end_time=req.end_time,
@@ -752,7 +774,7 @@ def render_clip_endpoint(req: RenderClipRequest):
             )
         else:
             rendered = render_reframe_clip(
-                source_video=req.source_video_path,
+                source_video=source_video_path,
                 output_path=out_path,
                 start_time=req.start_time,
                 end_time=req.end_time,
@@ -769,20 +791,29 @@ def render_clip_endpoint(req: RenderClipRequest):
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        if ass_path and os.path.exists(ass_path):
+            try:
+                os.remove(ass_path)
+            except OSError:
+                pass
 
 
 @app.post("/api/jobs", response_model=JobStatusResponse)
 def create_job(req: JobCreateRequest):
-    if not os.path.exists(req.source_video_path):
+    source_video_path = _validate_managed_media_path(req.source_video_path, "video sumber")
+    if not os.path.exists(source_video_path):
         raise HTTPException(
             status_code=404,
-            detail=f"Source video tidak ditemukan: {req.source_video_path}",
+            detail=f"Source video tidak ditemukan: {source_video_path}",
         )
     if req.split_mode == "auto_split" and req.target_segment_duration < 3.0:
         raise HTTPException(
             status_code=400,
             detail="Target durasi segmen Auto Split minimal 3 detik.",
         )
+    if source_video_path != req.source_video_path:
+        req = req.model_copy(update={"source_video_path": source_video_path})
     return start_background_job(req)
 
 

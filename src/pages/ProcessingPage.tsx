@@ -21,8 +21,8 @@ import { PageRoute, Project } from '../types';
 
 interface ProcessingPageProps {
   project: Project;
-  onCancelJob: (projectId: string) => void;
-  onRetryJob: (projectId: string) => void;
+  onCancelJob: (projectId: string) => Promise<void>;
+  onRetryJob: (projectId: string) => Promise<void>;
   onNavigate: (route: PageRoute) => void;
 }
 
@@ -74,6 +74,16 @@ export const ProcessingPage: React.FC<ProcessingPageProps> = ({
 
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
+  const [pendingAction, setPendingAction] = useState<'cancel' | 'retry' | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const handleAction = async (action: 'cancel' | 'retry') => {
+    if (pendingAction) return;
+    setPendingAction(action);
+    setActionError(null);
+    try { await (action === 'cancel' ? onCancelJob(project.id) : onRetryJob(project.id)); }
+    catch (error) { setActionError(error instanceof Error ? error.message : 'Tindakan gagal. Coba lagi.'); }
+    finally { setPendingAction(null); }
+  };
 
   useEffect(() => {
     if (!isRunning) return;
@@ -86,7 +96,7 @@ export const ProcessingPage: React.FC<ProcessingPageProps> = ({
   // Elapsed calculations
   const createdMs = Date.parse(project.createdAt) || nowMs;
   const updatedMs = Date.parse(project.updatedAt) || nowMs;
-  const elapsedSeconds = Math.max(1, Math.floor((nowMs - createdMs) / 1000));
+  const elapsedSeconds = Math.max(0, Math.floor(((isRunning ? nowMs : updatedMs) - createdMs) / 1000));
   const secondsSinceLastUpdate = Math.max(0, Math.floor((nowMs - updatedMs) / 1000));
 
   // Compute dynamic ETA
@@ -242,7 +252,7 @@ export const ProcessingPage: React.FC<ProcessingPageProps> = ({
     <div className="min-h-[calc(100vh-4rem)] bg-[#0E1013] text-neutral-100 flex flex-col justify-center items-center px-4 py-8">
       <div className="w-full max-w-xl space-y-6">
         {/* Top Mini Header Navigation */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => onNavigate('dashboard')}
@@ -387,7 +397,7 @@ export const ProcessingPage: React.FC<ProcessingPageProps> = ({
             </div>
 
             {/* Visual Bar */}
-            <div className="w-full h-3 bg-neutral-900 border border-neutral-800 rounded-full overflow-hidden p-0.5">
+            <div role="progressbar" aria-label="Pemrosesan video" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0, Math.min(100, project.progress))} className="w-full h-3 bg-neutral-900 border border-neutral-800 rounded-full overflow-hidden p-0.5">
               <motion.div
                 initial={{ width: 0 }}
                 animate={{ width: `${project.progress}%` }}
@@ -405,7 +415,7 @@ export const ProcessingPage: React.FC<ProcessingPageProps> = ({
             </div>
 
             {/* Elapsed Time & ETA Clock Banner */}
-            <div className="flex items-center justify-between text-xs font-mono text-neutral-400 pt-1">
+            <div className="flex flex-wrap gap-2 items-center justify-between text-xs font-mono text-neutral-400 pt-1">
               <div className="flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-neutral-500" />
                 <span>Waktu Berjalan:</span>
@@ -425,14 +435,16 @@ export const ProcessingPage: React.FC<ProcessingPageProps> = ({
 
           {/* Action Buttons Section */}
           <div className="pt-2">
+            {actionError && <p role="alert" className="mb-3 p-3 rounded border border-red-800 text-xs text-red-200">{actionError}</p>}
             {isRunning && (
               <button
                 type="button"
-                onClick={() => onCancelJob(project.id)}
+                onClick={() => void handleAction('cancel')}
+                disabled={pendingAction !== null}
                 className="w-full py-3 rounded-xl border border-red-500/40 bg-red-950/20 hover:bg-red-950/40 text-red-300 text-sm font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
               >
                 <XCircle className="w-4 h-4 text-red-400" />
-                <span>Hentikan Proses (Batalkan)</span>
+                <span>{pendingAction === 'cancel' ? 'Membatalkan...' : 'Hentikan Proses (Batalkan)'}</span>
               </button>
             )}
 
@@ -451,11 +463,12 @@ export const ProcessingPage: React.FC<ProcessingPageProps> = ({
                 )}
                 <button
                   type="button"
-                  onClick={() => onRetryJob(project.id)}
+                  onClick={() => void handleAction('retry')}
+                  disabled={pendingAction !== null}
                   className="w-full py-3 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-white text-sm font-bold shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <RefreshCw className="w-4 h-4" />
-                  <span>Ulangi Proses (Retry)</span>
+                  <span>{pendingAction === 'retry' ? 'Mengulang...' : 'Ulangi Proses (Retry)'}</span>
                 </button>
               </div>
             )}
@@ -465,7 +478,7 @@ export const ProcessingPage: React.FC<ProcessingPageProps> = ({
                 <div className="p-3.5 rounded-xl bg-emerald-950/40 border border-emerald-800 text-xs text-emerald-200 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    <span className="font-semibold">Semua klip berhasil diproses &amp; siap diunduh!</span>
+                    <span className="font-semibold">{project.clips.length ? `${project.clips.filter((clip) => clip.isRendered).length} dari ${project.clips.length} klip siap diunduh. Tinjau hasil di Workspace.` : 'Pemrosesan selesai tanpa kandidat klip.'}</span>
                   </div>
                 </div>
 
@@ -497,6 +510,8 @@ export const ProcessingPage: React.FC<ProcessingPageProps> = ({
           <button
             type="button"
             onClick={() => setShowTechnicalDetails((v) => !v)}
+            aria-expanded={showTechnicalDetails}
+            aria-controls="processing-logs"
             className="w-full px-4 py-3 flex items-center justify-between text-xs font-mono text-neutral-400 hover:text-white transition-colors cursor-pointer bg-[#14161A]"
           >
             <div className="flex items-center gap-2">
@@ -513,6 +528,7 @@ export const ProcessingPage: React.FC<ProcessingPageProps> = ({
           <AnimatePresence>
             {showTechnicalDetails && (
               <motion.div
+                id="processing-logs"
                 initial={{ height: 0, opacity: 0 }}
                 animate={{ height: 'auto', opacity: 1 }}
                 exit={{ height: 0, opacity: 0 }}
@@ -553,7 +569,7 @@ export const ProcessingPage: React.FC<ProcessingPageProps> = ({
                       ? project.logs
                       : ['[INFO] Menunggu inisialisasi pipeline video...']
                     ).map((line, i) => (
-                      <div key={i} className="leading-relaxed">
+                      <div key={i} className="leading-relaxed break-all">
                         {line}
                       </div>
                     ))}

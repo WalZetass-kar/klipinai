@@ -29,6 +29,7 @@ import {
 import { SUBTITLE_PRESETS } from '../data/demoData';
 import { HelpGuide } from '../components/HelpGuide';
 import { DetailVideoView } from '../components/DetailVideoView';
+import { useNavigationGuard } from '../hooks/useNavigationGuard';
 import {
   api,
   ProjectCreationOptions,
@@ -39,6 +40,7 @@ import {
 interface NewProjectPageProps {
   defaultAspectRatio: AspectRatio;
   defaultPreset: SubtitlePresetId;
+  defaultChunkSizeMb?: number;
   storageConfig?: StorageConfigInfo | null;
   groqConfigured?: boolean;
   onUploadSubmit: (
@@ -49,6 +51,7 @@ interface NewProjectPageProps {
       targetDurationRange: '15-30' | '30-60' | '60-90';
       subtitlePreset: SubtitlePresetId;
       chunkSizeMb?: number;
+      signal?: AbortSignal;
       onControlReady?: (handle: UploadControlHandle) => void;
       onProgress?: (info: UploadProgressInfo) => void;
     } & ProjectCreationOptions
@@ -62,6 +65,7 @@ interface NewProjectPageProps {
       subtitlePreset: SubtitlePresetId;
       cookiesTxt?: string;
       proxyUrl?: string;
+      signal?: AbortSignal;
     } & ProjectCreationOptions
   ) => Promise<void>;
   onNavigate: (route: PageRoute) => void;
@@ -132,6 +136,7 @@ function formatEtaHuman(seconds: number | null): string {
 export const NewProjectPage: React.FC<NewProjectPageProps> = ({
   defaultAspectRatio,
   defaultPreset,
+  defaultChunkSizeMb = 8,
   storageConfig: initialStorageConfig,
   groqConfigured,
   onUploadSubmit,
@@ -145,12 +150,13 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
   const [storageInfo, setStorageInfo] = useState<StorageConfigInfo | null>(
     initialStorageConfig || null
   );
+  const [storageError, setStorageError] = useState<string | null>(null);
 
   // File & URL state
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [probedDuration, setProbedDuration] = useState<number | null>(null);
   const [isCheckingFile, setIsCheckingFile] = useState(false);
-  const [chunkSizeMb, setChunkSizeMb] = useState<number>(8);
+  const [chunkSizeMb, setChunkSizeMb] = useState<number>(defaultChunkSizeMb);
   const [sourceUrl, setSourceUrl] = useState('');
   const [cookiesTxt, setCookiesTxt] = useState('');
   const [proxyUrl, setProxyUrl] = useState('');
@@ -174,7 +180,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
   const [minDurationSeconds, setMinDurationSeconds] = useState<number>(30);
   const [maxDurationSeconds, setMaxDurationSeconds] = useState<number>(60);
   const [subtitlePreset, setSubtitlePreset] = useState<SubtitlePresetId>(defaultPreset);
-  const [cropMode, setCropMode] = useState<'blur_background' | 'center_crop' | 'fit_bars' | 'none'>('blur_background');
+  const [cropMode, setCropMode] = useState<'blur_background' | 'center_crop' | 'smart_speaker_track' | 'fit_bars' | 'none'>('smart_speaker_track');
   const [hookConfig, setHookConfig] = useState<HookConfig>({
     style: '3-baris',
     scale: 1.0,
@@ -190,6 +196,19 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
 
   const [validationError, setValidationError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const submissionRef = useRef<AbortController | null>(null);
+  const selectionVersion = useRef(0);
+  const probeCleanup = useRef<(() => void) | null>(null);
+  useNavigationGuard(isSubmitting, 'Unggahan atau permintaan masih berjalan. Tinggalkan halaman? Pilih berkas yang sama untuk melanjutkan unggahan nanti.');
+  useEffect(() => () => {
+    submissionRef.current?.abort();
+    selectionVersion.current++;
+    probeCleanup.current?.();
+  }, []);
+  useEffect(() => () => {
+    if (previewObjectUrl?.startsWith('blob:')) URL.revokeObjectURL(previewObjectUrl);
+  }, [previewObjectUrl]);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cookiesFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -197,19 +216,20 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
   useEffect(() => {
     if (initialStorageConfig) {
       setStorageInfo(initialStorageConfig);
+      setStorageError(null);
     } else {
       api
         .getStorageStatus()
-        .then((s) => setStorageInfo(s))
-        .catch(() => {});
+        .then((s) => { setStorageInfo(s); setStorageError(null); })
+        .catch((error) => setStorageError(error instanceof Error ? error.message : 'Status penyimpanan tidak tersedia.'));
     }
   }, [initialStorageConfig]);
 
   // Effective configured limit in bytes (bounded by server disk capacity, default 10 GB)
   const effectiveMaxUploadBytes =
-    storageInfo?.effectiveMaxUploadBytes || 10 * 1024 * 1024 * 1024;
+    storageInfo?.effectiveMaxUploadBytes ?? 10 * 1024 * 1024 * 1024;
   const effectiveMaxUploadGb =
-    storageInfo?.effectiveMaxUploadGb ||
+    storageInfo?.effectiveMaxUploadGb ??
     Number((effectiveMaxUploadBytes / (1024 * 1024 * 1024)).toFixed(2));
   const freeDiskGb = storageInfo?.freeDiskGb ?? null;
 
@@ -258,19 +278,27 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
     }
   }, [durationRange]);
 
-  const probeLocalVideoDuration = (file: File) => {
+  const probeLocalVideoDuration = (file: File, version: number) => {
     try {
       const objectUrl = URL.createObjectURL(file);
       const tempVideo = document.createElement('video');
       tempVideo.preload = 'metadata';
-      tempVideo.onloadedmetadata = () => {
-        if (tempVideo.duration && isFinite(tempVideo.duration) && tempVideo.duration > 0) {
-          setProbedDuration(Math.round(tempVideo.duration * 100) / 100);
-        }
+      const cleanup = () => {
+        tempVideo.onloadedmetadata = null;
+        tempVideo.onerror = null;
+        tempVideo.removeAttribute('src');
+        tempVideo.load();
         URL.revokeObjectURL(objectUrl);
       };
+      probeCleanup.current = cleanup;
+      tempVideo.onloadedmetadata = () => {
+        if (version === selectionVersion.current && tempVideo.duration && isFinite(tempVideo.duration) && tempVideo.duration > 0) {
+          setProbedDuration(Math.round(tempVideo.duration * 100) / 100);
+        }
+        cleanup();
+      };
       tempVideo.onerror = () => {
-        URL.revokeObjectURL(objectUrl);
+        cleanup();
       };
       tempVideo.src = objectUrl;
     } catch {
@@ -279,6 +307,12 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
   };
 
   const validateAndSelectFile = async (rawFile: File) => {
+    if (submissionRef.current || isCancelling) return;
+    const version = ++selectionVersion.current;
+    probeCleanup.current?.();
+    setSelectedFile(null);
+    setPreviewObjectUrl(null);
+    setIsCheckingFile(false);
     setValidationError(null);
     setProbedDuration(null);
 
@@ -311,13 +345,14 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
     setIsCheckingFile(true);
     try {
       await rawFile.slice(0, Math.min(64, rawFile.size)).arrayBuffer();
+      if (version !== selectionVersion.current) return;
       if (previewObjectUrl && previewObjectUrl.startsWith('blob:')) {
         URL.revokeObjectURL(previewObjectUrl);
       }
       const objUrl = URL.createObjectURL(rawFile);
       setPreviewObjectUrl(objUrl);
       setSelectedFile(rawFile);
-      probeLocalVideoDuration(rawFile);
+      probeLocalVideoDuration(rawFile, version);
 
       if (!title.trim()) {
         const cleanName = rawFile.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
@@ -329,13 +364,14 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
         setViewMode('detail');
       }
     } catch {
+      if (version !== selectionVersion.current) return;
       setSelectedFile(null);
       setPreviewObjectUrl(null);
       setValidationError(
         `Berkas "${rawFile.name}" tidak dapat dibaca oleh browser (NotReadableError). Pastikan berkas tersimpan secara lokal di perangkat Anda (bukan shortcut cloud yang belum diunduh) lalu pilih kembali.`
       );
     } finally {
-      setIsCheckingFile(false);
+      if (version === selectionVersion.current) setIsCheckingFile(false);
     }
   };
 
@@ -351,21 +387,26 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
   };
 
   const handleCancelActiveUpload = async () => {
-    if (!uploadHandle) return;
-    await uploadHandle.cancel();
-    setIsUploadPaused(false);
-    setUploadProgress(null);
-    setUploadHandle(null);
-    setIsSubmitting(false);
-    setValidationError(
-      'Unggahan dibatalkan dan berkas sementara (.part) di server telah dibersihkan.'
-    );
+    if (!uploadHandle || isCancelling) return;
+    setIsCancelling(true);
+    try {
+      await uploadHandle.cancel();
+      setValidationError('Unggahan dibatalkan dan sesi unggahan telah dibersihkan.');
+    } catch (error) {
+      setValidationError(error instanceof Error ? error.message : 'Gagal membersihkan sesi unggahan.');
+    } finally { setIsCancelling(false); }
   };
 
   const handleProceedToDetailFromUrl = () => {
     const trimmed = sourceUrl.trim();
     if (!trimmed) {
       setValidationError('Masukkan URL video publik atau YouTube terlebih dahulu.');
+      return;
+    }
+    try {
+      if (!['https:', 'http:'].includes(new URL(trimmed).protocol)) throw new Error();
+    } catch {
+      setValidationError('Format URL tidak valid. Gunakan URL HTTP/HTTPS yang benar.');
       return;
     }
     setPreviewObjectUrl(trimmed);
@@ -377,6 +418,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submissionRef.current || isCheckingFile || isCancelling) return;
     setValidationError(null);
 
     if (splitMode === 'auto_split') {
@@ -385,7 +427,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
         return;
       }
     } else {
-      if (minDurationSeconds < 3 || maxDurationSeconds <= minDurationSeconds) {
+      if (!Number.isFinite(minDurationSeconds) || !Number.isFinite(maxDurationSeconds) || minDurationSeconds < 3 || minDurationSeconds > 600 || maxDurationSeconds > 900 || maxDurationSeconds <= minDurationSeconds) {
         setValidationError(
           'Durasi maksimum klip AI Highlight harus lebih besar daripada durasi minimum (minimal 3 detik).'
         );
@@ -414,6 +456,8 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
         return;
       }
       setIsSubmitting(true);
+      const controller = new AbortController();
+      submissionRef.current = controller;
       setIsUploadPaused(false);
       const totalChunks = Math.max(
         1,
@@ -441,16 +485,19 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
           targetDurationRange: durationRange,
           subtitlePreset,
           chunkSizeMb,
+          signal: controller.signal,
           ...commonSplitOptions,
-          onControlReady: (handle) => setUploadHandle(handle),
+          onControlReady: (handle) => { if (!controller.signal.aborted) setUploadHandle(handle); },
           onProgress: (info) => {
+            if (controller.signal.aborted) return;
             setUploadProgress(info);
             setIsUploadPaused(info.isPaused);
           },
         });
       } catch (err: any) {
-        setValidationError(err.message || 'Gagal mengunggah video.');
+        if (!controller.signal.aborted) setValidationError(err.message || 'Gagal mengunggah video. Pilih berkas yang sama untuk melanjutkan.');
       } finally {
+        submissionRef.current = null;
         setIsSubmitting(false);
         setUploadProgress(null);
         setUploadHandle(null);
@@ -473,6 +520,8 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
       }
 
       setIsSubmitting(true);
+      const controller = new AbortController();
+      submissionRef.current = controller;
       try {
         await onUrlSubmit({
           sourceUrl: trimmedUrl,
@@ -482,15 +531,18 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
           subtitlePreset,
           cookiesTxt: cookiesTxt.trim() || undefined,
           proxyUrl: proxyUrl.trim() || undefined,
+          signal: controller.signal,
           ...commonSplitOptions,
         });
       } catch (err: any) {
+        if (controller.signal.aborted) return;
         const msg = err.message || 'Gagal memproses URL video.';
         setValidationError(msg);
         if (msg.toLowerCase().includes('bot') || msg.toLowerCase().includes('cookies')) {
           setShowYoutubeBypass(true);
         }
       } finally {
+        submissionRef.current = null;
         setIsSubmitting(false);
       }
     }
@@ -532,6 +584,16 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
         isSubmitting={isSubmitting}
         uploadProgress={uploadProgress ? uploadProgress.percent : undefined}
         groqConfigured={groqConfigured}
+        errorMessage={validationError}
+        uploadControls={isSubmitting && uploadProgress ? (
+          <div className="space-y-2 text-xs">
+            <p role="status">{uploadProgress.phase === 'finalizing' ? 'Menggabungkan bagian video di server...' : isUploadPaused ? 'Unggahan dijeda.' : `${uploadProgress.currentChunk}/${uploadProgress.totalChunks} bagian terkirim.`}</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={!uploadHandle || isCancelling || uploadProgress.phase === 'finalizing'} onClick={handlePauseToggle} className="px-3 py-2 bg-neutral-800 rounded">{isUploadPaused ? 'Lanjutkan Unggahan' : 'Jedakan Unggahan'}</button>
+              <button type="button" disabled={!uploadHandle || isCancelling || uploadProgress.phase === 'finalizing'} onClick={handleCancelActiveUpload} className="px-3 py-2 bg-neutral-950 text-red-300 border border-red-800 rounded">{isCancelling ? 'Membatalkan...' : 'Batalkan Unggahan'}</button>
+            </div>
+          </div>
+        ) : undefined}
       />
     );
   }
@@ -565,6 +627,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
           <span>{showHelpGuide ? 'Tutup Panduan' : 'Panduan Video'}</span>
         </button>
       </div>
+      {storageError && <div role="alert" className="p-3 bg-amber-950/40 border border-amber-800 rounded text-xs text-amber-200">Batas unggahan dan ruang disk belum dapat diperiksa. Coba muat ulang halaman sebelum mengunggah. Detail: {storageError}</div>}
 
       <AnimatePresence>
         {showHelpGuide && (
@@ -586,9 +649,11 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
       </AnimatePresence>
 
       {/* Source Input Switcher */}
-      <div className="flex items-center gap-1 p-1 bg-neutral-900 border border-neutral-800 rounded-md w-fit">
+      <div className="flex flex-wrap items-center gap-1 p-1 bg-neutral-900 border border-neutral-800 rounded-md w-fit max-w-full">
         <button
           type="button"
+          disabled={isSubmitting || isCancelling}
+          aria-pressed={inputMode === 'upload'}
           onClick={() => {
             setInputMode('upload');
             setValidationError(null);
@@ -604,6 +669,8 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
         </button>
         <button
           type="button"
+          disabled={isSubmitting || isCancelling}
+          aria-pressed={inputMode === 'url'}
           onClick={() => {
             setInputMode('url');
             setValidationError(null);
@@ -620,12 +687,10 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
+        <fieldset disabled={isSubmitting || isCancelling} className="min-w-0 space-y-6">
         {/* Source Input Box */}
         {inputMode === 'upload' ? (
           <div
-            onClick={() => {
-              if (!isSubmitting) fileInputRef.current?.click();
-            }}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
@@ -643,9 +708,10 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
           >
             <input
               ref={fileInputRef}
+              aria-label="Berkas video sumber"
               type="file"
               accept="video/mp4,video/quicktime,video/webm,video/x-matroska,.mp4,.mov,.webm,.mkv,.m4v"
-              className="hidden"
+              className="sr-only"
               onChange={(e) => {
                 if (e.target.files && e.target.files[0]) {
                   validateAndSelectFile(e.target.files[0]);
@@ -653,6 +719,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                 e.target.value = '';
               }}
             />
+            <button type="button" onClick={() => fileInputRef.current?.click()} className="px-3 py-2 mb-3 rounded bg-neutral-800 text-xs text-neutral-100">{selectedFile ? 'Pilih berkas video lain' : 'Pilih berkas video'}</button>
 
             {isCheckingFile ? (
               <div className="space-y-2">
@@ -1230,6 +1297,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
           )}
         </div>
 
+        </fieldset>
         {/* STAGE 1: RESUMABLE CHUNKED UPLOAD PROGRESS & CONTROLS */}
         {isSubmitting && uploadProgress && (
           <div className="p-5 bg-neutral-900 border border-lime-400/50 rounded-md space-y-4">
@@ -1251,7 +1319,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                   )}
                 </div>
                 <p className="text-xs font-semibold text-neutral-100 pt-1">
-                  {isUploadPaused
+                  {uploadProgress.phase === 'finalizing' ? 'Menggabungkan bagian video di server...' : isUploadPaused
                     ? 'Unggahan Dijeda — Klik "Lanjutkan" untuk meneruskan dari bagian terakhir'
                     : `Mengunggah Berkas Video (${
                         uploadProgress.totalChunks > 1
@@ -1266,7 +1334,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
               </span>
             </div>
 
-            <div className="w-full h-2.5 bg-neutral-950 border border-neutral-800 rounded-sm overflow-hidden">
+            <div role="progressbar" aria-label="Unggahan video" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress.percent} className="w-full h-2.5 bg-neutral-950 border border-neutral-800 rounded-sm overflow-hidden">
               <div
                 style={{ width: `${uploadProgress.percent}%` }}
                 className={`h-full transition-all duration-200 ${
@@ -1306,6 +1374,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                 <button
                   type="button"
                   onClick={handlePauseToggle}
+                  disabled={!uploadHandle || isCancelling || uploadProgress.phase === 'finalizing'}
                   className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-100 bg-neutral-800 border border-neutral-700 rounded hover:bg-neutral-700 transition-colors cursor-pointer"
                 >
                   {isUploadPaused ? (
@@ -1324,6 +1393,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                 <button
                   type="button"
                   onClick={handleCancelActiveUpload}
+                  disabled={!uploadHandle || isCancelling || uploadProgress.phase === 'finalizing'}
                   className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-300 bg-neutral-950 border border-red-800/60 rounded hover:border-red-500 transition-colors cursor-pointer"
                 >
                   <XCircle className="w-3.5 h-3.5" />
@@ -1335,9 +1405,60 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
         )}
 
         {validationError && (
-          <div className="p-3.5 bg-red-950/50 border border-red-800 rounded-md flex items-start gap-2.5 text-xs text-red-200">
+          <div role="alert" className="p-3.5 bg-red-950/50 border border-red-800 rounded-md flex items-start gap-2.5 text-xs text-red-200">
             <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
             <span>{validationError}</span>
+          </div>
+        )}
+
+        {/* Pre-Job Cost & Resource Estimator (Clean-Room REA Feature) */}
+        {(selectedFile || sourceUrl) && (
+          <div className="bg-neutral-900 border border-neutral-800 rounded-lg p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-neutral-200 flex items-center gap-1.5 font-mono">
+                <span className="w-1.5 h-1.5 rounded-full bg-lime-400" />
+                <span>Estimasi Kebutuhan &amp; Biaya Token AI</span>
+              </span>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950/60 text-emerald-400 border border-emerald-800/40">
+                100% Zero-Cost Tier
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-neutral-300 text-xs">
+              <div className="bg-neutral-950/70 p-2 rounded border border-neutral-800/80">
+                <span className="text-[10px] text-neutral-500 block">Waktu Transkripsi</span>
+                <span className="font-semibold text-lime-400 tabular-nums">
+                  {effectiveSourceDuration > 0
+                    ? `~${Math.max(5, Math.round(effectiveSourceDuration / 20))} detik`
+                    : '~10–20 detik'}
+                </span>
+                <span className="text-[9px] text-neutral-500 block">Groq 300x realtime</span>
+              </div>
+              <div className="bg-neutral-950/70 p-2 rounded border border-neutral-800/80">
+                <span className="text-[10px] text-neutral-500 block">Konsumsi Token AI</span>
+                <span className="font-semibold text-neutral-200 tabular-nums">
+                  {splitMode === 'auto_split' ? '0 Token (Gratis)' : '~850 Token'}
+                </span>
+                <span className="text-[9px] text-neutral-500 block">
+                  {splitMode === 'auto_split' ? 'Deterministik' : 'BYOK / Free Tier'}
+                </span>
+              </div>
+              <div className="bg-neutral-950/70 p-2 rounded border border-neutral-800/80">
+                <span className="text-[10px] text-neutral-500 block">Format Output</span>
+                <span className="font-semibold text-neutral-200 font-mono">
+                  {cropMode === 'smart_speaker_track'
+                    ? '9:16 Speaker Track'
+                    : cropMode === 'blur_background'
+                    ? '9:16 Blur'
+                    : '9:16 Center'}
+                </span>
+                <span className="text-[9px] text-neutral-500 block">MP4 + WebM</span>
+              </div>
+              <div className="bg-neutral-950/70 p-2 rounded border border-neutral-800/80">
+                <span className="text-[10px] text-neutral-500 block">Biaya Eksekusi</span>
+                <span className="font-semibold text-emerald-400 font-mono">$0.00</span>
+                <span className="text-[9px] text-neutral-500 block">Tanpa Biaya Tersembunyi</span>
+              </div>
+            </div>
           </div>
         )}
 
@@ -1352,7 +1473,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
           </button>
           <button
             type="submit"
-            disabled={isSubmitting || isCheckingFile}
+            disabled={isSubmitting || isCheckingFile || isCancelling}
             className="px-5 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-md hover:bg-lime-300 disabled:opacity-50 transition-colors cursor-pointer"
           >
             {isSubmitting

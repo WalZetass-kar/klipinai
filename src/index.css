@@ -4,6 +4,7 @@
   body {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     color-scheme: dark;
+    overflow-x: hidden;
   }
   
   code, kbd, samp, pre {

@@ -31,6 +31,8 @@ import {
   SocialPublishStatus,
 } from '../types';
 import { api } from '../services/api';
+import { Modal } from '../components/Modal';
+import { fromWibInput, toWibInput } from '../utils/schedule';
 
 interface PublishingPageProps {
   onNavigate?: (route: PageRoute) => void;
@@ -57,8 +59,12 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
   const [statusMessage, setStatusMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(
     null
   );
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadingRef = React.useRef(false);
 
   const loadData = useCallback(async () => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
     try {
       const [platformStatus, connectedAccs, queueList] = await Promise.all([
         api.getSocialPlatformStatus(),
@@ -68,10 +74,12 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
       setChecklists(platformStatus);
       setAccounts(connectedAccs);
       setJobs(queueList);
+      setLoadError(null);
     } catch (e: any) {
-      console.warn('Gagal memuat data publishing:', e);
+      setLoadError(e.message || 'Gagal memuat data publishing.');
     } finally {
       setLoading(false);
+      loadingRef.current = false;
     }
   }, []);
 
@@ -274,7 +282,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
               : 'bg-red-950/40 border-red-800 text-red-300'
           }`}
         >
-          <span>{statusMessage.text}</span>
+          <span role="status">{statusMessage.text}</span>
           <button
             type="button"
             onClick={() => setStatusMessage(null)}
@@ -284,6 +292,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
           </button>
         </div>
       )}
+      {loadError && <div role="alert" className="p-3.5 rounded-lg border border-red-800 bg-red-950/40 text-xs text-red-200">{loadError} <button type="button" onClick={() => void loadData()} className="ml-2 underline">Coba lagi</button></div>}
 
       {/* Zone 1: Connected Social Accounts Cards */}
       <div className="space-y-3">
@@ -298,7 +307,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {checklists.map((item) => {
+          {loading && checklists.length === 0 ? <p role="status" className="p-6 text-sm text-neutral-300">Memuat koneksi akun...</p> : checklists.length === 0 ? <p className="p-6 text-sm text-neutral-400">Belum ada informasi koneksi platform.</p> : checklists.map((item) => {
             const isConnected = item.connected && item.account;
             return (
               <div
@@ -509,11 +518,13 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                           day: 'numeric',
                           month: 'short',
                           year: 'numeric',
+                          timeZone: 'Asia/Jakarta',
                         })}{' '}
                         -{' '}
                         {d.toLocaleTimeString('id-ID', {
                           hour: '2-digit',
                           minute: '2-digit',
+                          timeZone: 'Asia/Jakarta',
                         })}{' '}
                         WIB
                       </span>
@@ -630,6 +641,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                                 month: 'short',
                                 hour: '2-digit',
                                 minute: '2-digit',
+                                timeZone: 'Asia/Jakarta',
                               })}{' '}
                               WIB
                             </span>
@@ -646,6 +658,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                                 month: 'short',
                                 hour: '2-digit',
                                 minute: '2-digit',
+                                timeZone: 'Asia/Jakarta',
                               })}{' '}
                               WIB
                             </span>
@@ -728,8 +741,8 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
 
       {/* Developer Setup Checklist Modal */}
       {activeChecklistModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="relative w-full max-w-2xl bg-neutral-900 border border-neutral-800 rounded-xl shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+        <Modal label={`Panduan setup ${activeChecklistModal.name}`} onClose={() => setActiveChecklistModal(null)} className="max-w-2xl bg-neutral-900 border border-neutral-800 rounded-xl shadow-2xl p-6 space-y-5 overflow-y-auto">
+          <div className="relative w-full">
             <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
               <div className="flex items-center gap-2.5">
                 {getPlatformIcon(activeChecklistModal.platform)}
@@ -740,6 +753,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveChecklistModal(null)}
+                aria-label="Tutup panduan setup"
                 className="text-neutral-400 hover:text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -815,13 +829,13 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* Edit Job Metadata Drawer / Modal */}
       {selectedJobForEdit && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="relative w-full max-w-lg bg-neutral-900 border border-neutral-800 rounded-xl shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+        <Modal label="Sunting metadata publikasi" onClose={() => setSelectedJobForEdit(null)} className="max-w-lg bg-neutral-900 border border-neutral-800 rounded-xl shadow-2xl p-6 space-y-4 overflow-y-auto">
+          <div className="relative w-full">
             <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <Edit3 className="w-4 h-4 text-lime-400" />
@@ -830,6 +844,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
               <button
                 type="button"
                 onClick={() => setSelectedJobForEdit(null)}
+                aria-label="Tutup sunting metadata"
                 className="text-neutral-400 hover:text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -886,13 +901,13 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                   type="datetime-local"
                   value={
                     selectedJobForEdit.scheduledAt
-                      ? new Date(selectedJobForEdit.scheduledAt).toISOString().slice(0, 16)
+                      ? toWibInput(selectedJobForEdit.scheduledAt)
                       : ''
                   }
                   onChange={(e) =>
                     setSelectedJobForEdit({
                       ...selectedJobForEdit,
-                      scheduledAt: e.target.value ? new Date(e.target.value).toISOString() : undefined,
+                       scheduledAt: e.target.value ? fromWibInput(e.target.value) : undefined,
                       status: e.target.value ? 'scheduled' : 'queued',
                     })
                   }
@@ -922,7 +937,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

@@ -35,6 +35,7 @@ export interface ProjectCreationOptions {
 }
 
 export interface UploadProgressInfo {
+  phase?: 'uploading' | 'finalizing';
   percent: number;
   uploadedBytes: number;
   totalBytes: number;
@@ -153,11 +154,12 @@ export class ApiClient {
     totalSizeBytes: number;
     chunkSizeBytes: number;
     mimeType?: string;
-  }): Promise<UploadSessionStatus> {
+  }, signal?: AbortSignal): Promise<UploadSessionStatus> {
     const res = await fetch(`${this.baseUrl}/api/uploads/init`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
+      signal,
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -180,6 +182,7 @@ export class ApiClient {
       method: 'DELETE',
     });
     const data = await res.json().catch(() => ({ freedBytes: 0 }));
+    if (!res.ok) throw new Error(data.error || 'Gagal membersihkan sesi unggahan.');
     return data;
   }
 
@@ -191,11 +194,12 @@ export class ApiClient {
       targetDurationRange: '15-30' | '30-60' | '60-90';
       subtitlePreset: SubtitlePresetId;
       chunkSizeMb?: number;
+      signal?: AbortSignal;
       onControlReady?: (handle: UploadControlHandle) => void;
       onProgress?: (info: UploadProgressInfo) => void;
     } & ProjectCreationOptions
   ): Promise<Project> {
-    const configuredChunkMb = Math.min(16, Math.max(1, params.chunkSizeMb || 8));
+    const configuredChunkMb = Math.min(16, Math.max(1, Math.round(params.chunkSizeMb || 8)));
     const CHUNK_SIZE = configuredChunkMb * 1024 * 1024; // Default 8 MB per chunk (configurable 8-16 MB)
     const totalBytes = params.file.size;
 
@@ -217,17 +221,19 @@ export class ApiClient {
     } catch {}
 
     // Initialize or resume upload session on the backend (also validates disk space & max upload limit)
+    params.signal?.throwIfAborted();
     const session = await this.initUploadSession({
       uploadId: savedUploadId,
       filename: params.file.name,
       totalSizeBytes: totalBytes,
       chunkSizeBytes: CHUNK_SIZE,
       mimeType: params.file.type || 'video/mp4',
-    });
+    }, params.signal);
 
     const uploadId = session.uploadId;
     const totalChunks = Math.max(1, session.totalChunks || Math.ceil(totalBytes / CHUNK_SIZE));
-    const completedSet = new Set<number>(session.completedChunks || []);
+    const completedSet = new Set<number>((session.completedChunks ?? session.receivedChunks ?? [])
+      .filter((index) => Number.isInteger(index) && index >= 0 && index < totalChunks));
     const resumedFromChunk = completedSet.size;
 
     try {
@@ -236,6 +242,8 @@ export class ApiClient {
 
     let paused = false;
     let cancelled = false;
+    let finalizing = false;
+    let settled = false;
     let activeAbortController: AbortController | null = null;
     let resumeResolvers: Array<() => void> = [];
 
@@ -246,11 +254,12 @@ export class ApiClient {
     };
 
     const waitIfPaused = async () => {
-      while (paused && !cancelled) {
+      while (paused && !cancelled && !params.signal?.aborted) {
         await new Promise<void>((resolve) => {
           resumeResolvers.push(resolve);
         });
       }
+      params.signal?.throwIfAborted();
       if (cancelled) {
         throw new Error('Unggahan dibatalkan oleh pengguna.');
       }
@@ -287,12 +296,13 @@ export class ApiClient {
         isPaused: paused,
         retryAttempt,
         uploadId,
+        phase: finalizing ? 'finalizing' : 'uploading',
       });
     };
 
     const controlHandle: UploadControlHandle = {
       pause: () => {
-        if (!paused && !cancelled) {
+        if (!paused && !cancelled && !finalizing && !settled) {
           paused = true;
           if (activeAbortController) {
             activeAbortController.abort('PAUSED');
@@ -301,13 +311,14 @@ export class ApiClient {
         }
       },
       resume: () => {
-        if (paused && !cancelled) {
+        if (paused && !cancelled && !settled) {
           paused = false;
           notifyWaiters();
           emitProgress(0);
         }
       },
       cancel: async () => {
+        if (finalizing || settled) throw new Error('Penggabungan sudah dimulai atau unggahan sudah berakhir. Tunggu hasil server.');
         if (!cancelled) {
           cancelled = true;
           paused = false;
@@ -315,10 +326,10 @@ export class ApiClient {
             activeAbortController.abort('CANCELLED');
           }
           notifyWaiters();
+          await this.cancelUploadSession(uploadId);
           try {
             sessionStorage.removeItem(sessionKey);
           } catch {}
-          await this.cancelUploadSession(uploadId).catch(() => {});
         }
       },
       isPaused: () => paused,
@@ -328,7 +339,13 @@ export class ApiClient {
 
     params.onControlReady?.(controlHandle);
     emitProgress(0);
+    const abortActive = () => {
+      activeAbortController?.abort();
+      notifyWaiters();
+    };
+    params.signal?.addEventListener('abort', abortActive, { once: true });
 
+    try {
     const arrayBufferToBase64 = (buf: ArrayBuffer): string => {
       const bytes = new Uint8Array(buf);
       let binary = '';
@@ -442,10 +459,11 @@ export class ApiClient {
           chunkSuccess = true;
           break;
         } catch (err: any) {
+          params.signal?.throwIfAborted();
           if (cancelled) {
             throw new Error('Unggahan dibatalkan oleh pengguna.');
           }
-          if (paused || err?.name === 'AbortError') {
+          if (paused || activeAbortController?.signal.aborted) {
             // User paused mid-chunk; wait until resumed and retry the same chunk without counting as failure
             await waitIfPaused();
             attempt--;
@@ -474,10 +492,13 @@ export class ApiClient {
     }
 
     await waitIfPaused();
+    finalizing = true;
+    emitProgress(0);
 
     const completeRes = await fetch(`${this.baseUrl}/api/projects/upload-complete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: params.signal,
       body: JSON.stringify({
         uploadId,
         filename: params.file.name,
@@ -524,6 +545,10 @@ export class ApiClient {
     });
 
     return completeData;
+    } finally {
+      settled = true;
+      params.signal?.removeEventListener('abort', abortActive);
+    }
   }
 
   async createUrlProject(
@@ -535,12 +560,15 @@ export class ApiClient {
       subtitlePreset: SubtitlePresetId;
       cookiesTxt?: string;
       proxyUrl?: string;
+      signal?: AbortSignal;
     } & ProjectCreationOptions
   ): Promise<Project> {
+    const { signal, ...body } = params;
     const res = await fetch(`${this.baseUrl}/api/projects/source-url`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
+      body: JSON.stringify(body),
+      signal,
     });
 
     const data = await res.json().catch(() => ({}));
@@ -749,12 +777,14 @@ export class ApiClient {
 
   async cleanupTempFiles(
     olderThanHours = 0,
-    clearTranscriptCache = false
+    clearTranscriptCache = false,
+    cleanOrphaned = true
   ): Promise<{
     freedBytes: number;
     freedMb: number;
     filesRemoved: number;
     abandonedUploadsRemoved?: number;
+    orphanedFilesRemoved?: number;
     cacheCleared?: number;
     storageConfig?: StorageConfigInfo;
     message: string;
@@ -762,7 +792,7 @@ export class ApiClient {
     const res = await fetch(`${this.baseUrl}/api/cleanup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ olderThanHours, clearTranscriptCache }),
+      body: JSON.stringify({ olderThanHours, clearTranscriptCache, cleanOrphaned }),
     });
     if (!res.ok) {
       throw new Error('Gagal membersihkan berkas sementara');

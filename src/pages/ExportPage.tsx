@@ -84,6 +84,7 @@ export const ExportPage: React.FC<ExportPageProps> = ({
       );
     } catch (err: any) {
       setExportStatus(`Gagal menambahkan ke antrean: ${err.message || 'Kesalahan'}`);
+      throw err;
     }
   };
 
@@ -91,6 +92,7 @@ export const ExportPage: React.FC<ExportPageProps> = ({
 
   const handleRemoveSourceVideo = async () => {
     if (!onDeleteSourceVideo) return;
+    if (!window.confirm('Hapus video sumber dari server? Klip MP4 yang sudah dirender tetap disimpan.')) return;
     setIsDeletingSource(true);
     setExportStatus(null);
     try {
@@ -107,6 +109,7 @@ export const ExportPage: React.FC<ExportPageProps> = ({
 
   const handleRemoveClipMp4 = async (clip: ClipCandidate) => {
     if (!onDeleteClipFile) return;
+    if (!window.confirm(`Hapus berkas MP4 "${clip.titleId}" dari server?`)) return;
     setDeletingClipId(clip.id);
     setExportStatus(null);
     try {
@@ -579,13 +582,20 @@ export const ExportPage: React.FC<ExportPageProps> = ({
       )}
 
       {exportStatus && (
-        <div className="p-3.5 bg-neutral-900 border border-lime-400/50 rounded-md text-xs text-lime-300 font-mono">
+        <div role="status" aria-live="polite" className="p-3.5 bg-neutral-900 border border-lime-400/50 rounded-md text-xs text-lime-300 font-mono">
           {exportStatus}
         </div>
       )}
 
       {/* Numbered Clips Grid with Individual Previews, Time Ranges, Downloads & Retries */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      {project.clips.length === 0 ? (
+        <div className="p-10 text-center bg-neutral-900 border border-dashed border-neutral-800 rounded-xl">
+          <Film className="w-8 h-8 text-neutral-500 mx-auto mb-3" />
+          <h2 className="text-sm font-semibold text-neutral-200">Belum ada klip untuk diekspor</h2>
+          <p className="mt-2 text-xs text-neutral-400">Tunggu pemrosesan selesai atau kembali ke Workspace untuk meninjau kandidat.</p>
+          <button type="button" onClick={() => onNavigate('workspace')} className="mt-4 px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded">Buka Workspace</button>
+        </div>
+      ) : <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {project.clips.map((clip, idx) => {
           const isRenderingThis = renderingClipId === clip.id || isBatchRendering;
           const sizeMb = clip.filesizeBytes
@@ -767,8 +777,8 @@ export const ExportPage: React.FC<ExportPageProps> = ({
                 </div>
               </div>
             );
-          })}
-        </div>
+        })}
+      </div>}
 
         {selectedClipForSocial && (
           <AIContentAssistantModal

@@ -39,6 +39,60 @@ from .analyzer import (
 
 logger = logging.getLogger("klipin.worker")
 
+_SUBTITLE_PRESETS: Dict[str, Dict[str, Any]] = {
+    "yellow_bold": {
+        "font_size": 24, "primary_color": "#FFFFFF", "highlight_color": "#FACC15",
+        "bg_color": "rgba(0, 0, 0, 0.85)", "all_caps": True, "karaoke_enabled": True,
+        "max_words_per_line": 3,
+    },
+    "high_impact_red": {
+        "font_size": 25, "primary_color": "#FFFFFF", "highlight_color": "#EF4444",
+        "bg_color": "rgba(0, 0, 0, 0.85)", "all_caps": True, "karaoke_enabled": True,
+        "max_words_per_line": 3,
+    },
+    "electric_lime": {
+        "font_size": 23, "primary_color": "#FFFFFF", "highlight_color": "#A3E635",
+        "bg_color": "rgba(10, 10, 10, 0.75)", "all_caps": True, "karaoke_enabled": True,
+        "max_words_per_line": 4,
+    },
+    "cyber_purple": {
+        "font_size": 23, "primary_color": "#FFFFFF", "highlight_color": "#C084FC",
+        "bg_color": "rgba(0, 0, 0, 0.80)", "all_caps": True, "karaoke_enabled": True,
+        "max_words_per_line": 4,
+    },
+    "clean_minimal": {
+        "font_size": 20, "primary_color": "#F5F5F5", "highlight_color": "#FFFFFF",
+        "bg_color": "rgba(15, 15, 15, 0.65)", "all_caps": False, "karaoke_enabled": True,
+        "max_words_per_line": 5,
+    },
+    "clean_box": {
+        "font_size": 21, "primary_color": "#0A0A0A", "highlight_color": "#FFA500",
+        "bg_color": "rgba(255, 255, 255, 0.95)", "all_caps": True, "karaoke_enabled": False,
+        "max_words_per_line": 4,
+    },
+    "italic_dynamic": {
+        "font_size": 24, "primary_color": "#FFFFFF", "highlight_color": "#FBBF24",
+        "bg_color": "rgba(0, 0, 0, 0.85)", "all_caps": True, "karaoke_enabled": True,
+        "max_words_per_line": 3,
+    },
+    "uppercase_cyan": {
+        "font_size": 24, "primary_color": "#FFFFFF", "highlight_color": "#22D3EE",
+        "bg_color": "rgba(0, 0, 0, 0.85)", "all_caps": True, "karaoke_enabled": True,
+        "max_words_per_line": 4,
+    },
+    "classic_white": {
+        "font_size": 21, "primary_color": "#F5F5F5", "highlight_color": "#38BDF8",
+        "bg_color": "rgba(0, 0, 0, 0.70)", "all_caps": False, "karaoke_enabled": True,
+        "max_words_per_line": 5,
+    },
+}
+
+
+def _subtitle_style_for_preset(preset_name: str) -> SubtitleStyleConfig:
+    """Resolve frontend subtitle preset IDs into the renderer's style fields."""
+    values = _SUBTITLE_PRESETS.get(preset_name, _SUBTITLE_PRESETS["yellow_bold"])
+    return SubtitleStyleConfig(preset_name=preset_name, **values)
+
 STORAGE_DIR = os.environ.get("KLIPIN_STORAGE_DIR", "/tmp/klipin_storage")
 TEMP_DIR = os.environ.get("KLIPIN_TEMP_DIR", "/tmp/klipin_temp")
 UPLOAD_DIR = os.environ.get("KLIPIN_UPLOAD_DIR", "/tmp/klipin_uploads")
@@ -329,6 +383,8 @@ def _execute_pipeline_locked(job_id: str, req: JobCreateRequest) -> None:
 
         window_sec = max(60.0, float(getattr(req, "segment_window_sec", 600.0) or 600.0))
         is_long_form = meta.duration > window_sec
+        hooks = _JOB_HOOKS.get(job_id, {})
+        custom_whisper_factory = hooks.get("whisper_model_factory")
 
         if req.split_mode == "auto_split":
             # =========================================================================
@@ -370,6 +426,9 @@ def _execute_pipeline_locked(job_id: str, req: JobCreateRequest) -> None:
                             use_cache=True,
                             max_retries=req.max_retries,
                             job_id=job_id,
+                            model_factory=custom_whisper_factory,
+                            groq_api_key=req.groq_api_key,
+                            gemini_api_key=req.gemini_api_key,
                             is_cancelled_fn=lambda: job_id in _CANCELLED_JOBS,
                             on_window_progress=_on_win,
                         )
@@ -384,6 +443,7 @@ def _execute_pipeline_locked(job_id: str, req: JobCreateRequest) -> None:
                                 model_size="tiny",
                                 use_cache=True,
                                 max_retries=req.max_retries,
+                                model_factory=custom_whisper_factory,
                                 groq_api_key=req.groq_api_key,
                                 gemini_api_key=req.gemini_api_key,
                             )
@@ -394,6 +454,11 @@ def _execute_pipeline_locked(job_id: str, req: JobCreateRequest) -> None:
                                 except Exception:
                                     pass
                 except Exception as tr_err:
+                    if req.burn_subtitles:
+                        logger.error(
+                            f"Subtitle transcription failed ({tr_err}); refusing to render without subtitles."
+                        )
+                        raise
                     logger.warning(
                         f"Sentence alignment transcription failed ({tr_err}), falling back to exact interval cuts."
                     )
@@ -580,9 +645,6 @@ def _execute_pipeline_locked(job_id: str, req: JobCreateRequest) -> None:
                 "Video tidak memiliki stream audio untuk ditranskripsi pada mode AI Highlight."
             )
 
-        hooks = _JOB_HOOKS.get(job_id, {})
-        custom_whisper_factory = hooks.get("whisper_model_factory")
-
         if is_long_form:
             def _on_highlight_win(cur_w: int, tot_w: int, w_s: float, w_e: float) -> None:
                 pct = 20 + int(round((cur_w / max(1, tot_w)) * 40))
@@ -606,6 +668,8 @@ def _execute_pipeline_locked(job_id: str, req: JobCreateRequest) -> None:
                 max_retries=req.max_retries,
                 job_id=job_id,
                 model_factory=custom_whisper_factory,
+                groq_api_key=req.groq_api_key,
+                gemini_api_key=req.gemini_api_key,
                 is_cancelled_fn=lambda: job_id in _CANCELLED_JOBS,
                 on_window_progress=_on_highlight_win,
             )
@@ -713,7 +777,7 @@ def _execute_pipeline_locked(job_id: str, req: JobCreateRequest) -> None:
                 )
 
                 ass_path = os.path.join(TEMP_DIR, f"{job_id}_{clip_m.id}.ass")
-                style = SubtitleStyleConfig(preset_name=req.subtitle_preset)
+                style = _subtitle_style_for_preset(req.subtitle_preset)
 
                 h_l1 = (
                     hook_cfg.custom_text.get("line1")

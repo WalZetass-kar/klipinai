@@ -23,7 +23,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   ];
 
   return (
-    <header className="flex items-center justify-between gap-8 px-6 py-3.5 bg-neutral-950 border-b border-neutral-800 sticky top-0 z-30">
+    <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5 bg-neutral-950 border-b border-neutral-800 sticky top-0 z-30">
       {/* Zone 1: Single text element wordmark */}
       <button
         type="button"
@@ -34,7 +34,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       </button>
 
       {/* Zone 2: 5 concise single-line navigation links */}
-      <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
+      <nav aria-label="Navigasi utama" className="hidden xl:flex items-center gap-4 text-sm font-medium">
         {navItems.map((item) => {
           const isActive = currentRoute === item.id;
           return (
@@ -42,6 +42,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               key={item.id}
               type="button"
               onClick={() => onNavigate(item.id)}
+              aria-current={isActive ? 'page' : undefined}
               className={`py-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer border-b-2 ${
                 isActive
                   ? 'text-lime-400 border-lime-400 font-semibold'

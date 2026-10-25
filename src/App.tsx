@@ -4,7 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import {
   AppSettings,
   AspectRatio,
@@ -28,6 +28,11 @@ import { PublishingPage } from './pages/PublishingPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt';
 import { Film } from 'lucide-react';
+import { Modal } from './components/Modal';
+import { NavigationGuardContext } from './hooks/useNavigationGuard';
+
+const ROUTES: PageRoute[] = ['dashboard', 'new-project', 'processing', 'workspace', 'export', 'publishing', 'settings'];
+const routeFromHash = (): PageRoute => ROUTES.find((route) => `#${route}` === window.location.hash) || 'dashboard';
 
 const DEFAULT_SETTINGS: AppSettings = {
   pythonBackendUrl: 'http://127.0.0.1:8085',
@@ -42,36 +47,89 @@ const DEFAULT_SETTINGS: AppSettings = {
 };
 
 export default function App() {
-  const [currentRoute, setCurrentRoute] = useState<PageRoute>('dashboard');
+  const [currentRoute, setCurrentRoute] = useState<PageRoute>(routeFromHash);
   const [projects, setProjects] = useState<Project[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string>('');
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [health, setHealth] = useState<BackendHealth | null>(null);
   const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
   const isPollingRef = useRef<boolean>(false);
+  const projectVersion = useRef(0);
+  const activeMutations = useRef(0);
+  const healthRequest = useRef(0);
+  const [projectsLoading, setProjectsLoading] = useState(true);
+  const [projectsError, setProjectsError] = useState<string | null>(null);
+  const [settingsLoading, setSettingsLoading] = useState(true);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const guardMessage = useRef<string | null>(null);
+  const setNavigationGuard = useCallback((message: string | null) => { guardMessage.current = message; }, []);
+  const navigate = useCallback((route: PageRoute) => {
+    if (route === currentRoute) return;
+    if (guardMessage.current && !window.confirm(guardMessage.current)) return;
+    setCurrentRoute(route);
+  }, [currentRoute]);
+
+  useEffect(() => {
+    if (window.location.hash !== `#${currentRoute}`) window.history.pushState(null, '', `#${currentRoute}`);
+    document.title = `${currentRoute} | Klipin AI`;
+    const handleHistory = () => {
+      const route = routeFromHash();
+      if (route === currentRoute) return;
+      if (guardMessage.current && !window.confirm(guardMessage.current)) {
+        window.history.pushState(null, '', `#${currentRoute}`);
+        return;
+      }
+      setCurrentRoute(route);
+    };
+    window.addEventListener('popstate', handleHistory);
+    window.addEventListener('hashchange', handleHistory);
+    return () => {
+      window.removeEventListener('popstate', handleHistory);
+      window.removeEventListener('hashchange', handleHistory);
+    };
+  }, [currentRoute]);
+
+  const mutateProject = async <T,>(work: () => Promise<T>): Promise<T> => {
+    activeMutations.current++;
+    projectVersion.current++;
+    try { return await work(); }
+    finally {
+      activeMutations.current--;
+      projectVersion.current++;
+    }
+  };
 
   const refreshHealth = useCallback(async () => {
+    const request = ++healthRequest.current;
     try {
       const h = await api.checkBackendHealth();
+      if (request !== healthRequest.current) return;
       setHealth(h);
     } catch {
+      if (request !== healthRequest.current) return;
       setHealth({
         connected: false,
         pythonServiceReachable: false,
         fasterWhisperAvailable: false,
-        localFfmpegAvailable: true,
-        ffprobeAvailable: true,
-        pythonBackendUrl: settings.pythonBackendUrl,
+        localFfmpegAvailable: false,
+        ffprobeAvailable: false,
+        pythonBackendUrl: '',
         geminiConfigured: false,
         tempStorageBytes: 0,
-        message: 'Mode Mandiri Aktif',
+        message: 'Status backend tidak dapat diperiksa. Coba perbarui koneksi.',
       });
     }
-  }, [settings.pythonBackendUrl]);
+  }, []);
 
-  const fetchAllProjects = useCallback(async () => {
+  const fetchAllProjects = useCallback(async (background = false) => {
+    if (activeMutations.current || isPollingRef.current) return;
+    isPollingRef.current = true;
+    const version = projectVersion.current;
+    if (!background) setProjectsLoading(true);
     try {
       const serverProjects = await api.listProjects();
+      if (version !== projectVersion.current) return;
+      setProjectsError(null);
       setProjects((prev) => {
         const demos = prev.filter((p) => p.isDemo);
         const merged = [...serverProjects];
@@ -82,57 +140,77 @@ export default function App() {
         }
         return merged;
       });
-      if (serverProjects.length > 0 && !activeProjectId) {
-        setActiveProjectId(serverProjects[0].id);
-      }
-    } catch {
-      // Keep current projects if transient error occurs
+      setActiveProjectId((id) => id || serverProjects[0]?.id || '');
+    } catch (error) {
+      setProjectsError(error instanceof Error ? error.message : 'Gagal memuat daftar proyek.');
+    } finally {
+      isPollingRef.current = false;
+      if (!background) setProjectsLoading(false);
     }
-  }, [activeProjectId]);
+  }, []);
+
+  const fetchSettings = useCallback(async () => {
+    setSettingsLoading(true);
+    setSettingsError(null);
+    try { setSettings(await api.getSettings()); }
+    catch (error) { setSettingsError(error instanceof Error ? error.message : 'Gagal memuat pengaturan.'); }
+    finally { setSettingsLoading(false); }
+  }, []);
 
   useEffect(() => {
     refreshHealth();
     fetchAllProjects();
-    api
-      .getSettings()
-      .then((s) => setSettings(s))
-      .catch(() => {});
-  }, [refreshHealth, fetchAllProjects]);
+    fetchSettings();
+  }, [refreshHealth, fetchAllProjects, fetchSettings]);
 
-  // Poll any non-demo projects that are currently in an active processing state (race-condition safe)
+  // Real-time Server-Sent Events (SSE) stream for processing projects + polling fallback
+  const processingProject = projects.find(
+    (p) =>
+      !p.isDemo &&
+      ['queued', 'transcribing', 'analyzing', 'rendering'].includes(p.status)
+  );
+
   useEffect(() => {
-    const hasProcessing = projects.some(
-      (p) =>
-        !p.isDemo &&
-        ['queued', 'transcribing', 'analyzing', 'rendering'].includes(p.status)
-    );
-    if (!hasProcessing) return;
+    if (!processingProject) return;
 
-    const timer = setInterval(async () => {
-      if (isPollingRef.current) return;
-      isPollingRef.current = true;
-      try {
-        const serverProjects = await api.listProjects();
-        setProjects((prev) => {
-          const demos = prev.filter((p) => p.isDemo);
-          return [...serverProjects, ...demos];
-        });
-      } catch {
-        // ignore transient poll errors
-      } finally {
-        isPollingRef.current = false;
-      }
-    }, 1200);
+    let es: EventSource | null = null;
+    try {
+      es = new EventSource(`/api/projects/${encodeURIComponent(processingProject.id)}/events`);
+      es.onmessage = (event) => {
+        try {
+          const updated = JSON.parse(event.data) as Project;
+          if (updated && updated.id) {
+            setProjects((prev) =>
+              prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p))
+            );
+          }
+        } catch {
+          // ignore parse errors
+        }
+      };
+      es.onerror = () => {
+        es?.close();
+      };
+    } catch {
+      // EventSource not supported in environment
+    }
 
-    return () => clearInterval(timer);
-  }, [projects]);
+    const timer = setInterval(() => {
+      void fetchAllProjects(true);
+    }, 1500);
+
+    return () => {
+      if (es) es.close();
+      clearInterval(timer);
+    };
+  }, [processingProject?.id, fetchAllProjects]);
 
   const activeProject: Project | null =
     projects.find((p) => p.id === activeProjectId) || projects[0] || null;
 
   const handleSelectProject = (project: Project, targetRoute: PageRoute) => {
     setActiveProjectId(project.id);
-    setCurrentRoute(targetRoute);
+    navigate(targetRoute);
   };
 
   const handleLoadDemoProject = () => {
@@ -142,13 +220,14 @@ export default function App() {
       return exists ? prev : [demo, ...prev];
     });
     setActiveProjectId(demo.id);
-    setCurrentRoute('workspace');
+    navigate('workspace');
   };
 
   const handleDeleteProject = async (projectId: string) => {
     const target = projects.find((p) => p.id === projectId);
+    if (target && !window.confirm(`Hapus proyek "${target.title}" beserta klipnya? Tindakan ini tidak dapat dibatalkan.`)) return;
     if (target && !target.isDemo) {
-      await api.deleteProject(projectId).catch(() => {});
+      await mutateProject(() => api.deleteProject(projectId));
     }
     setProjects((prev) => prev.filter((p) => p.id !== projectId));
     if (activeProjectId === projectId) {
@@ -158,13 +237,13 @@ export default function App() {
   };
 
   const handleDeleteSourceVideo = async (projectId: string) => {
-    const res = await api.deleteProjectSourceVideo(projectId);
+    const res = await mutateProject(() => api.deleteProjectSourceVideo(projectId));
     setProjects((prev) => prev.map((p) => (p.id === projectId ? res.project : p)));
     await refreshHealth();
   };
 
   const handleDeleteClipFile = async (projectId: string, clipId: string) => {
-    const res = await api.deleteRenderedClipFile(projectId, clipId);
+    const res = await mutateProject(() => api.deleteRenderedClipFile(projectId, clipId));
     setProjects((prev) => prev.map((p) => (p.id === projectId ? res.project : p)));
     await refreshHealth();
   };
@@ -173,30 +252,34 @@ export default function App() {
     params: Parameters<typeof api.uploadVideoProject>[0]
   ) => {
     const created = await api.uploadVideoProject(params);
+    if (params.signal?.aborted) return;
+    projectVersion.current++;
     setProjects((prev) => [created, ...prev]);
     setActiveProjectId(created.id);
-    setCurrentRoute('processing');
+    navigate('processing');
   };
 
   const handleUrlSubmit = async (
     params: Parameters<typeof api.createUrlProject>[0]
   ) => {
     const created = await api.createUrlProject(params);
+    if (params.signal?.aborted) return;
+    projectVersion.current++;
     setProjects((prev) => [created, ...prev]);
     setActiveProjectId(created.id);
-    setCurrentRoute('processing');
+    navigate('processing');
   };
 
   const handleCancelJob = async (projectId: string) => {
-    const updated = await api.cancelProjectJob(projectId);
+    const updated = await mutateProject(() => api.cancelProjectJob(projectId));
     setProjects((prev) => prev.map((p) => (p.id === projectId ? updated : p)));
   };
 
   const handleRetryJob = async (projectId: string) => {
-    const updated = await api.retryProjectJob(projectId);
+    const updated = await mutateProject(() => api.retryProjectJob(projectId));
     setProjects((prev) => prev.map((p) => (p.id === projectId ? updated : p)));
     setActiveProjectId(projectId);
-    setCurrentRoute('processing');
+    navigate('processing');
   };
 
   const handleUpdateClip = async (
@@ -220,7 +303,7 @@ export default function App() {
       return;
     }
 
-    const updated = await api.updateClip(projectId, clipId, updates);
+    const updated = await mutateProject(() => api.updateClip(projectId, clipId, updates));
     setProjects((prev) => prev.map((p) => (p.id === projectId ? updated : p)));
   };
 
@@ -229,7 +312,7 @@ export default function App() {
     if (target?.isDemo) {
       return;
     }
-    const updated = await api.rerenderClip(projectId, clipId);
+    const updated = await mutateProject(() => api.rerenderClip(projectId, clipId));
     setProjects((prev) => prev.map((p) => (p.id === projectId ? updated : p)));
   };
 
@@ -238,7 +321,7 @@ export default function App() {
     if (target?.isDemo) {
       return;
     }
-    const updated = await api.retryProjectSegment(projectId, clipId);
+    const updated = await mutateProject(() => api.retryProjectSegment(projectId, clipId));
     setProjects((prev) => prev.map((p) => (p.id === projectId ? updated : p)));
   };
 
@@ -247,12 +330,12 @@ export default function App() {
     if (target?.isDemo) {
       return;
     }
-    const updated = await api.renderAllClips(projectId);
+    const updated = await mutateProject(() => api.renderAllClips(projectId));
     setProjects((prev) => prev.map((p) => (p.id === projectId ? updated : p)));
   };
 
   const handleDownloadZip = async (projectId: string) => {
-    const res = await api.downloadProjectZip(projectId, { renderMissing: true });
+    const res = await mutateProject(() => api.downloadProjectZip(projectId, { renderMissing: true }));
     const updated = await api.getProject(projectId).catch(() => null);
     if (updated) {
       setProjects((prev) => prev.map((p) => (p.id === projectId ? updated : p)));
@@ -279,7 +362,7 @@ export default function App() {
         <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
-            onClick={() => setCurrentRoute('new-project')}
+            onClick={() => navigate('new-project')}
             className="px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded hover:bg-lime-300 transition-colors cursor-pointer"
           >
             Buat Proyek Video Baru
@@ -297,24 +380,23 @@ export default function App() {
   );
 
   return (
+    <MotionConfig reducedMotion="user">
+    <NavigationGuardContext.Provider value={setNavigationGuard}>
     <div className="min-h-screen bg-neutral-950 text-neutral-100 flex flex-col">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:p-3 focus:bg-neutral-900">Lewati navigasi</a>
       <Navbar
         currentRoute={currentRoute}
-        onNavigate={setCurrentRoute}
+        onNavigate={navigate}
         onOpenHelpGuide={() => setShowHelpModal((v) => !v)}
       />
 
       {/* Animated HelpGuide Modal (Mobile Bottom-Sheet & Desktop Centered Modal) */}
       <AnimatePresence>
         {showHelpModal && (
-          <motion.div
-            key="help-modal-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={() => setShowHelpModal(false)}
-            className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6"
+          <Modal
+            label="Panduan Klipin AI"
+            onClose={() => setShowHelpModal(false)}
+            className="max-w-4xl rounded-xl bg-neutral-900 p-0 border border-neutral-800"
           >
             <motion.div
               key="help-modal-sheet"
@@ -334,21 +416,22 @@ export default function App() {
                     : 'youtube'
                 }
                 onClose={() => setShowHelpModal(false)}
-                onNavigate={setCurrentRoute}
+                onNavigate={(route) => { setShowHelpModal(false); navigate(route); }}
               />
             </motion.div>
-          </motion.div>
+          </Modal>
         )}
       </AnimatePresence>
 
       {/* Mobile Secondary Navigation Strip with Smooth Motion Indicator */}
-      <div className="flex md:hidden items-center gap-1 px-3 py-2 bg-neutral-900 border-b border-neutral-800 overflow-x-auto no-scrollbar">
+      <nav aria-label="Navigasi halaman" className="flex xl:hidden items-center gap-1 px-3 py-2 bg-neutral-900 border-b border-neutral-800 overflow-x-auto no-scrollbar">
         {(
           [
             { id: 'dashboard', label: 'Dashboard' },
             { id: 'new-project', label: 'Proyek Baru' },
             { id: 'workspace', label: 'Workspace' },
             { id: 'export', label: 'Ekspor' },
+            { id: 'publishing', label: 'Publishing Studio' },
             { id: 'settings', label: 'Pengaturan' },
           ] as { id: PageRoute; label: string }[]
         ).map((item) => {
@@ -357,7 +440,8 @@ export default function App() {
             <button
               key={item.id}
               type="button"
-              onClick={() => setCurrentRoute(item.id)}
+              onClick={() => navigate(item.id)}
+              aria-current={isActive ? 'page' : undefined}
               className={`relative px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 isActive ? 'text-lime-400' : 'text-neutral-400 hover:text-neutral-200'
               }`}
@@ -373,9 +457,15 @@ export default function App() {
             </button>
           );
         })}
-      </div>
+      </nav>
 
-      <main className="flex-1 overflow-x-hidden">
+      <main id="main-content" tabIndex={-1} className="flex-1 min-w-0">
+        {projectsError && (
+          <div role="alert" className="max-w-6xl mx-auto m-4 p-3 bg-red-950/40 border border-red-800 rounded text-sm text-red-200">
+            {projectsError} Data yang tampil mungkin belum terbaru.
+            <button type="button" onClick={() => void fetchAllProjects()} disabled={projectsLoading} className="ml-3 underline">Coba lagi</button>
+          </div>
+        )}
         <AnimatePresence mode="wait">
           <motion.div
             key={currentRoute}
@@ -384,40 +474,50 @@ export default function App() {
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             className="w-full"
+            onAnimationComplete={() => document.getElementById('main-content')?.focus({ preventScroll: true })}
           >
             {currentRoute === 'dashboard' && (
               <DashboardPage
                 projects={projects}
+                isLoading={projectsLoading}
+                loadError={projectsError}
                 health={health}
                 onSelectProject={handleSelectProject}
                 onDeleteProject={handleDeleteProject}
                 onDeleteSourceVideo={handleDeleteSourceVideo}
                 onRetryJob={handleRetryJob}
-                onNavigate={setCurrentRoute}
+                onNavigate={navigate}
                 onLoadDemoProject={handleLoadDemoProject}
                 onRefreshHealth={refreshHealth}
               />
             )}
 
             {currentRoute === 'new-project' && (
-              <NewProjectPage
+              settingsLoading || settingsError ? (
+                <div role={settingsError ? 'alert' : 'status'} className="p-6 text-sm">
+                  {settingsError || 'Memuat pengaturan proyek...'}
+                  {settingsError && <button type="button" onClick={fetchSettings} className="ml-3 underline">Coba lagi</button>}
+                </div>
+              ) : <NewProjectPage
                 defaultAspectRatio={settings.defaultAspectRatio}
                 defaultPreset={settings.defaultSubtitlePreset}
+                defaultChunkSizeMb={settings.chunkSizeMb}
                 storageConfig={health?.storageConfig}
                 groqConfigured={health?.groqConfigured}
                 onUploadSubmit={handleUploadSubmit}
                 onUrlSubmit={handleUrlSubmit}
-                onNavigate={setCurrentRoute}
+                onNavigate={navigate}
               />
             )}
 
             {currentRoute === 'processing' &&
               (activeProject ? (
                 <ProcessingPage
+                  key={activeProject.id}
                   project={activeProject}
                   onCancelJob={handleCancelJob}
                   onRetryJob={handleRetryJob}
-                  onNavigate={setCurrentRoute}
+                  onNavigate={navigate}
                 />
               ) : (
                 renderEmptyProjectFallback()
@@ -426,11 +526,12 @@ export default function App() {
             {currentRoute === 'workspace' &&
               (activeProject ? (
                 <WorkspacePage
+                  key={activeProject.id}
                   project={activeProject}
                   onUpdateClip={handleUpdateClip}
                   onRerenderClip={handleRerenderClip}
                   onGenerateTitles={(text) => api.generateIndonesianTitles(text)}
-                  onNavigate={setCurrentRoute}
+                  onNavigate={navigate}
                 />
               ) : (
                 renderEmptyProjectFallback()
@@ -439,6 +540,7 @@ export default function App() {
             {currentRoute === 'export' &&
               (activeProject ? (
                 <ExportPage
+                  key={activeProject.id}
                   project={activeProject}
                   onRerenderClip={handleRerenderClip}
                   onRetrySegment={handleRetrySegment}
@@ -446,22 +548,25 @@ export default function App() {
                   onDownloadZip={handleDownloadZip}
                   onDeleteSourceVideo={handleDeleteSourceVideo}
                   onDeleteClipFile={handleDeleteClipFile}
-                  onNavigate={setCurrentRoute}
+                  onNavigate={navigate}
                 />
               ) : (
                 renderEmptyProjectFallback()
               ))}
 
             {currentRoute === 'publishing' && (
-              <PublishingPage onNavigate={setCurrentRoute} />
+              <PublishingPage onNavigate={navigate} />
             )}
 
             {currentRoute === 'settings' && (
               <SettingsPage
+                isLoading={settingsLoading}
+                loadError={settingsError}
+                onRetryLoad={fetchSettings}
                 settings={settings}
                 health={health}
                 onSaveSettings={handleSaveSettings}
-                onCleanupTemp={(clearCache) => api.cleanupTempFiles(0, clearCache)}
+                onCleanupTemp={(clearCache, cleanOrphaned) => api.cleanupTempFiles(0, clearCache, cleanOrphaned)}
                 onRefreshHealth={refreshHealth}
               />
             )}
@@ -472,5 +577,7 @@ export default function App() {
       {/* PWA Mobile & Desktop Install Prompt */}
       <PwaInstallPrompt />
     </div>
+    </NavigationGuardContext.Provider>
+    </MotionConfig>
   );
 }

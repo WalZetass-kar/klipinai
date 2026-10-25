@@ -36,6 +36,7 @@ from backend_python.transcription import (
     transcribe_indonesian_audio_with_meta,
     clear_transcript_cache,
 )
+import backend_python.transcription as transcription_module
 from backend_python.analyzer import (
     split_segments_into_sentences,
     score_hook_strength,
@@ -49,6 +50,7 @@ from backend_python.analyzer import (
 from backend_python.models import SubtitleSegment, SubtitleWord, SplitManifestEntry
 from backend_python.main import app, sanitize_filename, validate_video_magic_bytes
 from backend_python.worker import (
+    _subtitle_style_for_preset,
     submit_job,
     get_job,
     cancel_job,
@@ -188,6 +190,18 @@ class TestKlipinPipeline(unittest.TestCase):
             self.assertTrue(hit2)
             self.assertEqual(len(segments2), 1)
             self.assertEqual(segments2[0].text, segments1[0].text)
+
+            # Language is part of the cache identity. A different language must
+            # not silently reuse the Indonesian transcript for the same bytes.
+            other_language_model = FakeWhisperModel(fail_times=0)
+            transcribe_indonesian_audio_with_meta(
+                audio_path=wav_path,
+                language="en",
+                use_cache=True,
+                max_retries=0,
+                model_factory=lambda _size: other_language_model,
+            )
+            self.assertEqual(other_language_model.calls, 1)
         finally:
             if os.path.exists(wav_path):
                 os.remove(wav_path)
@@ -424,6 +438,99 @@ class TestKlipinPipeline(unittest.TestCase):
                 if os.path.exists(p):
                     os.remove(p)
 
+    def test_karaoke_breaks_dialogue_at_long_word_pause(self):
+        segments = [
+            SubtitleSegment(
+                id=1,
+                start=0.0,
+                end=2.0,
+                text="Pertama kedua",
+                words=[
+                    SubtitleWord(word="Pertama", start=0.0, end=0.5),
+                    SubtitleWord(word="kedua", start=1.5, end=2.0),
+                ],
+            )
+        ]
+        with tempfile.NamedTemporaryFile(suffix=".ass", delete=False) as tmp_ass:
+            ass_path = tmp_ass.name
+        try:
+            create_ass_subtitles(
+                subtitles=segments,
+                output_ass_path=ass_path,
+                clip_offset=0.0,
+                clip_duration=2.0,
+                karaoke_enabled=True,
+                all_caps=True,
+                max_words_per_line=4,
+            )
+            with open(ass_path, "r", encoding="utf-8") as f:
+                dialogue_lines = [line for line in f if line.startswith("Dialogue: 0,")]
+            self.assertEqual(len(dialogue_lines), 2)
+            self.assertIn("Dialogue: 0,0:00:00.00,0:00:00.50", dialogue_lines[0])
+            self.assertIn("Dialogue: 0,0:00:01.50,0:00:02.00", dialogue_lines[1])
+        finally:
+            if os.path.exists(ass_path):
+                os.remove(ass_path)
+
+    def test_long_form_transcription_propagates_api_keys_and_window_failures(self):
+        captured_keys = []
+        calls = 0
+
+        def fake_extract_audio_segment(**kwargs):
+            with open(kwargs["output_wav_path"], "wb") as f:
+                f.write(b"RIFF_fake_audio")
+            return kwargs["output_wav_path"]
+
+        def fake_transcribe(audio_path, **kwargs):
+            nonlocal calls
+            calls += 1
+            captured_keys.append((kwargs.get("groq_api_key"), kwargs.get("gemini_api_key")))
+            if calls == 2:
+                raise RuntimeError("transient window decode error")
+            return [
+                SubtitleSegment(
+                    id=1,
+                    start=0.1,
+                    end=0.5,
+                    text="Ucapan pertama.",
+                    words=[],
+                )
+            ], False
+
+        with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tmp_video:
+            video_path = tmp_video.name
+            tmp_video.write(b"video")
+        temp_dir = tempfile.mkdtemp(prefix="long-form-test-")
+        try:
+            original_extract = transcription_module.extract_audio_segment
+            original_transcribe = transcription_module.transcribe_indonesian_audio_with_meta
+            transcription_module.extract_audio_segment = fake_extract_audio_segment
+            transcription_module.transcribe_indonesian_audio_with_meta = fake_transcribe
+            try:
+                with self.assertRaises(RuntimeError):
+                    transcription_module.transcribe_long_form_video(
+                        video_path=video_path,
+                        total_duration=2.0,
+                        temp_dir=temp_dir,
+                        window_seconds=1.0,
+                        use_cache=False,
+                        max_retries=0,
+                        groq_api_key="groq-test-key",
+                        gemini_api_key="gemini-test-key",
+                    )
+            finally:
+                transcription_module.extract_audio_segment = original_extract
+                transcription_module.transcribe_indonesian_audio_with_meta = original_transcribe
+
+            self.assertEqual(captured_keys, [("groq-test-key", "gemini-test-key")] * 2)
+        finally:
+            if os.path.exists(video_path):
+                os.remove(video_path)
+            if os.path.exists(temp_dir):
+                for name in os.listdir(temp_dir):
+                    os.remove(os.path.join(temp_dir, name))
+                os.rmdir(temp_dir)
+
     def test_real_ffmpeg_end_to_end_pipeline_and_retry(self):
         # Generate a real 5-second test MP4 video with sine audio using FFmpeg lavfi
         with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tmp_vid:
@@ -442,6 +549,7 @@ class TestKlipinPipeline(unittest.TestCase):
                     "-preset", "ultrafast",
                     "-pix_fmt", "yuv420p",
                     "-c:a", "aac",
+                    "-ar", "48000",
                     "-shortest",
                     video_path,
                 ],
@@ -478,6 +586,7 @@ class TestKlipinPipeline(unittest.TestCase):
             rendered_meta = probe_video(rendered_path)
             self.assertEqual(rendered_meta.video_stream.width, 1080)
             self.assertEqual(rendered_meta.video_stream.height, 1920)
+            self.assertEqual(rendered_meta.audio_stream.sample_rate, 48000)
         finally:
             if os.path.exists(video_path):
                 os.remove(video_path)
@@ -490,6 +599,10 @@ class TestKlipinPipeline(unittest.TestCase):
         self.assertTrue(data["ffmpeg_available"])
         self.assertTrue(data["ffprobe_available"])
         self.assertIn("faster_whisper_available", data)
+
+        storage_response = self.client.get("/api/storage/status")
+        self.assertEqual(storage_response.status_code, 200)
+        self.assertIn("effective_max_upload_bytes", storage_response.json())
 
     def test_auto_split_20_minute_source_and_non_divisible_final_segment(self):
         # 1. 21 minutes 17.4 seconds (1277.4s) split with 120s (2-minute) target duration
@@ -687,6 +800,42 @@ class TestKlipinPipeline(unittest.TestCase):
         )
         self.assertIn(bad_resp.status_code, (400, 422))
 
+    def test_api_accepts_frontend_camel_case_and_rejects_external_media_paths(self):
+        from backend_python.models import JobCreateRequest, RenderClipRequest
+
+        job_req = JobCreateRequest(
+            sourceVideoPath="/managed/video.mp4",
+            splitMode="auto_split",
+            targetSegmentDuration=12,
+            preserveOriginalFormat=True,
+            segmentWindowSec=120,
+            hookConfig={"primaryColorHex": "#00FF00", "positionOffsetY": 0.5},
+        )
+        self.assertEqual(job_req.source_video_path, "/managed/video.mp4")
+        self.assertEqual(job_req.split_mode, "auto_split")
+        self.assertEqual(job_req.hook_config.primary_color_hex, "#00FF00")
+        self.assertEqual(job_req.hook_config.position_y, 0.5)
+
+        render_req = RenderClipRequest(
+            sourceVideoPath="/managed/video.mp4",
+            startTime=0,
+            endTime=2,
+            aspectRatio="original",
+            preserveOriginal=True,
+            subtitleStyle={"fontFamily": "DejaVu Sans", "maxWordsPerLine": 3},
+        )
+        self.assertEqual(render_req.aspect_ratio, "original")
+        self.assertEqual(render_req.subtitle_style.font_family, "DejaVu Sans")
+        self.assertEqual(render_req.subtitle_style.max_words_per_line, 3)
+
+        outside = self.client.post("/api/probe", data={"video_path": "/etc/passwd"})
+        self.assertEqual(outside.status_code, 400)
+
+        yellow = _subtitle_style_for_preset("yellow_bold")
+        self.assertEqual(yellow.highlight_color, "#FACC15")
+        self.assertEqual(yellow.max_words_per_line, 3)
+        self.assertTrue(_subtitle_style_for_preset("unknown").karaoke_enabled)
+
     def test_multi_hour_3_hour_source_and_segmented_transcription_offsets(self):
         from backend_python.transcription import (
             shift_and_merge_segmented_transcripts,
@@ -866,6 +1015,13 @@ class TestKlipinPipeline(unittest.TestCase):
             upload_id = init_data["upload_id"]
             self.assertEqual(init_data["total_chunks"], 2)
 
+            short_chunk_res = self.client.post(
+                f"/api/uploads/{upload_id}/chunk",
+                data={"chunk_index": "0"},
+                files={"chunk": ("resumable_test.mp4", chunk0[:-1], "video/mp4")},
+            )
+            self.assertEqual(short_chunk_res.status_code, 400)
+
             # 3. Upload chunk 0
             c0_res = self.client.post(
                 f"/api/uploads/{upload_id}/chunk",
@@ -933,4 +1089,3 @@ class TestKlipinPipeline(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

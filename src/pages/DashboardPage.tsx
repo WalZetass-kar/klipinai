@@ -18,10 +18,12 @@ import { BackendHealth, PageRoute, Project } from '../types';
 interface DashboardPageProps {
   projects: Project[];
   health: BackendHealth | null;
+  isLoading?: boolean;
+  loadError?: string | null;
   onSelectProject: (project: Project, targetRoute: PageRoute) => void;
-  onDeleteProject: (projectId: string) => void;
+  onDeleteProject: (projectId: string) => Promise<void>;
   onDeleteSourceVideo?: (projectId: string) => Promise<void>;
-  onRetryJob: (projectId: string) => void;
+  onRetryJob: (projectId: string) => Promise<void>;
   onNavigate: (route: PageRoute) => void;
   onLoadDemoProject: () => void;
   onRefreshHealth: () => void;
@@ -37,6 +39,8 @@ function formatBytesHuman(bytes: number): string {
 export const DashboardPage: React.FC<DashboardPageProps> = ({
   projects,
   health,
+  isLoading = false,
+  loadError,
   onSelectProject,
   onDeleteProject,
   onDeleteSourceVideo,
@@ -49,6 +53,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [deletingSourceId, setDeletingSourceId] = useState<string | null>(null);
   const [storageNotice, setStorageNotice] = useState<string | null>(null);
+  const [pendingProjectId, setPendingProjectId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const runProjectAction = async (projectId: string, action: () => Promise<void>) => {
+    if (pendingProjectId) return;
+    setPendingProjectId(projectId);
+    setActionError(null);
+    try { await action(); }
+    catch (error) { setActionError(error instanceof Error ? error.message : 'Tindakan gagal. Coba lagi.'); }
+    finally { setPendingProjectId(null); }
+  };
 
   const filteredProjects = projects.filter((p) => {
     const matchesSearch =
@@ -75,6 +90,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   const handleRemoveSourceVideo = async (project: Project) => {
     if (!onDeleteSourceVideo) return;
+    if (!window.confirm(`Hapus video sumber "${project.title}" dari server? Klip MP4 yang sudah dirender tetap disimpan.`)) return;
     setDeletingSourceId(project.id);
     setStorageNotice(null);
     try {
@@ -167,10 +183,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       )}
 
       {storageNotice && (
-        <div className="p-3.5 bg-neutral-900 border border-lime-400/50 rounded-md text-xs text-lime-300 font-mono">
+        <div role="status" className="p-3.5 bg-neutral-900 border border-lime-400/50 rounded-md text-xs text-lime-300 font-mono">
           {storageNotice}
         </div>
       )}
+      {actionError && <p role="alert" className="p-3 bg-red-950/40 border border-red-800 rounded text-sm text-red-200">{actionError}</p>}
 
       {/* Key Metrics Bar */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -213,6 +230,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               key={tab.id}
               type="button"
               onClick={() => setFilterStatus(tab.id as any)}
+              aria-pressed={filterStatus === tab.id}
               className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
                 filterStatus === tab.id
                   ? 'bg-neutral-800 text-lime-400'
@@ -225,6 +243,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </div>
 
         <input
+          aria-label="Cari proyek berdasarkan judul atau nama berkas"
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
@@ -234,14 +253,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       </div>
 
       {/* Projects Table / List */}
-      {filteredProjects.length === 0 ? (
+      {isLoading && projects.length === 0 ? <p role="status" className="p-8 text-sm text-neutral-300">Memuat proyek...</p> : loadError && projects.length === 0 ? null : filteredProjects.length === 0 ? (
         <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-10 text-center space-y-3">
           <div className="w-12 h-12 rounded-xl bg-neutral-800 flex items-center justify-center mx-auto text-neutral-400">
             <Film className="w-6 h-6 text-lime-400" />
           </div>
-          <h3 className="text-sm font-semibold text-neutral-200">Belum Ada Video</h3>
+          <h3 className="text-sm font-semibold text-neutral-200">{projects.length ? 'Tidak ada proyek yang cocok' : 'Belum Ada Video'}</h3>
           <p className="text-xs text-neutral-400 max-w-sm mx-auto">
-            Unggah video atau muat sampel demo untuk melihat klip vertikal dan subtitle karaoke otomatis.
+            {projects.length ? 'Ubah pencarian atau filter untuk melihat proyek lain.' : 'Unggah video atau muat sampel demo untuk melihat klip vertikal dan subtitle karaoke otomatis.'}
           </p>
           <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
             <button
@@ -300,7 +319,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         <span aria-hidden="true">·</span>
                       </>
                     )}
-                    <span>{project.sourceFilename}</span>
+                    <span className="break-all">{project.sourceFilename}</span>
                     {project.metadata?.filesizeBytes ? (
                       <>
                         <span aria-hidden="true">·</span>
@@ -384,7 +403,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       {!project.isDemo && (
                         <button
                           type="button"
-                          onClick={() => onRetryJob(project.id)}
+                          disabled={pendingProjectId !== null}
+                          onClick={() => void runProjectAction(project.id, () => onRetryJob(project.id))}
                           className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded hover:bg-lime-300 transition-colors whitespace-nowrap cursor-pointer"
                         >
                           <RefreshCw className="w-3.5 h-3.5" />
@@ -403,7 +423,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => onDeleteProject(project.id)}
+                    disabled={pendingProjectId !== null}
+                    aria-label={`Hapus proyek ${project.title}`}
+                    onClick={() => void runProjectAction(project.id, () => onDeleteProject(project.id))}
                     className="p-1.5 text-neutral-500 hover:text-red-400 transition-colors cursor-pointer"
                     title="Hapus proyek beserta seluruh klip"
                   >

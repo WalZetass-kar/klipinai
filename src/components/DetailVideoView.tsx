@@ -24,8 +24,8 @@ interface DetailVideoViewProps {
   onTitleChange: (newTitle: string) => void;
   hookConfig: HookConfig;
   onHookConfigChange: (newConfig: HookConfig) => void;
-  cropMode: 'blur_background' | 'center_crop' | 'fit_bars' | 'none';
-  onCropModeChange: (mode: 'blur_background' | 'center_crop' | 'fit_bars' | 'none') => void;
+  cropMode: 'blur_background' | 'center_crop' | 'smart_speaker_track' | 'fit_bars' | 'none';
+  onCropModeChange: (mode: 'blur_background' | 'center_crop' | 'smart_speaker_track' | 'fit_bars' | 'none') => void;
   targetAspectRatio: AspectRatio;
   onAspectRatioChange: (ratio: AspectRatio) => void;
   subtitlePreset: SubtitlePresetId;
@@ -38,6 +38,8 @@ interface DetailVideoViewProps {
   isSubmitting: boolean;
   uploadProgress?: number;
   groqConfigured?: boolean;
+  errorMessage?: string | null;
+  uploadControls?: React.ReactNode;
 }
 
 const PRESET_HOOK_COLORS = [
@@ -88,20 +90,30 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
   isSubmitting,
   uploadProgress,
   groqConfigured,
+  errorMessage,
+  uploadControls,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [activeWordIdx, setActiveWordIdx] = useState(0);
+  const backgroundVideoRef = useRef<HTMLVideoElement>(null);
+  const [previewPlaying, setPreviewPlaying] = useState(false);
+  const [previewError, setPreviewError] = useState(false);
+  const [sourceRatio, setSourceRatio] = useState(16 / 9);
 
   // Subtitle karaoke simulation for preview
   useEffect(() => {
+    if (!previewPlaying) return;
     const timer = setInterval(() => {
       setActiveWordIdx((prev) => (prev + 1) % 4);
     }, 550);
     return () => clearInterval(timer);
-  }, []);
+  }, [previewPlaying]);
+  useEffect(() => { setPreviewError(false); setPreviewPlaying(false); }, [videoUrl]);
 
   const handlePointerDown = (e: React.PointerEvent) => {
+    if (isSubmitting || e.target instanceof HTMLVideoElement) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
     setIsDragging(true);
     handlePointerMove(e);
   };
@@ -131,6 +143,7 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
         <button
           type="button"
           onClick={onBack}
+          disabled={isSubmitting}
           className="inline-flex items-center gap-2 text-sm font-medium text-neutral-300 hover:text-white transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-5 h-5" />
@@ -142,6 +155,7 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
         <button
           type="button"
           onClick={onChangeVideo}
+          disabled={isSubmitting}
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-orange-400 hover:text-orange-300 transition-colors cursor-pointer"
         >
           <RefreshCw className="w-4 h-4" />
@@ -150,7 +164,7 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-4xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+      <div className="flex-1 max-w-4xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
         {/* Left Column: 9:16 Interactive Video Preview Canvas */}
         <div className="md:col-span-5 flex flex-col items-center">
           <div
@@ -159,15 +173,16 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
-            className="relative w-full max-w-[320px] aspect-[9/16] bg-black rounded-2xl overflow-hidden shadow-2xl border border-neutral-800 select-none cursor-grab active:cursor-grabbing group touch-none"
+            style={{ aspectRatio: targetAspectRatio === 'original' ? sourceRatio : targetAspectRatio.replace(':', ' / ') }}
+            className="relative w-full max-w-[320px] bg-black rounded-2xl overflow-hidden shadow-2xl border border-neutral-800 select-none cursor-grab active:cursor-grabbing group touch-none"
           >
             {/* Background Layer: Normal vs Blur Background */}
             {cropMode === 'blur_background' && videoUrl ? (
               <video
+                ref={backgroundVideoRef}
                 src={videoUrl}
                 muted
                 loop
-                autoPlay
                 playsInline
                 className="absolute inset-0 w-full h-full object-cover blur-xl scale-125 opacity-70 pointer-events-none"
               />
@@ -175,12 +190,24 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
 
             {/* Foreground Main Video */}
             {videoUrl ? (
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <div className="absolute inset-0 flex items-center justify-center">
                 <video
                   src={videoUrl}
                   muted
                   loop
-                  autoPlay
+                  controls
+                  aria-label="Pratinjau video sumber"
+                  onLoadedMetadata={(event) => {
+                    const video = event.currentTarget;
+                    if (video.videoWidth && video.videoHeight) setSourceRatio(video.videoWidth / video.videoHeight);
+                  }}
+                  onPlay={() => {
+                    setPreviewPlaying(true);
+                    void backgroundVideoRef.current?.play().catch(() => {});
+                  }}
+                  onPause={() => { setPreviewPlaying(false); backgroundVideoRef.current?.pause(); }}
+                  onSeeked={(event) => { if (backgroundVideoRef.current) backgroundVideoRef.current.currentTime = event.currentTarget.currentTime; }}
+                  onError={() => setPreviewError(true)}
                   playsInline
                   className={`w-full ${
                     cropMode === 'center_crop'
@@ -291,6 +318,11 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
               </span>
             </div>
           </div>
+          {previewError && <p role="status" className="mt-3 text-xs text-amber-300">Pratinjau sumber tidak tersedia di browser. Tautan halaman video akan diunduh oleh server saat diproses.</p>}
+          <label className="w-full mt-4 text-xs text-neutral-300">
+            Posisi vertikal hook ({Math.round(hookConfig.positionOffsetY * 100)}%)
+            <input type="range" min={12} max={82} value={Math.round(hookConfig.positionOffsetY * 100)} disabled={isSubmitting} onChange={(event) => onHookConfigChange({ ...hookConfig, positionOffsetY: Number(event.target.value) / 100 })} className="w-full accent-orange-400" />
+          </label>
         </div>
 
         {/* Right Column: Controls & Configuration Panel */}
@@ -301,6 +333,8 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
               Judul Proyek / Video
             </label>
             <input
+              aria-label="Judul proyek / video"
+              disabled={isSubmitting}
               type="text"
               value={title}
               onChange={(e) => onTitleChange(e.target.value)}
@@ -336,13 +370,15 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
             <span>{isSubmitting ? 'Sedang Memproses...' : 'Buat Klip Sekali Klik (Get Clips in 1 Click)'}</span>
           </button>
 
+          {errorMessage && <div role="alert" className="p-3 rounded-lg border border-red-800 bg-red-950/40 text-xs text-red-200">{errorMessage}</div>}
+          {uploadControls}
           {isSubmitting && uploadProgress !== undefined && (
             <div className="w-full bg-[#14161A] border border-neutral-800 rounded-xl p-3 flex flex-col gap-2">
               <div className="flex justify-between text-xs text-neutral-300 font-medium">
                 <span>Mengunggah berkas video...</span>
                 <span>{uploadProgress}%</span>
               </div>
-              <div className="w-full h-2 bg-neutral-800 rounded-full overflow-hidden">
+              <div role="progressbar" aria-label="Unggahan video" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress} className="w-full h-2 bg-neutral-800 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-orange-500 transition-all duration-200"
                   style={{ width: `${uploadProgress}%` }}
@@ -351,6 +387,7 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
             </div>
           )}
 
+          <fieldset disabled={isSubmitting} className="min-w-0 flex flex-col gap-6">
           {/* Settings Section: Gaya Hook */}
           <div className="bg-[#14161A] border border-neutral-800/80 rounded-xl p-5 flex flex-col gap-4 shadow-sm">
             <h2 className="text-sm font-bold text-neutral-200 flex items-center gap-2">
@@ -364,6 +401,7 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
               <button
                 type="button"
                 onClick={() => onHookConfigChange({ ...hookConfig, style: 'default' })}
+                aria-pressed={hookConfig.style === 'default'}
                 className={`p-3.5 rounded-xl border text-left flex flex-col justify-between gap-3 transition-all cursor-pointer ${
                   hookConfig.style === 'default'
                     ? 'border-orange-500 bg-orange-950/20 ring-1 ring-orange-500/50'
@@ -385,6 +423,7 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
               <button
                 type="button"
                 onClick={() => onHookConfigChange({ ...hookConfig, style: '3-baris' })}
+                aria-pressed={hookConfig.style === '3-baris'}
                 className={`p-3.5 rounded-xl border text-left flex flex-col justify-between gap-3 transition-all cursor-pointer ${
                   hookConfig.style === '3-baris'
                     ? 'border-orange-500 bg-orange-950/20 ring-1 ring-orange-500/50'
@@ -416,6 +455,7 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
                 <div className="flex items-center bg-[#0E1013] border border-neutral-700/80 rounded-lg p-1 w-fit">
                   <button
                     type="button"
+                    aria-label="Perkecil hook"
                     onClick={() =>
                       onHookConfigChange({
                         ...hookConfig,
@@ -431,6 +471,7 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
                   </span>
                   <button
                     type="button"
+                    aria-label="Perbesar hook"
                     onClick={() =>
                       onHookConfigChange({
                         ...hookConfig,
@@ -457,6 +498,8 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
                         key={c.hex}
                         type="button"
                         title={c.name}
+                        aria-label={`Warna hook ${c.name}`}
+                        aria-pressed={isSelected}
                         onClick={() =>
                           onHookConfigChange({
                             ...hookConfig,
@@ -471,6 +514,7 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
                     );
                   })}
                   <input
+                    aria-label="Warna hook kustom"
                     type="color"
                     value={hookConfig.primaryColorHex || '#EF4444'}
                     onChange={(e) =>
@@ -495,29 +539,34 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
             </h2>
 
             <div className="grid grid-cols-2 gap-3">
-              {/* Normal Layout */}
+              {/* Smart Speaker Track Layout */}
               <button
                 type="button"
+                aria-pressed={cropMode === 'smart_speaker_track'}
                 onClick={() => {
-                  onCropModeChange('fit_bars');
+                  onCropModeChange('smart_speaker_track');
                   onAspectRatioChange('9:16');
                 }}
                 className={`p-3 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${
-                  cropMode === 'fit_bars'
-                    ? 'border-orange-500 bg-orange-950/20 ring-1 ring-orange-500/50'
+                  cropMode === 'smart_speaker_track'
+                    ? 'border-lime-400 bg-lime-950/25 ring-1 ring-lime-400/50'
                     : 'border-neutral-800 bg-[#1A1D22] hover:border-neutral-700'
                 }`}
               >
                 <div>
-                  <div className="text-xs font-bold text-neutral-200">Normal</div>
-                  <div className="text-[11px] text-neutral-400">Fit dengan bar hitam</div>
+                  <div className="text-xs font-bold text-neutral-200 flex items-center gap-1">
+                    <span>Pelacak Wajah (AI)</span>
+                    <span className="text-[9px] px-1 py-0.2 rounded bg-lime-400/20 text-lime-400 font-mono">Baru</span>
+                  </div>
+                  <div className="text-[11px] text-neutral-400">Ikuti posisi pembicara aktif</div>
                 </div>
-                {cropMode === 'fit_bars' && <Check className="w-4 h-4 text-orange-400" />}
+                {cropMode === 'smart_speaker_track' && <Check className="w-4 h-4 text-lime-400" />}
               </button>
 
               {/* Background Blur Layout */}
               <button
                 type="button"
+                aria-pressed={cropMode === 'blur_background'}
                 onClick={() => {
                   onCropModeChange('blur_background');
                   onAspectRatioChange('9:16');
@@ -534,8 +583,58 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
                 </div>
                 {cropMode === 'blur_background' && <Check className="w-4 h-4 text-orange-400" />}
               </button>
+
+              {/* Center Crop Layout */}
+              <button
+                type="button"
+                aria-pressed={cropMode === 'center_crop'}
+                onClick={() => {
+                  onCropModeChange('center_crop');
+                  onAspectRatioChange('9:16');
+                }}
+                className={`p-3 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${
+                  cropMode === 'center_crop'
+                    ? 'border-orange-500 bg-orange-950/20 ring-1 ring-orange-500/50'
+                    : 'border-neutral-800 bg-[#1A1D22] hover:border-neutral-700'
+                }`}
+              >
+                <div>
+                  <div className="text-xs font-bold text-neutral-200">Center Crop</div>
+                  <div className="text-[11px] text-neutral-400">Potong fokus tengah langsung</div>
+                </div>
+                {cropMode === 'center_crop' && <Check className="w-4 h-4 text-orange-400" />}
+              </button>
+
+              {/* Normal Fit Layout */}
+              <button
+                type="button"
+                aria-pressed={cropMode === 'fit_bars'}
+                onClick={() => {
+                  onCropModeChange('fit_bars');
+                  onAspectRatioChange('9:16');
+                }}
+                className={`p-3 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${
+                  cropMode === 'fit_bars'
+                    ? 'border-orange-500 bg-orange-950/20 ring-1 ring-orange-500/50'
+                    : 'border-neutral-800 bg-[#1A1D22] hover:border-neutral-700'
+                }`}
+              >
+                <div>
+                  <div className="text-xs font-bold text-neutral-200">Normal (Fit)</div>
+                  <div className="text-[11px] text-neutral-400">Fit dengan bar hitam</div>
+                </div>
+                {cropMode === 'fit_bars' && <Check className="w-4 h-4 text-orange-400" />}
+              </button>
             </div>
 
+            <label className="text-xs text-neutral-300">Rasio video
+              <select value={targetAspectRatio} onChange={(event) => onAspectRatioChange(event.target.value as AspectRatio)} className="w-full mt-2 bg-neutral-950 border border-neutral-700 rounded p-2">
+                <option value="9:16">9:16 Vertikal</option>
+                <option value="1:1">1:1 Persegi</option>
+                <option value="16:9">16:9 Landscape</option>
+                <option value="original">Rasio asli</option>
+              </select>
+            </label>
             {/* Target Duration Range */}
             <div className="pt-2 border-t border-neutral-800/80 flex flex-col gap-2">
               <label className="text-xs font-medium text-neutral-400">Target Durasi Klip</label>
@@ -545,6 +644,7 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
                     key={r}
                     type="button"
                     onClick={() => onTargetDurationRangeChange(r)}
+                    aria-pressed={targetDurationRange === r}
                     className={`py-2 px-3 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
                       targetDurationRange === r
                         ? 'border-orange-500 bg-orange-950/25 text-orange-300'
@@ -579,6 +679,7 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
                     key={presetKey}
                     type="button"
                     onClick={() => onSubtitlePresetChange(presetKey)}
+                    aria-pressed={isSelected}
                     className={`p-2.5 rounded-xl border text-left flex flex-col justify-between gap-1.5 transition-all cursor-pointer ${
                       isSelected
                         ? 'border-orange-500 bg-orange-950/20 ring-1 ring-orange-500/50'
@@ -601,8 +702,9 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
               })}
             </div>
           </div>
+          </fieldset>
         </div>
-      </main>
+      </div>
     </div>
   );
 };

@@ -20,6 +20,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import dns from 'dns';
 import net from 'net';
+import { EventEmitter } from 'events';
 import { execFile, spawn, ChildProcess } from 'child_process';
 import { promisify } from 'util';
 import { fileURLToPath } from 'url';
@@ -188,6 +189,13 @@ function loadDb(): DatabaseSchema {
 }
 
 const db = loadDb();
+const projectEvents = new EventEmitter();
+projectEvents.setMaxListeners(200);
+
+function broadcastProjectUpdate(proj: Project) {
+  projectEvents.emit(`project:${proj.id}`, proj);
+}
+
 const cancelledProjects = new Set<string>();
 const activeProcesses = new Map<string, Set<ChildProcess>>();
 const activeRunningJobs = new Set<string>();
@@ -501,6 +509,50 @@ export function getStorageConfigInfo(): StorageConfigInfo {
   const clipStats = calcDirStats(CLIPS_DIR);
   const tempStats = calcDirStats(TEMP_DIR);
 
+  let orphanedBytes = 0;
+  let orphanedCount = 0;
+  try {
+    const activeSources = new Set(
+      db.projects.map((p) => p.videoUrl ? path.basename(p.videoUrl.split('?')[0]) : '').filter(Boolean)
+    );
+    const activeClips = new Set(
+      db.projects.flatMap((p) => (p.clips || []).flatMap((c) => [
+        c.renderedUrl ? path.basename(c.renderedUrl.split('?')[0]) : '',
+        c.videoUrl ? path.basename(c.videoUrl.split('?')[0]) : ''
+      ])).filter(Boolean)
+    );
+
+    if (fs.existsSync(UPLOADS_DIR)) {
+      for (const f of fs.readdirSync(UPLOADS_DIR)) {
+        if (!f.endsWith('.part') && !activeSources.has(f)) {
+          try {
+            const st = fs.statSync(path.join(UPLOADS_DIR, f));
+            if (st.isFile()) {
+              orphanedBytes += st.size;
+              orphanedCount++;
+            }
+          } catch {}
+        }
+      }
+    }
+
+    if (fs.existsSync(CLIPS_DIR)) {
+      for (const f of fs.readdirSync(CLIPS_DIR)) {
+        const base = f.replace(/\.(mp4|webm|ass|vtt)$/i, '');
+        const isRef = Array.from(activeClips).some((ac) => ac.includes(base));
+        if (!isRef) {
+          try {
+            const st = fs.statSync(path.join(CLIPS_DIR, f));
+            if (st.isFile()) {
+              orphanedBytes += st.size;
+              orphanedCount++;
+            }
+          } catch {}
+        }
+      }
+    }
+  } catch {}
+
   const toGb = (b: number) => Number((b / 1024 ** 3).toFixed(2));
 
   return {
@@ -520,6 +572,8 @@ export function getStorageConfigInfo(): StorageConfigInfo {
     clipsStorageBytes: clipStats.bytes,
     tempBytes: tempStats.bytes,
     tempStorageBytes: tempStats.bytes,
+    orphanedBytes,
+    orphanedCount,
     activeUploadSessions: upStats.partCount,
     maxConcurrentJobs: MAX_CONCURRENT_JOBS,
     activeJobsCount: activeRunningJobs.size,
@@ -1714,6 +1768,8 @@ async function renderClipWithFfmpeg(
     aspectRatio: AspectRatio;
     assSubtitlePath?: string;
     preserveOriginalFormat?: boolean;
+    cropMode?: string;
+    watermark?: WatermarkConfig;
   }
 ): Promise<void> {
   const {
@@ -1724,6 +1780,8 @@ async function renderClipWithFfmpeg(
     aspectRatio,
     assSubtitlePath,
     preserveOriginalFormat,
+    cropMode,
+    watermark,
   } = params;
   const duration = Math.max(0.5, Number((endTime - startTime).toFixed(3)));
   const keepOriginal = preserveOriginalFormat === true || aspectRatio === 'original';
@@ -1731,6 +1789,9 @@ async function renderClipWithFfmpeg(
   let vfFilter = '';
   if (keepOriginal) {
     vfFilter = '[0:v]scale=trunc(iw/2)*2:trunc(ih/2)*2[vbase]';
+  } else if (cropMode === 'smart_speaker_track' || cropMode === 'center_crop') {
+    vfFilter =
+      '[0:v]crop=ih*9/16:ih:(iw-ih*9/16)/2:0,scale=720:1280[vbase]';
   } else if (aspectRatio === '9:16') {
     vfFilter =
       '[0:v]scale=180:320:force_original_aspect_ratio=increase,crop=180:320,boxblur=10:2,scale=720:1280[bg];[0:v]scale=720:-2:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2[vbase]';
@@ -1747,6 +1808,18 @@ async function renderClipWithFfmpeg(
     const escapedAss = assSubtitlePath.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
     vfFilter += `;[vbase]ass='${escapedAss}'[vfinal]`;
     mapV = '[vfinal]';
+  }
+
+  if (watermark?.enabled && watermark?.text) {
+    const wmText = watermark.text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/:/g, '\\:');
+    const pos = watermark.position || 'bottom-right';
+    let xy = 'x=w-tw-24:y=h-th-24';
+    if (pos === 'top-left') xy = 'x=24:y=24';
+    else if (pos === 'top-right') xy = 'x=w-tw-24:y=24';
+    else if (pos === 'bottom-left') xy = 'x=24:y=h-th-24';
+    const op = watermark.opacity || 0.8;
+    vfFilter += `;${mapV}drawtext=text='${wmText}':fontsize=18:fontcolor=white@${op}:shadowcolor=black@0.7:shadowx=2:shadowy=2:${xy}[vwm]`;
+    mapV = '[vwm]';
   }
 
   await runTrackedCommand(
@@ -1791,6 +1864,36 @@ async function renderClipWithFfmpeg(
 
   if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size === 0) {
     throw new Error('FFmpeg selesai tetapi berkas MP4 hasil render kosong.');
+  }
+
+  // Fast complementary WebM (VP8/Opus) transcode to ensure playback in Linux browsers (e.g. Firefox ESR without extra patent codecs)
+  if (outputPath.endsWith('.mp4')) {
+    const webmPath = outputPath.replace(/\.mp4$/i, '.webm');
+    try {
+      await runTrackedCommand(
+        projectId,
+        'ffmpeg',
+        [
+          '-y',
+          '-i',
+          outputPath,
+          '-c:v',
+          'libvpx',
+          '-b:v',
+          '1500k',
+          '-deadline',
+          'realtime',
+          '-cpu-used',
+          '8',
+          '-c:a',
+          'libopus',
+          webmPath,
+        ],
+        120000
+      );
+    } catch (webmErr) {
+      console.warn('[WebM transcode optional warning]:', webmErr);
+    }
   }
 }
 
@@ -1896,6 +1999,7 @@ function enqueueVideoPipeline(projectId: string, sourceFilepath: string) {
       proj.currentStage = `Menunggu Giliran Worker (${jobQueue.length} dalam antrean)`;
       proj.stageDetail = `Server sedang memproses ${activeRunningJobs.size}/${MAX_CONCURRENT_JOBS} pekerjaan aktif. Proyek ini akan otomatis dimulai saat slot worker tersedia.`;
       saveDb(db);
+      broadcastProjectUpdate(proj);
     }
     return;
   }
@@ -1928,6 +2032,7 @@ async function executeVideoPipeline(projectId: string, sourceFilepath: string) {
       p.logs = [...(p.logs || []), `[${new Date().toLocaleTimeString('id-ID')}] ${logLine}`];
     }
     saveDb(db);
+    broadcastProjectUpdate(p);
     return true;
   };
 
@@ -2189,6 +2294,8 @@ async function executeVideoPipeline(projectId: string, sourceFilepath: string) {
             assSubtitlePath:
               burnSubtitles && fs.existsSync(segAssPath) ? segAssPath : undefined,
             preserveOriginalFormat,
+            cropMode: initialProj.cropMode,
+            watermark: clipObj.watermark || initialProj.watermark,
           });
 
           const st = fs.statSync(entry.output_path);
@@ -2203,6 +2310,7 @@ async function executeVideoPipeline(projectId: string, sourceFilepath: string) {
           clipObj.segmentStatus = 'completed';
           clipObj.segmentError = undefined;
         } catch (segErr: any) {
+          console.error('[SEG ERR in auto_split]:', segErr);
           failedCount++;
           entry.status = 'failed';
           entry.error = segErr.message || 'Gagal me-render segmen.';
@@ -2378,6 +2486,8 @@ async function executeVideoPipeline(projectId: string, sourceFilepath: string) {
       endTime: topClip.endTime,
       aspectRatio: proj.targetAspectRatio,
       assSubtitlePath: assPath,
+      cropMode: proj.cropMode,
+      watermark: topClip.watermark || proj.watermark,
     });
 
     const stat = fs.statSync(outPath);
@@ -2594,6 +2704,32 @@ export async function createAppServer(attachVite = true) {
     const proj = db.projects.find((p) => p.id === req.params.id);
     if (!proj) return res.status(404).json({ error: 'Proyek tidak ditemukan' });
     res.json(proj);
+  });
+
+  // 2a. Real-Time Server-Sent Events (SSE) Stream for Instant Progress
+  app.get('/api/projects/:id/events', (req, res) => {
+    const proj = db.projects.find((p) => p.id === req.params.id);
+    if (!proj) return res.status(404).json({ error: 'Proyek tidak ditemukan' });
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders();
+
+    // Initial snapshot
+    res.write(`data: ${JSON.stringify(proj)}\n\n`);
+
+    const listener = (updatedProj: Project) => {
+      try {
+        res.write(`data: ${JSON.stringify(updatedProj)}\n\n`);
+      } catch {}
+    };
+
+    projectEvents.on(`project:${req.params.id}`, listener);
+
+    req.on('close', () => {
+      projectEvents.off(`project:${req.params.id}`, listener);
+    });
   });
 
   // 2b. Auto Split Plan & Manifest Preview Endpoint
@@ -3502,14 +3638,30 @@ export async function createAppServer(attachVite = true) {
           fs.unlinkSync(proj.metadata.filepath);
         } catch {}
       }
+      if (proj.videoUrl && proj.videoUrl.startsWith('/storage/uploads/')) {
+        const upFile = path.join(UPLOADS_DIR, path.basename(proj.videoUrl.split('?')[0]));
+        if (fs.existsSync(upFile)) {
+          try {
+            fs.unlinkSync(upFile);
+          } catch {}
+        }
+      }
       for (const c of proj.clips || []) {
         if (c.renderedUrl) {
           const fname = path.basename(c.renderedUrl.split('?')[0]);
           const clipFile = path.join(CLIPS_DIR, fname);
-          if (fs.existsSync(clipFile)) {
-            try {
-              fs.unlinkSync(clipFile);
-            } catch {}
+          const peers = [
+            clipFile,
+            clipFile.replace(/\.mp4$/i, '.webm'),
+            clipFile.replace(/\.mp4$/i, '.ass'),
+            clipFile.replace(/\.mp4$/i, '.vtt'),
+          ];
+          for (const pf of peers) {
+            if (fs.existsSync(pf)) {
+              try {
+                fs.unlinkSync(pf);
+              } catch {}
+            }
           }
         }
       }
@@ -3639,6 +3791,8 @@ export async function createAppServer(attachVite = true) {
         assSubtitlePath:
           shouldBurnSubtitles && fs.existsSync(assPath) ? assPath : undefined,
         preserveOriginalFormat: preserveOrig,
+        cropMode: proj.cropMode,
+        watermark: clip.watermark || proj.watermark,
       });
 
       const stat = fs.statSync(outPath);
@@ -3749,6 +3903,8 @@ export async function createAppServer(attachVite = true) {
             assSubtitlePath:
               shouldBurnSubtitles && fs.existsSync(assPath) ? assPath : undefined,
             preserveOriginalFormat: preserveOrig,
+            cropMode: proj.cropMode,
+            watermark: clip.watermark || proj.watermark,
           });
 
           const stat = fs.statSync(outPath);
@@ -3847,6 +4003,8 @@ export async function createAppServer(attachVite = true) {
               assSubtitlePath:
                 shouldBurnSubtitles && fs.existsSync(assPath) ? assPath : undefined,
               preserveOriginalFormat: preserveOrig,
+              cropMode: proj.cropMode,
+              watermark: clip.watermark || proj.watermark,
             });
 
             const stat = fs.statSync(outPath);
@@ -4148,12 +4306,21 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
 
     let freedBytes = 0;
     if (clip.renderedUrl) {
-      const mp4File = path.join(CLIPS_DIR, path.basename(clip.renderedUrl.split('?')[0]));
-      if (fs.existsSync(mp4File)) {
-        try {
-          freedBytes = fs.statSync(mp4File).size;
-          fs.unlinkSync(mp4File);
-        } catch {}
+      const baseName = path.basename(clip.renderedUrl.split('?')[0]);
+      const clipFile = path.join(CLIPS_DIR, baseName);
+      const peers = [
+        clipFile,
+        clipFile.replace(/\.mp4$/i, '.webm'),
+        clipFile.replace(/\.mp4$/i, '.ass'),
+        clipFile.replace(/\.mp4$/i, '.vtt'),
+      ];
+      for (const pf of peers) {
+        if (fs.existsSync(pf)) {
+          try {
+            freedBytes += fs.statSync(pf).size;
+            fs.unlinkSync(pf);
+          } catch {}
+        }
       }
     }
 
@@ -4206,7 +4373,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     freedBytes += abandonedResult.freedBytes;
     filesRemoved += abandonedResult.removedSessions;
 
-    // 2. Clean remaining files in TEMP_DIR only (preserve CLIPS_DIR rendered assets)
+    // 2. Clean remaining files in TEMP_DIR
     for (const dir of [TEMP_DIR]) {
       if (fs.existsSync(dir)) {
         for (const f of fs.readdirSync(dir)) {
@@ -4222,6 +4389,62 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
         }
       }
     }
+
+    // 3. Clean orphaned files in UPLOADS_DIR and CLIPS_DIR (default: true)
+    const cleanOrphaned = req.body?.cleanOrphaned !== false;
+    let orphanedFilesRemoved = 0;
+    if (cleanOrphaned) {
+      const activeSources = new Set(
+        db.projects.map((p) => (p.videoUrl ? path.basename(p.videoUrl.split('?')[0]) : '')).filter(Boolean)
+      );
+      const activeClips = new Set(
+        db.projects
+          .flatMap((p) =>
+            (p.clips || []).flatMap((c) => [
+              c.renderedUrl ? path.basename(c.renderedUrl.split('?')[0]) : '',
+              c.videoUrl ? path.basename(c.videoUrl.split('?')[0]) : '',
+            ])
+          )
+          .filter(Boolean)
+      );
+
+      if (fs.existsSync(UPLOADS_DIR)) {
+        for (const f of fs.readdirSync(UPLOADS_DIR)) {
+          if (!f.endsWith('.part') && !activeSources.has(f)) {
+            const full = path.join(UPLOADS_DIR, f);
+            try {
+              const st = fs.statSync(full);
+              if (st.isFile()) {
+                freedBytes += st.size;
+                fs.unlinkSync(full);
+                filesRemoved++;
+                orphanedFilesRemoved++;
+              }
+            } catch {}
+          }
+        }
+      }
+
+      if (fs.existsSync(CLIPS_DIR)) {
+        for (const f of fs.readdirSync(CLIPS_DIR)) {
+          const base = f.replace(/\.(mp4|webm|ass|vtt)$/i, '');
+          const isRef = Array.from(activeClips).some((ac) => ac.includes(base));
+          if (!isRef) {
+            const full = path.join(CLIPS_DIR, f);
+            try {
+              const st = fs.statSync(full);
+              if (st.isFile()) {
+                freedBytes += st.size;
+                fs.unlinkSync(full);
+                filesRemoved++;
+                orphanedFilesRemoved++;
+              }
+            } catch {}
+          }
+        }
+      }
+    }
+
     const cacheCleared = clearCache ? clearNodeTranscriptCache() : 0;
     const freedMb = Number((freedBytes / (1024 * 1024)).toFixed(2));
     res.json({
@@ -4229,9 +4452,10 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
       freedMb,
       filesRemoved,
       abandonedUploadsRemoved: abandonedResult.removedSessions,
+      orphanedFilesRemoved,
       cacheCleared,
       storageConfig: getStorageConfigInfo(),
-      message: `Berhasil membersihkan ${filesRemoved} berkas sementara (${freedMb} MB dibebaskan, termasuk ${abandonedResult.removedSessions} sesi unggahan terputus)${
+      message: `Berhasil membersihkan ${filesRemoved} berkas (${freedMb} MB dibebaskan, termasuk ${abandonedResult.removedSessions} sesi upload terputus & ${orphanedFilesRemoved} berkas yatim)${
         clearCache ? ` dan ${cacheCleared} entri cache transkrip` : ''
       }.`,
     });

@@ -24,6 +24,7 @@ import { SUBTITLE_PRESETS } from '../data/demoData';
 import { VideoPreviewPlayer } from '../components/VideoPreviewPlayer';
 import { AIContentAssistantModal } from '../components/AIContentAssistantModal';
 import { api } from '../services/api';
+import { useNavigationGuard } from '../hooks/useNavigationGuard';
 
 interface WorkspacePageProps {
   project: Project;
@@ -65,6 +66,9 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
   const [subtitleStyle, setSubtitleStyle] = useState<SubtitleStyle>(
     activeClip?.subtitleStyle || SUBTITLE_PRESETS.electric_lime
   );
+  const [watermark, setWatermark] = useState<WatermarkConfig>(
+    activeClip?.watermark || project.watermark || { enabled: false, text: '', position: 'bottom-right', opacity: 0.8 }
+  );
   const [localTranscript, setLocalTranscript] = useState<TranscriptSegment[]>(
     project.transcript || []
   );
@@ -77,6 +81,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const [boundaryError, setBoundaryError] = useState<string | null>(null);
   const [showSocialModal, setShowSocialModal] = useState<boolean>(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const handleApproveAndEnqueue = async (
     metadata: SocialContentMetadata,
@@ -104,7 +109,9 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
           : 'Klip berhasil dijadwalkan ke antrean publikasi!'
       );
     } catch (err: any) {
+      setActionError(err.message || 'Gagal menambahkan ke antrean.');
       showToast(`Gagal menambahkan ke antrean: ${err.message || 'Kesalahan'}`);
+      throw err;
     }
   };
 
@@ -115,6 +122,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
       setEndTimeInput(activeClip.endTime);
       setAspectRatio(activeClip.aspectRatio);
       setSubtitleStyle(activeClip.subtitleStyle);
+      setWatermark(activeClip.watermark || project.watermark || { enabled: false, text: '', position: 'bottom-right', opacity: 0.8 });
       setCurrentTime(activeClip.startTime);
       setBoundaryError(null);
     }
@@ -123,6 +131,16 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
   useEffect(() => {
     setLocalTranscript(project.transcript || []);
   }, [project.transcript]);
+
+  const hasUnsavedEdits = Boolean(activeClip && (
+    titleInput !== activeClip.titleId ||
+    Math.abs(startTimeInput - activeClip.startTime) > 0.05 ||
+    Math.abs(endTimeInput - activeClip.endTime) > 0.05 ||
+    aspectRatio !== activeClip.aspectRatio ||
+    JSON.stringify(subtitleStyle) !== JSON.stringify(activeClip.subtitleStyle) ||
+    JSON.stringify(watermark) !== JSON.stringify(activeClip.watermark || project.watermark || { enabled: false, text: '', position: 'bottom-right', opacity: 0.8 })
+  ));
+  useNavigationGuard(hasUnsavedEdits, 'Perubahan workspace belum disimpan. Tinggalkan halaman dan buang perubahan?');
 
   if (!activeClip) {
     return (
@@ -179,12 +197,13 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         duration: Number(Math.max(1, endTimeInput - startTimeInput).toFixed(2)),
         aspectRatio,
         subtitleStyle,
+        watermark,
         transcript: localTranscript,
         activeClipId: activeClip.id,
       });
       showToast('Perubahan klip & transkrip tersimpan.');
     } catch (err: any) {
-      showToast(err.message || 'Gagal menyimpan perubahan');
+      setActionError(err.message || 'Gagal menyimpan perubahan');
     } finally {
       setIsSaving(false);
     }
@@ -209,13 +228,14 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         duration: Number(Math.max(1, endTimeInput - startTimeInput).toFixed(2)),
         aspectRatio,
         subtitleStyle,
+        watermark,
         transcript: localTranscript,
         activeClipId: activeClip.id,
       });
       await onRerenderClip(project.id, activeClip.id);
       showToast('Klip MP4 berhasil di-render ulang dengan FFmpeg.');
     } catch (err: any) {
-      showToast(err.message || 'Gagal me-render klip');
+      setActionError(err.message || 'Gagal me-render klip');
     } finally {
       setIsRerendering(false);
     }
@@ -232,21 +252,14 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
       setSuggestedTitles(res.titles);
       setTitleSource(res.source === 'gemini' ? 'Gemini AI' : 'Analisis Kalimat Transkrip');
     } catch (err: any) {
-      showToast(err.message || 'Gagal membuat variasi judul');
+      setActionError(err.message || 'Gagal membuat variasi judul');
     } finally {
       setIsGeneratingTitles(false);
     }
   };
 
-  const hasUnsavedEdits =
-    titleInput !== activeClip.titleId ||
-    Math.abs(startTimeInput - activeClip.startTime) > 0.05 ||
-    Math.abs(endTimeInput - activeClip.endTime) > 0.05 ||
-    aspectRatio !== activeClip.aspectRatio ||
-    JSON.stringify(subtitleStyle) !== JSON.stringify(activeClip.subtitleStyle);
-
   return (
-    <div className="max-w-7xl mx-auto px-6 py-6 space-y-6">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6 min-w-0">
       {/* Top Workspace Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-800">
         <div className="min-w-0">
@@ -273,8 +286,9 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         </div>
 
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto">
+          {actionError && <span role="alert" className="col-span-2 w-full text-xs text-red-200 bg-red-950/40 border border-red-800 px-3 py-1.5 rounded">{actionError}</span>}
           {statusToast && (
-            <span className="col-span-2 text-xs font-mono text-lime-400 bg-neutral-900 border border-neutral-800 px-3 py-1.5 rounded flex items-center justify-center gap-1.5">
+            <span role="status" aria-live="polite" className="col-span-2 text-xs font-mono text-lime-400 bg-neutral-900 border border-neutral-800 px-3 py-1.5 rounded flex items-center justify-center gap-1.5">
               <Check className="w-3.5 h-3.5" />
               {statusToast}
             </span>
@@ -355,6 +369,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
             endTime={endTimeInput}
             aspectRatio={aspectRatio}
             subtitleStyle={subtitleStyle}
+            watermark={watermark}
             transcript={localTranscript}
             clipTitle={titleInput}
             currentTime={currentTime}
@@ -455,9 +470,11 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                     {project.clips.map((clip, index) => {
                       const isSelected = clip.id === activeClip.id;
                       return (
-                        <div
+                         <button
+                           type="button"
                           key={clip.id}
                           onClick={() => setSelectedClipId(clip.id)}
+                          aria-pressed={isSelected}
                           className={`p-3.5 rounded border cursor-pointer transition-colors ${
                             isSelected
                               ? 'bg-neutral-950 border-lime-400'
@@ -493,7 +510,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                               </>
                             )}
                           </div>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -729,6 +746,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                         setSubtitleStyle({
                           ...subtitleStyle,
                           karaokeEnabled: e.target.checked,
+                          mode: e.target.checked ? 'karaoke' : 'static',
                         })
                       }
                       className="accent-lime-400"
@@ -750,6 +768,99 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                     />
                     <span>Huruf Kapital Semua (ALL CAPS)</span>
                   </label>
+                </div>
+
+                {/* Animasi & Tipe Subtitle */}
+                <div className="pt-3 border-t border-neutral-800 space-y-2">
+                  <label className="block text-xs font-semibold text-neutral-300">
+                    Mode Tampilan Animasi
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { id: 'karaoke', label: 'Karaoke', desc: 'Sorot kata aktif' },
+                      { id: 'cumulative', label: 'Cumulative', desc: 'Kata bertumpuk' },
+                      { id: 'static', label: 'Statis', desc: 'Teks tetap' },
+                    ].map((m) => {
+                      const isCur = (subtitleStyle.mode || (subtitleStyle.karaokeEnabled ? 'karaoke' : 'static')) === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => setSubtitleStyle({
+                            ...subtitleStyle,
+                            mode: m.id as any,
+                            karaokeEnabled: m.id === 'karaoke',
+                          })}
+                          className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
+                            isCur
+                              ? 'bg-neutral-950 border-lime-400 text-lime-400 font-semibold'
+                              : 'bg-neutral-950/60 border-neutral-800 text-neutral-400 hover:text-neutral-200'
+                          }`}
+                        >
+                          <div className="text-xs">{m.label}</div>
+                          <div className="text-[10px] text-neutral-500">{m.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Watermark / Brand Handle Overlay */}
+                <div className="pt-3 border-t border-neutral-800 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="flex items-center gap-2 text-xs font-semibold text-neutral-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={watermark.enabled}
+                        onChange={(e) => setWatermark({ ...watermark, enabled: e.target.checked })}
+                        className="accent-lime-400"
+                      />
+                      <span>Tampilkan Watermark / Brand Handle</span>
+                    </label>
+                    <span className="text-[10px] text-neutral-500 font-mono">Pojok Video</span>
+                  </div>
+
+                  {watermark.enabled && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-neutral-950 p-3 rounded-lg border border-neutral-800">
+                      <div>
+                        <label className="block text-[11px] text-neutral-400 mb-1">Teks / Handle</label>
+                        <input
+                          type="text"
+                          value={watermark.text || ''}
+                          onChange={(e) => setWatermark({ ...watermark, text: e.target.value })}
+                          placeholder="@username_anda"
+                          className="w-full px-2.5 py-1.5 text-xs font-mono bg-neutral-900 border border-neutral-800 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-neutral-400 mb-1">Posisi</label>
+                        <select
+                          value={watermark.position || 'bottom-right'}
+                          onChange={(e) => setWatermark({ ...watermark, position: e.target.value as any })}
+                          className="w-full px-2.5 py-1.5 text-xs bg-neutral-900 border border-neutral-800 rounded text-neutral-100"
+                        >
+                          <option value="bottom-right">Kanan Bawah</option>
+                          <option value="bottom-left">Kiri Bawah</option>
+                          <option value="top-right">Kanan Atas</option>
+                          <option value="top-left">Kiri Atas</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-neutral-400 mb-1">
+                          Transparansi ({Math.round((watermark.opacity || 0.8) * 100)}%)
+                        </label>
+                        <input
+                          type="range"
+                          min={0.2}
+                          max={1.0}
+                          step={0.05}
+                          value={watermark.opacity || 0.8}
+                          onChange={(e) => setWatermark({ ...watermark, opacity: Number(e.target.value) })}
+                          className="w-full accent-lime-400"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

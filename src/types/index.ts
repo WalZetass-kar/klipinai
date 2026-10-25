@@ -163,6 +163,14 @@ export interface HookConfig {
   };
 }
 
+export interface WatermarkConfig {
+  enabled: boolean;
+  text?: string;
+  position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+  opacity?: number;
+  fontSize?: number;
+}
+
 export type SubtitlePresetId =
   | 'yellow_bold'
   | 'high_impact_red'
@@ -184,6 +192,7 @@ export interface SubtitleStyle {
   position: 'bottom' | 'middle' | 'top';
   allCaps: boolean;
   karaokeEnabled: boolean;
+  mode?: 'karaoke' | 'cumulative' | 'static';
   maxWordsPerLine: number;
 }
 
@@ -232,6 +241,7 @@ export interface ClipCandidate {
   hook3Lines?: Hook3Lines;
   hookDefault?: string;
   hookConfig?: HookConfig;
+  watermark?: WatermarkConfig;
   renderedUrl?: string;
   downloadUrl?: string;
   isRendered: boolean;
@@ -260,8 +270,9 @@ export interface Project {
   alignToSentences?: boolean;
   preserveOriginalFormat?: boolean;
   burnSubtitles?: boolean;
-  cropMode?: 'blur_background' | 'center_crop' | 'fit_bars' | 'none';
+  cropMode?: 'blur_background' | 'center_crop' | 'smart_speaker_track' | 'fit_bars' | 'none';
   hookConfig?: HookConfig;
+  watermark?: WatermarkConfig;
   estimatedSegmentCount?: number;
   manifest?: SplitManifest;
   status: JobStage;
@@ -316,6 +327,8 @@ export interface StorageConfigInfo {
   clipsStorageBytes: number;
   tempBytes: number;
   tempStorageBytes: number;
+  orphanedBytes?: number;
+  orphanedCount?: number;
   activeUploadSessions: number;
   maxConcurrentJobs: number;
   activeJobsCount: number;

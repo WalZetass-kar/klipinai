@@ -21,6 +21,8 @@ import {
   SocialPlatform,
 } from '../types';
 import { api } from '../services/api';
+import { Modal } from './Modal';
+import { fromWibInput, tomorrowEveningWib } from '../utils/schedule';
 
 interface AIContentAssistantModalProps {
   clip: ClipCandidate;
@@ -32,7 +34,7 @@ interface AIContentAssistantModalProps {
     targetPlatforms: SocialPlatform[],
     publishNow: boolean,
     scheduledAt?: string
-  ) => void;
+  ) => Promise<void>;
 }
 
 export const AIContentAssistantModal: React.FC<AIContentAssistantModalProps> = ({
@@ -56,23 +58,21 @@ export const AIContentAssistantModal: React.FC<AIContentAssistantModalProps> = (
   const [scheduledDateTime, setScheduledDateTime] = useState<string>('');
   const [newTagInput, setNewTagInput] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string>('');
+  const requestId = React.useRef(0);
 
   // Generate initial content on open
   useEffect(() => {
     if (isOpen) {
       loadContent(style);
       // Set default schedule time to tomorrow 19:00 WIB
-      const tomorrow = new Date();
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      tomorrow.setHours(19, 0, 0, 0);
-      const isoLocal = tomorrow.toISOString().slice(0, 16);
-      setScheduledDateTime(isoLocal);
+      setScheduledDateTime(tomorrowEveningWib());
       setApproved(false);
       setErrorMsg('');
     }
   }, [isOpen, clip.id]);
 
   const loadContent = async (targetStyle: ContentStyle) => {
+    const currentRequest = ++requestId.current;
     setLoading(true);
     setErrorMsg('');
     try {
@@ -82,11 +82,11 @@ export const AIContentAssistantModal: React.FC<AIContentAssistantModalProps> = (
         durationSec: clip.duration,
         clipTitle: clip.titleId,
       });
-      setMetadata(result);
+      if (currentRequest === requestId.current) setMetadata(result);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Gagal menghasilkan konten AI.');
+      if (currentRequest === requestId.current) setErrorMsg(err.message || 'Gagal menghasilkan konten AI.');
     } finally {
-      setLoading(false);
+      if (currentRequest === requestId.current) setLoading(false);
     }
   };
 
@@ -132,7 +132,7 @@ export const AIContentAssistantModal: React.FC<AIContentAssistantModalProps> = (
     }));
   };
 
-  const handleFinalSubmit = () => {
+  const handleFinalSubmit = async () => {
     if (!metadata) return;
     const targets = (Object.keys(selectedPlatforms) as SocialPlatform[]).filter(
       (p) => selectedPlatforms[p]
@@ -148,25 +148,35 @@ export const AIContentAssistantModal: React.FC<AIContentAssistantModalProps> = (
       return;
     }
 
-    const scheduledIso =
-      scheduleMode === 'schedule' && scheduledDateTime
-        ? new Date(scheduledDateTime).toISOString()
-        : undefined;
+    if (metadata.instagramCaption.length > 2200 || metadata.tiktokCaption.length > 2200 || metadata.youtubeTitle.length > 100 || metadata.youtubeDescription.length > 5000) {
+      setErrorMsg('Periksa batas karakter metadata sebelum mengirim ke antrean.');
+      return;
+    }
+
+    const scheduledIso = scheduleMode === 'schedule' ? fromWibInput(scheduledDateTime) : undefined;
+    if (scheduleMode === 'schedule' && !scheduledIso) {
+      setErrorMsg('Masukkan jadwal WIB yang valid.');
+      return;
+    }
 
     const finalMeta: SocialContentMetadata = {
       ...metadata,
       approvedByUser: true,
     };
 
-    onApproveAndEnqueue(finalMeta, targets, scheduleMode === 'now', scheduledIso);
-    onClose();
+    try {
+      await onApproveAndEnqueue(finalMeta, targets, scheduleMode === 'now', scheduledIso);
+      onClose();
+    } catch {
+      // Parent callback owns the visible error message.
+    }
   };
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
-      <div className="relative w-full max-w-4xl bg-neutral-900 border border-neutral-800 rounded-xl shadow-2xl overflow-hidden my-6 flex flex-col max-h-[92vh]">
+    <Modal label="AI Social Content Studio" onClose={onClose} busy={loading} className="max-w-4xl bg-neutral-900 border border-neutral-800 rounded-xl shadow-2xl overflow-hidden p-0">
+      <div className="relative w-full flex flex-col max-h-[92vh]">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-800 bg-neutral-950">
           <div className="flex items-center gap-3">
@@ -188,6 +198,8 @@ export const AIContentAssistantModal: React.FC<AIContentAssistantModalProps> = (
           <button
             type="button"
             onClick={onClose}
+            aria-label="Tutup AI Social Content Studio"
+            disabled={loading}
             className="p-1.5 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-lg transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -507,6 +519,22 @@ export const AIContentAssistantModal: React.FC<AIContentAssistantModalProps> = (
                         </span>
                       ))}
                     </div>
+                    <div className="flex gap-2 mt-2">
+                      <input
+                        aria-label="Tagar baru"
+                        value={newTagInput}
+                        onChange={(event) => setNewTagInput(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault();
+                            handleAddHashtag();
+                          }
+                        }}
+                        placeholder="#tagar"
+                        className="min-w-0 flex-1 px-2.5 py-1.5 bg-neutral-900 border border-neutral-800 rounded text-xs"
+                      />
+                      <button type="button" onClick={handleAddHashtag} className="px-2.5 py-1.5 text-xs bg-neutral-800 rounded">Tambah</button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -639,6 +667,6 @@ export const AIContentAssistantModal: React.FC<AIContentAssistantModalProps> = (
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 };

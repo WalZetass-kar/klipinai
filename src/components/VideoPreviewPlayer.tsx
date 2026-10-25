@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Play, Pause, RotateCcw, Volume2, VolumeX, Film, Layers, AlertCircle } from 'lucide-react';
-import { AspectRatio, SubtitleStyle, TranscriptSegment } from '../types';
+import { Play, Pause, RotateCcw, Volume2, VolumeX, Film, Layers, AlertCircle, Copy, Check } from 'lucide-react';
+import { AspectRatio, SubtitleStyle, TranscriptSegment, WatermarkConfig } from '../types';
 
 interface VideoPreviewPlayerProps {
   sourceVideoUrl?: string;
@@ -17,6 +17,7 @@ interface VideoPreviewPlayerProps {
   onTimeUpdate: (time: number) => void;
   onTriggerRender?: () => void;
   isRendering?: boolean;
+  watermark?: WatermarkConfig;
 }
 
 export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
@@ -34,6 +35,7 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
   onTimeUpdate,
   onTriggerRender,
   isRendering,
+  watermark,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -41,11 +43,22 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
   const [isMuted, setIsMuted] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const [hasVideoError, setHasVideoError] = useState(false);
+  const [isH264Supported, setIsH264Supported] = useState(true);
+  const [copiedCommand, setCopiedCommand] = useState(false);
   const [previewMode, setPreviewMode] = useState<'rendered' | 'live'>(
     isRendered && renderedClipUrl && !isDemo ? 'rendered' : 'live'
   );
   const animRef = useRef<number | null>(null);
   const lastTickRef = useRef<number>(performance.now());
+
+  // Check browser codec capability (specifically Firefox ESR on Linux which lacks H.264 decoders by default)
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      const probe = document.createElement('video');
+      const canH264 = probe.canPlayType('video/mp4; codecs="avc1.42E01E"') !== '';
+      setIsH264Supported(canH264);
+    }
+  }, []);
 
   // Automatically switch to rendered preview when a new render finishes, or live mode when unrendered
   useEffect(() => {
@@ -59,9 +72,23 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
 
   const activeVideoUrl =
     previewMode === 'rendered' && renderedClipUrl ? renderedClipUrl : sourceVideoUrl;
+  const activeWebmUrl = activeVideoUrl?.endsWith('.mp4')
+    ? activeVideoUrl.replace(/\.mp4$/i, '.webm')
+    : undefined;
   const isPlayingRenderedFile = Boolean(
     previewMode === 'rendered' && renderedClipUrl && !isDemo
   );
+
+  const handleCopyCodecCommand = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      navigator.clipboard.writeText('sudo apt update && sudo apt install -y libavcodec-extra ffmpeg');
+      setCopiedCommand(true);
+      setTimeout(() => setCopiedCommand(false), 3000);
+    } catch {
+      // fallback
+    }
+  };
 
   // Keep currentTime within [startTime, endTime]
   useEffect(() => {
@@ -275,6 +302,46 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
     }
   };
 
+  // User Comfort: Global keyboard shortcuts for effortless clip control
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement)?.isContentEditable) {
+        return;
+      }
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        const nextTime = Math.max(startTime, currentTime - 2);
+        onTimeUpdate(nextTime);
+        if (videoRef.current && activeVideoUrl && !isDemo) {
+          videoRef.current.currentTime = isPlayingRenderedFile
+            ? Math.max(0, videoRef.current.currentTime - 2)
+            : nextTime;
+        }
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        const nextTime = Math.min(endTime, currentTime + 2);
+        onTimeUpdate(nextTime);
+        if (videoRef.current && activeVideoUrl && !isDemo) {
+          videoRef.current.currentTime = isPlayingRenderedFile
+            ? Math.min(Math.max(0.5, endTime - startTime), videoRef.current.currentTime + 2)
+            : nextTime;
+        }
+      } else if (e.key === 'm' || e.key === 'M') {
+        setIsMuted((prev) => !prev);
+      } else if (e.key === 'r' || e.key === 'R') {
+        handleRestart();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [togglePlay, currentTime, startTime, endTime, onTimeUpdate, activeVideoUrl, isDemo, isPlayingRenderedFile]);
+
   const formatTimecode = (sec: number) => {
     const mins = Math.floor(sec / 60);
     const secs = Math.floor(sec % 60);
@@ -391,9 +458,8 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
       >
         {activeVideoUrl && !isDemo ? (
           <video
-            key={activeVideoUrl}
+            key={`${activeVideoUrl}-${previewMode}`}
             ref={videoRef}
-            src={activeVideoUrl}
             muted={isMuted}
             playsInline
             preload="metadata"
@@ -427,7 +493,10 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
               }
             }}
             className="w-full h-full object-contain"
-          />
+          >
+            {activeWebmUrl && <source src={activeWebmUrl} type="video/webm" />}
+            {activeVideoUrl && <source src={activeVideoUrl} type="video/mp4" />}
+          </video>
         ) : (
           <canvas
             ref={canvasRef}
@@ -456,27 +525,65 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
 
         {/* Video Error Overlay */}
         {hasVideoError && (
-          <div className="absolute inset-0 bg-neutral-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-5 text-center gap-2.5 z-20">
-            <AlertCircle className="w-8 h-8 text-amber-400" />
+          <div className="absolute inset-0 bg-neutral-950/95 backdrop-blur-md flex flex-col items-center justify-center p-5 text-center gap-2.5 z-20">
+            <AlertCircle className="w-7 h-7 text-amber-400" />
             <p className="text-xs font-semibold text-neutral-100">
-              Video Sumber Sedang Tidak Dapat Dimuat
+              {!isH264Supported
+                ? 'Codec H.264 Belum Aktif di Firefox Linux'
+                : 'Video Sedang Tidak Dapat Dimuat'}
             </p>
-            <p className="text-[11px] text-neutral-400 max-w-[240px] leading-relaxed">
-              Koneksi berkas video terputus atau format belum didukung. Klik coba lagi di bawah.
+            <p className="text-[11px] text-neutral-400 max-w-[260px] leading-relaxed">
+              {!isH264Supported
+                ? 'Firefox di Linux (Kali/Debian) memerlukan paket libavcodec-extra untuk decoding MP4 secara native, atau gunakan Google Chrome.'
+                : 'Koneksi berkas video terputus atau format belum didukung.'}
             </p>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setHasVideoError(false);
-                if (videoRef.current) {
-                  videoRef.current.load();
-                }
-              }}
-              className="mt-1 px-3 py-1.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-lg hover:bg-lime-300 transition-colors cursor-pointer"
-            >
-              Coba Putar Ulang
-            </button>
+            <div className="flex flex-col gap-1.5 w-full max-w-[240px] mt-1">
+              {!isH264Supported && (
+                <button
+                  type="button"
+                  onClick={handleCopyCodecCommand}
+                  className="px-2.5 py-1.5 text-[11px] font-semibold text-neutral-950 bg-lime-400 rounded-lg hover:bg-lime-300 transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-sm"
+                >
+                  {copiedCommand ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-neutral-950" />
+                      <span>Tersalin ke Clipboard!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5 text-neutral-950" />
+                      <span>Salin Perintah sudo apt</span>
+                    </>
+                  )}
+                </button>
+              )}
+              {renderedClipUrl && previewMode === 'live' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPreviewMode('rendered');
+                    setHasVideoError(false);
+                  }}
+                  className="px-2.5 py-1.5 text-[11px] font-semibold text-neutral-200 bg-neutral-800 border border-neutral-700 rounded-lg hover:bg-neutral-700 transition-colors cursor-pointer"
+                >
+                  🎬 Putar Berkas WebM / Rendered
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setHasVideoError(false);
+                  if (videoRef.current) {
+                    videoRef.current.load();
+                  }
+                }}
+                className="px-2.5 py-1 text-[11px] text-neutral-400 hover:text-neutral-200 transition-colors cursor-pointer"
+              >
+                Coba Putar Ulang
+              </button>
+            </div>
           </div>
         )}
 
@@ -502,11 +609,18 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
               className="px-3.5 py-2 rounded-md text-center leading-snug font-extrabold tracking-tight flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 border border-white/10"
             >
               {chunkWords.map((w, idx) => {
+                const isWordSpoken = currentTime >= w.start - 0.05;
                 const isWordActive =
-                  subtitleStyle.karaokeEnabled &&
+                  (subtitleStyle.karaokeEnabled || subtitleStyle.mode === 'karaoke') &&
                   currentTime >= w.start - 0.05 &&
                   currentTime <= w.end + 0.08;
                 const displayWord = subtitleStyle.allCaps ? w.word.toUpperCase() : w.word;
+
+                // Mode Cumulative: Kata baru muncul saat mulai diucapkan
+                if (subtitleStyle.mode === 'cumulative' && !isWordSpoken) {
+                  return null;
+                }
+
                 return (
                   <span
                     key={`${w.word}-${idx}`}
@@ -523,6 +637,24 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
                 );
               })}
             </div>
+          </div>
+        )}
+
+        {/* Custom User Watermark Overlay */}
+        {watermark?.enabled && watermark?.text && (
+          <div
+            style={{ opacity: watermark.opacity ?? 0.75 }}
+            className={`absolute z-20 pointer-events-none text-xs font-bold tracking-wider font-mono text-white/90 drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] px-2.5 py-1 ${
+              watermark.position === 'top-left'
+                ? 'top-3 left-3'
+                : watermark.position === 'top-right'
+                ? 'top-3 right-3'
+                : watermark.position === 'bottom-left'
+                ? 'bottom-4 left-3'
+                : 'bottom-4 right-3'
+            }`}
+          >
+            {watermark.text}
           </div>
         )}
 
@@ -592,6 +724,17 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
             <span>{formatTimecode(endTime)}</span>
           </div>
         </div>
+      </div>
+
+      {/* Keyboard Shortcuts Hint for Maximum Comfort */}
+      <div className="w-full max-w-[380px] mt-2 flex items-center justify-center text-[10px] text-neutral-500 font-mono gap-1.5 select-none">
+        <span><kbd className="px-1 py-0.5 rounded bg-neutral-900 border border-neutral-800 text-neutral-400">Spasi</kbd> Putar</span>
+        <span>·</span>
+        <span><kbd className="px-1 py-0.5 rounded bg-neutral-900 border border-neutral-800 text-neutral-400">←/→</kbd> 2s</span>
+        <span>·</span>
+        <span><kbd className="px-1 py-0.5 rounded bg-neutral-900 border border-neutral-800 text-neutral-400">M</kbd> Mute</span>
+        <span>·</span>
+        <span><kbd className="px-1 py-0.5 rounded bg-neutral-900 border border-neutral-800 text-neutral-400">R</kbd> Ulang</span>
       </div>
     </div>
   );

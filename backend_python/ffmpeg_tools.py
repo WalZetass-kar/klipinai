@@ -461,7 +461,7 @@ def render_reframe_clip(
             f"[bg][fg]overlay=(W-w)/2:(H-h)/2[vbase]"
         )
         last_v = "vbase"
-    elif aspect_ratio == "9:16" and crop_mode == "center_crop":
+    elif aspect_ratio == "9:16" and crop_mode in ("center_crop", "smart_speaker_track"):
         filter_str = (
             f"[0:v]crop=ih*9/16:ih:(iw-ih*9/16)/2:0,scale={out_w}:{out_h}[vbase]"
         )

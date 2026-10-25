@@ -38,6 +38,16 @@ os.makedirs(CACHE_DIR, exist_ok=True)
 TRANSCRIPT_CACHE_FILE = os.path.join(CACHE_DIR, "transcript_cache.json")
 
 
+def _transcript_cache_key(
+    content_sha256: str,
+    language: str,
+    model_size: str,
+    scope: str = "audio",
+) -> str:
+    """Separate cached transcripts by the settings that change their output."""
+    return f"v2:{scope}:{language.strip().lower()}:{model_size.strip().lower()}:{content_sha256}"
+
+
 def compute_audio_sha256(audio_path: str) -> str:
     """Compute SHA-256 hash of an audio/video file in 64KB streaming chunks (never loads whole file into RAM)."""
     h = hashlib.sha256()
@@ -473,10 +483,11 @@ def transcribe_indonesian_audio_with_meta(
         raise FileNotFoundError(f"Audio file not found: {audio_path}")
 
     audio_sha256 = compute_audio_sha256(audio_path)
+    cache_key = _transcript_cache_key(audio_sha256, language, model_size)
     if use_cache:
-        cached = get_cached_transcript(audio_sha256)
+        cached = get_cached_transcript(cache_key)
         if cached:
-            logger.info(f"Transcript cache HIT for SHA-256 {audio_sha256[:12]}")
+            logger.info(f"Transcript cache HIT for SHA-256 {audio_sha256[:12]} ({language}/{model_size})")
             return cached, True
 
     last_error: Optional[Exception] = None
@@ -495,7 +506,7 @@ def transcribe_indonesian_audio_with_meta(
                 )
                 if normalized:
                     if use_cache:
-                        save_cached_transcript(audio_sha256, normalized)
+                        save_cached_transcript(cache_key, normalized)
                     return normalized, False
 
             # 2. Local faster-whisper
@@ -542,7 +553,7 @@ def transcribe_indonesian_audio_with_meta(
                 normalized = normalize_transcript_segments(raw_results)
                 if normalized:
                     if use_cache:
-                        save_cached_transcript(audio_sha256, normalized)
+                        save_cached_transcript(cache_key, normalized)
                     return normalized, False
                 raise TranscriptionError("faster-whisper tidak mendeteksi ucapan dalam berkas audio.")
 
@@ -553,7 +564,7 @@ def transcribe_indonesian_audio_with_meta(
                 normalized = _transcribe_with_gemini_rest(audio_path, effective_gemini)
                 if normalized:
                     if use_cache:
-                        save_cached_transcript(audio_sha256, normalized)
+                        save_cached_transcript(cache_key, normalized)
                     return normalized, False
 
             raise TranscriptionError(
@@ -603,6 +614,8 @@ def transcribe_long_form_video(
     max_retries: int = 2,
     job_id: str = "longform",
     model_factory: Optional[Callable[[str], object]] = None,
+    groq_api_key: Optional[str] = None,
+    gemini_api_key: Optional[str] = None,
     is_cancelled_fn: Optional[Callable[[], bool]] = None,
     on_window_progress: Optional[Callable[[int, int, float, float], None]] = None,
 ) -> Tuple[List[SubtitleSegment], bool]:
@@ -623,10 +636,19 @@ def transcribe_long_form_video(
 
     # Check whole-video SHA-256 cache first
     video_sha256 = compute_audio_sha256(video_path)
+    cache_key = _transcript_cache_key(
+        video_sha256,
+        language,
+        model_size,
+        scope=f"video-{win_sec:g}s",
+    )
     if use_cache:
-        cached = get_cached_transcript(video_sha256)
+        cached = get_cached_transcript(cache_key)
         if cached:
-            logger.info(f"Long-form video transcript cache HIT for {video_sha256[:12]}")
+            logger.info(
+                f"Long-form video transcript cache HIT for {video_sha256[:12]} "
+                f"({language}/{model_size}/{win_sec:g}s)"
+            )
             return cached, True
 
     total_windows = max(1, int(math.ceil(effective_dur / win_sec)))
@@ -663,6 +685,8 @@ def transcribe_long_form_video(
                     use_cache=use_cache,
                     max_retries=max_retries,
                     model_factory=model_factory,
+                    groq_api_key=groq_api_key,
+                    gemini_api_key=gemini_api_key,
                 )
                 if hit:
                     any_cache_hit = True
@@ -691,10 +715,16 @@ def transcribe_long_form_video(
                     )
                 window_results.append((win_start, clamped_segs))
             except Exception as win_err:
-                logger.warning(
-                    f"Window {w_idx + 1}/{total_windows} ({win_start}s-{win_start + win_dur}s) transcription note: {win_err}"
-                )
-                if total_windows == 1:
+                message = str(win_err).lower()
+                no_speech_window = "tidak mendeteksi ucapan" in message or "no speech" in message
+                if no_speech_window:
+                    logger.info(
+                        f"Window {w_idx + 1}/{total_windows} ({win_start}s-{win_start + win_dur}s) berisi audio tanpa ucapan."
+                    )
+                else:
+                    logger.warning(
+                        f"Window {w_idx + 1}/{total_windows} ({win_start}s-{win_start + win_dur}s) transcription failed: {win_err}"
+                    )
                     raise
         finally:
             if os.path.exists(wav_window_path):
@@ -710,6 +740,6 @@ def transcribe_long_form_video(
         )
 
     if use_cache:
-        save_cached_transcript(video_sha256, merged)
+        save_cached_transcript(cache_key, merged)
 
     return merged, any_cache_hit

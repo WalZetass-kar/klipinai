@@ -5,7 +5,7 @@ Supports long-form video processing (1-3+ hours) and resumable chunked uploads u
 """
 
 from typing import List, Optional, Dict, Any, Literal
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 
 HookStyleType = Literal["3-baris", "default"]
@@ -18,11 +18,26 @@ class Hook3Lines(BaseModel):
 
 
 class HookConfig(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     style: HookStyleType = "3-baris"
     scale: float = Field(default=1.0, ge=0.5, le=2.5, description="Hook text size multiplier")
-    primary_color_hex: str = Field(default="#EF4444", description="Accent color for main hook keyword")
-    position_y: float = Field(default=0.35, ge=0.05, le=0.90, description="Normalized Y position from top (0.0 to 1.0)")
-    custom_text: Optional[Dict[str, str]] = None
+    primary_color_hex: str = Field(
+        default="#EF4444",
+        validation_alias=AliasChoices("primary_color_hex", "primaryColorHex"),
+        description="Accent color for main hook keyword",
+    )
+    position_y: float = Field(
+        default=0.35,
+        validation_alias=AliasChoices("position_y", "positionY", "positionOffsetY"),
+        ge=0.05,
+        le=0.90,
+        description="Normalized Y position from top (0.0 to 1.0)",
+    )
+    custom_text: Optional[Dict[str, str]] = Field(
+        default=None,
+        validation_alias=AliasChoices("custom_text", "customText"),
+    )
 
 
 class SubtitleWord(BaseModel):
@@ -69,16 +84,30 @@ class VideoMetadata(BaseModel):
 
 
 class SubtitleStyleConfig(BaseModel):
-    preset_name: str = "electric_lime"
-    font_family: str = "Plus Jakarta Sans"
-    font_size: int = 24
-    primary_color: str = "#FFFFFF"
-    highlight_color: str = "#A3E635"  # Electric lime
-    bg_color: str = "rgba(0, 0, 0, 0.75)"
+    model_config = ConfigDict(populate_by_name=True)
+
+    preset_name: str = Field(default="electric_lime", validation_alias=AliasChoices("preset_name", "presetName"))
+    font_family: str = Field(default="Plus Jakarta Sans", validation_alias=AliasChoices("font_family", "fontFamily"))
+    font_size: int = Field(default=24, validation_alias=AliasChoices("font_size", "fontSize"))
+    primary_color: str = Field(default="#FFFFFF", validation_alias=AliasChoices("primary_color", "primaryColor"))
+    highlight_color: str = Field(
+        default="#A3E635",
+        validation_alias=AliasChoices("highlight_color", "highlightColor"),
+    )  # Electric lime
+    bg_color: str = Field(
+        default="rgba(0, 0, 0, 0.75)",
+        validation_alias=AliasChoices("bg_color", "bgColor"),
+    )
     position: Literal["bottom", "middle", "top"] = "bottom"
-    all_caps: bool = True
-    karaoke_enabled: bool = True
-    max_words_per_line: int = 4
+    all_caps: bool = Field(default=True, validation_alias=AliasChoices("all_caps", "allCaps"))
+    karaoke_enabled: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("karaoke_enabled", "karaokeEnabled"),
+    )
+    max_words_per_line: int = Field(
+        default=4,
+        validation_alias=AliasChoices("max_words_per_line", "maxWordsPerLine"),
+    )
 
 
 class MomentCandidate(BaseModel):
@@ -101,13 +130,29 @@ class MomentCandidate(BaseModel):
 
 
 class AnalyzeMomentsRequest(BaseModel):
-    transcript_segments: List[SubtitleSegment]
-    target_aspect_ratio: Literal["9:16", "1:1", "16:9"] = "9:16"
-    min_duration: float = 15.0
-    max_duration: float = 60.0
+    model_config = ConfigDict(populate_by_name=True)
+
+    transcript_segments: List[SubtitleSegment] = Field(
+        ..., validation_alias=AliasChoices("transcript_segments", "transcriptSegments")
+    )
+    target_aspect_ratio: Literal["9:16", "1:1", "16:9"] = Field(
+        default="9:16",
+        validation_alias=AliasChoices("target_aspect_ratio", "targetAspectRatio"),
+    )
+    min_duration: float = Field(default=15.0, validation_alias=AliasChoices("min_duration", "minDuration"))
+    max_duration: float = Field(default=60.0, validation_alias=AliasChoices("max_duration", "maxDuration"))
     sensitivity: Literal["sensitive", "balanced", "selective"] = "balanced"
-    use_gemini: bool = True
-    preserve_chronological_order: bool = True
+    use_gemini: bool = Field(default=True, validation_alias=AliasChoices("use_gemini", "useGemini"))
+    groq_api_key: Optional[str] = Field(
+        default=None, validation_alias=AliasChoices("groq_api_key", "groqApiKey")
+    )
+    gemini_api_key: Optional[str] = Field(
+        default=None, validation_alias=AliasChoices("gemini_api_key", "geminiApiKey")
+    )
+    preserve_chronological_order: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("preserve_chronological_order", "preserveChronologicalOrder"),
+    )
 
 
 class SplitManifestEntry(BaseModel):
@@ -138,25 +183,48 @@ class SplitManifest(BaseModel):
 
 
 class AutoSplitPlanRequest(BaseModel):
-    source_duration: float = Field(..., gt=0.0)
-    target_segment_duration: float = Field(..., gt=0.0)
-    align_to_sentences: bool = False
-    transcript_segments: Optional[List[SubtitleSegment]] = None
-    output_dir: str = "/tmp/klipin_temp"
-    job_id: str = "preview"
+    model_config = ConfigDict(populate_by_name=True)
+
+    source_duration: float = Field(..., gt=0.0, validation_alias=AliasChoices("source_duration", "sourceDuration"))
+    target_segment_duration: float = Field(
+        ..., gt=0.0, validation_alias=AliasChoices("target_segment_duration", "targetSegmentDuration")
+    )
+    align_to_sentences: bool = Field(
+        default=False, validation_alias=AliasChoices("align_to_sentences", "alignToSentences")
+    )
+    transcript_segments: Optional[List[SubtitleSegment]] = Field(
+        default=None, validation_alias=AliasChoices("transcript_segments", "transcriptSegments")
+    )
+    output_dir: str = Field(default="/tmp/klipin_temp", validation_alias=AliasChoices("output_dir", "outputDir"))
+    job_id: str = Field(default="preview", validation_alias=AliasChoices("job_id", "jobId"))
 
 
 class RenderClipRequest(BaseModel):
-    source_video_path: str
-    output_filename: Optional[str] = None
-    start_time: float
-    end_time: float
-    aspect_ratio: Literal["9:16", "1:1", "16:9", "original"] = "9:16"
-    preserve_original: bool = False
-    subtitle_style: SubtitleStyleConfig = Field(default_factory=SubtitleStyleConfig)
+    model_config = ConfigDict(populate_by_name=True)
+
+    source_video_path: str = Field(..., validation_alias=AliasChoices("source_video_path", "sourceVideoPath"))
+    output_filename: Optional[str] = Field(
+        default=None, validation_alias=AliasChoices("output_filename", "outputFilename")
+    )
+    start_time: float = Field(..., validation_alias=AliasChoices("start_time", "startTime"))
+    end_time: float = Field(..., validation_alias=AliasChoices("end_time", "endTime"))
+    aspect_ratio: Literal["9:16", "1:1", "16:9", "original"] = Field(
+        default="9:16", validation_alias=AliasChoices("aspect_ratio", "aspectRatio")
+    )
+    preserve_original: bool = Field(
+        default=False, validation_alias=AliasChoices("preserve_original", "preserveOriginal")
+    )
+    subtitle_style: SubtitleStyleConfig = Field(
+        default_factory=SubtitleStyleConfig,
+        validation_alias=AliasChoices("subtitle_style", "subtitleStyle"),
+    )
     subtitles: Optional[List[SubtitleSegment]] = None
-    crop_mode: Literal["blur_background", "center_crop", "fit_bars", "none"] = "blur_background"
-    hook_config: Optional[HookConfig] = None
+    crop_mode: Literal["blur_background", "center_crop", "fit_bars", "none"] = Field(
+        default="blur_background", validation_alias=AliasChoices("crop_mode", "cropMode")
+    )
+    hook_config: Optional[HookConfig] = Field(
+        default=None, validation_alias=AliasChoices("hook_config", "hookConfig")
+    )
     hook_3lines: Optional[Hook3Lines] = None
     hook_default: Optional[str] = None
 
@@ -165,26 +233,56 @@ SplitModeType = Literal["auto_split", "ai_highlight"]
 
 
 class JobCreateRequest(BaseModel):
-    source_video_path: str
+    model_config = ConfigDict(populate_by_name=True)
+
+    source_video_path: str = Field(..., validation_alias=AliasChoices("source_video_path", "sourceVideoPath"))
     title: Optional[str] = None
-    split_mode: SplitModeType = "ai_highlight"
-    target_aspect_ratio: Literal["9:16", "1:1", "16:9"] = "9:16"
-    target_duration: Literal["15-30", "30-60", "60-90"] = "30-60"
-    min_duration: Optional[float] = None
-    max_duration: Optional[float] = None
-    target_segment_duration: float = 30.0
-    align_to_sentences: bool = False
-    preserve_original_format: bool = True
-    burn_subtitles: bool = False
-    subtitle_preset: str = "yellow_bold"
+    split_mode: SplitModeType = Field(default="ai_highlight", validation_alias=AliasChoices("split_mode", "splitMode"))
+    target_aspect_ratio: Literal["9:16", "1:1", "16:9", "original"] = Field(
+        default="9:16", validation_alias=AliasChoices("target_aspect_ratio", "targetAspectRatio")
+    )
+    target_duration: Literal["15-30", "30-60", "60-90"] = Field(
+        default="30-60", validation_alias=AliasChoices("target_duration", "targetDuration")
+    )
+    min_duration: Optional[float] = Field(
+        default=None, validation_alias=AliasChoices("min_duration", "minDuration")
+    )
+    max_duration: Optional[float] = Field(
+        default=None, validation_alias=AliasChoices("max_duration", "maxDuration")
+    )
+    target_segment_duration: float = Field(
+        default=30.0, validation_alias=AliasChoices("target_segment_duration", "targetSegmentDuration")
+    )
+    align_to_sentences: bool = Field(
+        default=False, validation_alias=AliasChoices("align_to_sentences", "alignToSentences")
+    )
+    preserve_original_format: bool = Field(
+        default=True, validation_alias=AliasChoices("preserve_original_format", "preserveOriginalFormat")
+    )
+    burn_subtitles: bool = Field(
+        default=False, validation_alias=AliasChoices("burn_subtitles", "burnSubtitles")
+    )
+    subtitle_preset: str = Field(
+        default="yellow_bold", validation_alias=AliasChoices("subtitle_preset", "subtitlePreset")
+    )
     language: str = "id"
-    use_gemini: bool = True
-    groq_api_key: Optional[str] = None
-    gemini_api_key: Optional[str] = None
-    max_retries: int = 2
-    segment_window_sec: float = 600.0
-    crop_mode: Literal["blur_background", "center_crop", "fit_bars", "none"] = "blur_background"
-    hook_config: Optional[HookConfig] = None
+    use_gemini: bool = Field(default=True, validation_alias=AliasChoices("use_gemini", "useGemini"))
+    groq_api_key: Optional[str] = Field(
+        default=None, validation_alias=AliasChoices("groq_api_key", "groqApiKey")
+    )
+    gemini_api_key: Optional[str] = Field(
+        default=None, validation_alias=AliasChoices("gemini_api_key", "geminiApiKey")
+    )
+    max_retries: int = Field(default=2, validation_alias=AliasChoices("max_retries", "maxRetries"))
+    segment_window_sec: float = Field(
+        default=600.0, validation_alias=AliasChoices("segment_window_sec", "segmentWindowSec")
+    )
+    crop_mode: Literal["blur_background", "center_crop", "fit_bars", "none"] = Field(
+        default="blur_background", validation_alias=AliasChoices("crop_mode", "cropMode")
+    )
+    hook_config: Optional[HookConfig] = Field(
+        default=None, validation_alias=AliasChoices("hook_config", "hookConfig")
+    )
 
 
 JobStatusType = Literal["queued", "transcribing", "analyzing", "rendering", "completed", "failed", "cancelled"]
@@ -212,13 +310,25 @@ class JobStatusResponse(BaseModel):
 
 
 class UploadInitRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     filename: str
-    total_bytes: Optional[int] = Field(default=None, gt=0)
-    total_size_bytes: Optional[int] = Field(default=None, gt=0)
-    chunk_size_bytes: int = Field(default=8 * 1024 * 1024, gt=0)
-    mime_type: Optional[str] = "video/mp4"
-    upload_id: Optional[str] = None
-    expected_sha256: Optional[str] = None
+    total_bytes: Optional[int] = Field(
+        default=None, gt=0, validation_alias=AliasChoices("total_bytes", "totalBytes")
+    )
+    total_size_bytes: Optional[int] = Field(
+        default=None, gt=0, validation_alias=AliasChoices("total_size_bytes", "totalSizeBytes")
+    )
+    chunk_size_bytes: int = Field(
+        default=8 * 1024 * 1024,
+        gt=0,
+        validation_alias=AliasChoices("chunk_size_bytes", "chunkSizeBytes"),
+    )
+    mime_type: Optional[str] = Field(default="video/mp4", validation_alias=AliasChoices("mime_type", "mimeType"))
+    upload_id: Optional[str] = Field(default=None, validation_alias=AliasChoices("upload_id", "uploadId"))
+    expected_sha256: Optional[str] = Field(
+        default=None, validation_alias=AliasChoices("expected_sha256", "expectedSha256")
+    )
 
     @property
     def resolved_total_bytes(self) -> int:
