@@ -5,6 +5,8 @@ import {
   Terminal,
   CheckCircle2,
   RefreshCw,
+  Key,
+  Cpu,
 } from 'lucide-react';
 import { AppSettings, AspectRatio, BackendHealth, SubtitlePresetId } from '../types';
 import { SUBTITLE_PRESETS } from '../data/demoData';
@@ -248,6 +250,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </span>
               </div>
               <div>
+                Groq Cloud Whisper (Super Fast):{' '}
+                <span className={health.groqConfigured ? 'text-lime-400 font-bold' : 'text-neutral-400'}>
+                  {health.groqConfigured
+                    ? 'Aktif (GROQ_API_KEY Terkonfigurasi · ~300x Real-Time)'
+                    : 'Belum Dikonfigurasi (Dapat diisi di bawah)'}
+                </span>
+              </div>
+              <div>
                 Gemini AI Server-Side:{' '}
                 <span className={health.geminiConfigured ? 'text-lime-400' : 'text-neutral-400'}>
                   {health.geminiConfigured
@@ -328,6 +338,84 @@ python3 -m uvicorn backend_python.main:app --host 0.0.0.0 --port 8085
 # 3. Jalankan pengujian terintegrasi
 python3 -m pytest backend_python/test_pipeline.py -v`}
             </pre>
+          </div>
+        </div>
+
+        {/* 3. AI Cloud Keys (BYOK - Bring Your Own Key) */}
+        <div className="bg-neutral-900 border border-neutral-800 rounded-md p-6 space-y-5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Key className="w-4 h-4 text-lime-400" />
+              <h2 className="text-sm font-semibold text-neutral-100">
+                3. Kunci API AI Cloud (BYOK - Bring Your Own Key)
+              </h2>
+            </div>
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-lime-950/60 text-lime-400 border border-lime-800/40">
+              Opsional · Zero Cost Tier
+            </span>
+          </div>
+
+          <p className="text-xs text-neutral-400 leading-relaxed">
+            Klipin AI dirancang mandiri tanpa ketergantungan wajib pada cloud. Namun untuk kecepatan transkripsi kilat (video 30 menit selesai dalam ~10 detik) dan kurasi AI otomatis terbaik, Anda dapat memasukkan kunci API Anda sendiri. Kunci disimpan aman di database lokal dan diteruskan ke worker via environment variable tanpa melalui server pihak ketiga.
+          </p>
+
+          <div className="space-y-4 pt-2">
+            <div className="bg-neutral-950 border border-neutral-800/80 rounded-lg p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-neutral-200 flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-lime-400 animate-pulse"></span>
+                  Groq Cloud API Key (Whisper-large-v3 ~300x Real-time &amp; LLaMA 3.3 70B)
+                </label>
+                <a
+                  href="https://console.groq.com/keys"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[11px] text-lime-400 hover:underline flex items-center gap-1"
+                >
+                  Dapatkan Kunci Gratis di console.groq.com ↗
+                </a>
+              </div>
+              <input
+                type="password"
+                value={formState.groqApiKey || ''}
+                onChange={(e) =>
+                  setFormState({ ...formState, groqApiKey: e.target.value })
+                }
+                placeholder="gsk_..."
+                className="w-full px-3.5 py-2 text-xs font-mono bg-neutral-900 border border-neutral-700/80 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+              />
+              <p className="text-[11px] text-neutral-500">
+                ⭐ Rekomendasi Utama: Free tier Groq memberikan kuota transkripsi audio Whisper-large-v3 berkecepatan tinggi (~300x realtime) dengan timestamp kata presisi.
+              </p>
+            </div>
+
+            <div className="bg-neutral-950 border border-neutral-800/80 rounded-lg p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-neutral-200">
+                  Google Gemini API Key (Gemini 2.5 Flash / Pro)
+                </label>
+                <a
+                  href="https://aistudio.google.com/app/apikey"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[11px] text-lime-400 hover:underline flex items-center gap-1"
+                >
+                  Dapatkan Kunci di aistudio.google.com ↗
+                </a>
+              </div>
+              <input
+                type="password"
+                value={formState.geminiApiKey || ''}
+                onChange={(e) =>
+                  setFormState({ ...formState, geminiApiKey: e.target.value })
+                }
+                placeholder="AIzaSy..."
+                className="w-full px-3.5 py-2 text-xs font-mono bg-neutral-900 border border-neutral-700/80 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+              />
+              <p className="text-[11px] text-neutral-500">
+                Digunakan untuk fallback transkripsi multimodal langsung dan generator judul/caption media sosial otomatis di halaman Workspace.
+              </p>
+            </div>
           </div>
         </div>
 

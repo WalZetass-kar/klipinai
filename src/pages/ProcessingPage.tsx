@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   CheckCircle2,
   Loader2,
@@ -10,6 +11,11 @@ import {
   RefreshCw,
   Clock,
   Activity,
+  ChevronDown,
+  ChevronUp,
+  Sparkles,
+  Film,
+  Check,
 } from 'lucide-react';
 import { PageRoute, Project } from '../types';
 
@@ -20,84 +26,16 @@ interface ProcessingPageProps {
   onNavigate: (route: PageRoute) => void;
 }
 
-interface PipelineStepSpec {
-  key: string;
-  shortLabel: string;
-  label: string;
-  detail: string;
-  startPct: number;
-  endPct: number;
+interface ClippostStageItem {
+  id: string;
+  number: number;
+  title: string;
+  desc: string;
+  subDetail?: string;
+  isDone: boolean;
+  isActive: boolean;
+  progressPercent: number;
 }
-
-const AI_HIGHLIGHT_STEPS: PipelineStepSpec[] = [
-  {
-    key: 'queued',
-    shortLabel: 'Metadata & Audio',
-    label: '01. Validasi Kontainer & Ekstraksi Audio WAV 16kHz (ffprobe + FFmpeg)',
-    detail: 'Memeriksa codec, resolusi, frame rate, dan mengekstrak jalur audio mono 16kHz.',
-    startPct: 0,
-    endPct: 25,
-  },
-  {
-    key: 'transcribing',
-    shortLabel: 'Transkripsi Bahasa Indonesia',
-    label: '02. Transkripsi Bahasa Indonesia & Word Timestamps (faster-whisper / Cache SHA-256)',
-    detail: 'Mengubah ucapan menjadi teks bahasa Indonesia dengan penanda waktu per kata untuk karaoke.',
-    startPct: 25,
-    endPct: 65,
-  },
-  {
-    key: 'analyzing',
-    shortLabel: 'Deteksi Momen & Hook',
-    label: '03. Analisis Batas Kalimat Utuh & Skor Hook Klip',
-    detail: 'Menyusun kandidat klip tanpa memotong kalimat di tengah pembicaraan.',
-    startPct: 65,
-    endPct: 80,
-  },
-  {
-    key: 'rendering',
-    shortLabel: 'Render MP4 & Subtitle ASS',
-    label: '04. Reframing Vertikal & Burn-in Subtitle Karaoke ASS (FFmpeg)',
-    detail: 'Mengenkode video MP4 (H.264 + AAC) dengan subtitle karaoke yang tersinkronisasi.',
-    startPct: 80,
-    endPct: 100,
-  },
-];
-
-const AUTO_SPLIT_STEPS: PipelineStepSpec[] = [
-  {
-    key: 'queued',
-    shortLabel: 'Validasi ffprobe',
-    label: '01. Validasi Kontainer Video & Durasi Sumber (ffprobe)',
-    detail: 'Memeriksa durasi eksak, resolusi asli, frame rate, dan stream audio.',
-    startPct: 0,
-    endPct: 25,
-  },
-  {
-    key: 'transcribing',
-    shortLabel: 'Penyelarasan Kalimat',
-    label: '02. Penyelarasan Batas Kalimat / Interval Waktu Kontigu',
-    detail: 'Menghitung titik potong berurutan tanpa celah (zero-gap) di sepanjang durasi video.',
-    startPct: 25,
-    endPct: 50,
-  },
-  {
-    key: 'analyzing',
-    shortLabel: 'Manifest Auto Split',
-    label: '03. Penyusunan Manifest Segmen & Validasi Segmen Akhir',
-    detail: 'Membuat manifest.json berisi indeks, waktu mulai, waktu selesai, dan path setiap segmen.',
-    startPct: 50,
-    endPct: 55,
-  },
-  {
-    key: 'rendering',
-    shortLabel: 'Render Segmen MP4',
-    label: '04. Pemotongan & Rendering Segmen MP4 Berurutan (FFmpeg Resumable)',
-    detail: 'Mengekspor setiap segmen menjadi berkas MP4 terpisah dengan kualitas video & audio asli.',
-    startPct: 55,
-    endPct: 100,
-  },
-];
 
 function formatDurationId(totalSeconds: number): string {
   const clamped = Math.max(0, Math.round(totalSeconds));
@@ -133,9 +71,9 @@ export const ProcessingPage: React.FC<ProcessingPageProps> = ({
   const isRunning = ['queued', 'transcribing', 'analyzing', 'rendering'].includes(project.status);
   const canRetry = project.status === 'failed' || project.status === 'cancelled';
   const isAutoSplit = project.splitMode === 'auto_split';
-  const PIPELINE_STEPS = isAutoSplit ? AUTO_SPLIT_STEPS : AI_HIGHLIGHT_STEPS;
 
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
 
   useEffect(() => {
     if (!isRunning) return;
@@ -145,18 +83,17 @@ export const ProcessingPage: React.FC<ProcessingPageProps> = ({
     return () => clearInterval(interval);
   }, [isRunning]);
 
-  // Calculate elapsed seconds since project creation (or stage start)
+  // Elapsed calculations
   const createdMs = Date.parse(project.createdAt) || nowMs;
   const updatedMs = Date.parse(project.updatedAt) || nowMs;
   const elapsedSeconds = Math.max(1, Math.floor((nowMs - createdMs) / 1000));
   const secondsSinceLastUpdate = Math.max(0, Math.floor((nowMs - updatedMs) / 1000));
 
-  // Compute dynamic ETA (Estimasi Waktu Sisa) based on API status, video duration, and live progress rate
+  // Compute dynamic ETA
   const computeEstimatedRemainingSeconds = (): number => {
     if (project.status === 'completed') return 0;
     if (!isRunning) return 0;
 
-    // 1. If backend provided an explicit estimate, count down smoothly from last update timestamp
     if (
       typeof project.estimatedRemainingSeconds === 'number' &&
       project.estimatedRemainingSeconds > 0
@@ -164,7 +101,6 @@ export const ProcessingPage: React.FC<ProcessingPageProps> = ({
       return Math.max(2, project.estimatedRemainingSeconds - secondsSinceLastUpdate);
     }
 
-    // 2. Fallback heuristic based on video duration, stage, and progress velocity
     const vidDur = project.metadata?.duration && project.metadata.duration > 0 ? project.metadata.duration : 45;
     const progress = Math.max(5, Math.min(99, project.progress || 5));
 
@@ -185,370 +121,447 @@ export const ProcessingPage: React.FC<ProcessingPageProps> = ({
 
   const etaSeconds = computeEstimatedRemainingSeconds();
 
-  // Determine current active pipeline step and its sub-stage completion percentage
-  const activeStep =
-    PIPELINE_STEPS.find(
-      (s) => project.progress >= s.startPct && project.progress < s.endPct
-    ) || PIPELINE_STEPS[PIPELINE_STEPS.length - 1];
-
-  const activeStepSpan = Math.max(1, activeStep.endPct - activeStep.startPct);
-  const activeStepSubProgress =
-    project.status === 'completed'
-      ? 100
-      : Math.max(
-          5,
-          Math.min(
-            99,
-            Math.round(((project.progress - activeStep.startPct) / activeStepSpan) * 100)
-          )
-        );
-
-  const getStagePredictionText = (): string => {
-    if (project.status === 'completed') {
-      return isAutoSplit
-        ? 'Seluruh segmen Auto Split dan berkas manifest telah selesai di-render.'
-        : 'Seluruh proses transkripsi, analisis hook, dan rendering FFmpeg telah selesai.';
-    }
-    if (project.status === 'failed') {
-      return 'Proses terhenti karena kendala teknis. Silakan periksa pesan error di bawah atau klik Coba Lagi.';
-    }
-    if (project.status === 'cancelled') {
-      return 'Proses dibatalkan oleh pengguna.';
-    }
-    if (isAutoSplit) {
-      const doneSegs = project.manifest?.segments.filter((s) => s.status === 'completed').length || 0;
-      const totalSegs = project.manifest?.segments.length || project.estimatedSegmentCount || 0;
-      if (totalSegs > 0) {
-        return `Memotong segmen berurutan (${doneSegs}/${totalSegs} segmen selesai) — estimasi selesai dalam ~${formatDurationId(
-          etaSeconds
-        )}.`;
-      }
-    }
-    if (project.status === 'queued' || project.progress < 25) {
-      return 'Mengekstrak metadata ffprobe & jalur audio WAV 16kHz sebelum memulai analisis.';
-    }
-    if (project.status === 'transcribing' || project.progress < 65) {
-      return `Proses transkripsi Bahasa Indonesia sedang berjalan — diperkirakan selesai dalam ~${formatDurationId(
-        Math.max(2, Math.round(etaSeconds * 0.6))
-      )}.`;
-    }
-    if (project.status === 'analyzing' || project.progress < 80) {
-      return `Menyusun potongan kalimat utuh & skor hook — siap masuk tahap rendering FFmpeg dalam ~${formatDurationId(
-        Math.max(2, Math.round(etaSeconds * 0.35))
-      )}.`;
-    }
-    return `FFmpeg sedang me-render video MP4 — selesai dalam ~${formatDurationId(
-      etaSeconds
-    )}.`;
-  };
+  // Clippost 3-Stage Progress Representation
+  const clippostStages: ClippostStageItem[] = isAutoSplit
+    ? [
+        {
+          id: 'stage_1',
+          number: 1,
+          title: 'Validasi Video & Audio',
+          desc: 'Memeriksa kontainer, durasi eksak, dan mengekstrak audio',
+          subDetail: 'ffprobe & stream audio mono',
+          isDone: project.status === 'completed' || project.progress >= 25,
+          isActive: isRunning && project.progress < 25,
+          progressPercent:
+            project.status === 'completed' || project.progress >= 25
+              ? 100
+              : Math.min(99, Math.round((project.progress / 25) * 100)),
+        },
+        {
+          id: 'stage_2',
+          number: 2,
+          title: 'Penyelarasan Kalimat & Manifest',
+          desc: 'Menghitung batas potongan berurutan tanpa celah (zero-gap)',
+          subDetail: 'Penyusunan manifest segmen berurutan',
+          isDone: project.status === 'completed' || project.progress >= 50,
+          isActive: isRunning && project.progress >= 25 && project.progress < 50,
+          progressPercent:
+            project.status === 'completed' || project.progress >= 50
+              ? 100
+              : project.progress < 25
+              ? 0
+              : Math.min(99, Math.round(((project.progress - 25) / 25) * 100)),
+        },
+        {
+          id: 'stage_3',
+          number: 3,
+          title: 'Ekspor Segmen MP4',
+          desc: 'Memotong dan merender seluruh segmen MP4 kualitas asli',
+          subDetail: project.manifest
+            ? `Merender segmen ${
+                project.manifest.segments.filter((s) => s.status === 'completed').length
+              }/${project.manifest.segments.length}`
+            : 'FFmpeg resumable segment renderer',
+          isDone: project.status === 'completed' || project.progress >= 100,
+          isActive: isRunning && project.progress >= 50,
+          progressPercent:
+            project.status === 'completed' || project.progress >= 100
+              ? 100
+              : project.progress < 50
+              ? 0
+              : Math.min(99, Math.round(((project.progress - 50) / 50) * 100)),
+        },
+      ]
+    : [
+        {
+          id: 'stage_1',
+          number: 1,
+          title: 'Baca Audio',
+          desc: 'Mengekstrak audio & transkripsi kata demi kata untuk karaoke',
+          subDetail: project.transcriptCached
+            ? '⚡ Memuat transkrip dari cache lokal'
+            : 'faster-whisper Bahasa Indonesia (word timestamps)',
+          isDone:
+            project.status === 'completed' ||
+            ['analyzing', 'rendering'].includes(project.status) ||
+            project.progress >= 50,
+          isActive:
+            isRunning &&
+            (['queued', 'transcribing'].includes(project.status) || project.progress < 50),
+          progressPercent:
+            project.status === 'completed' ||
+            ['analyzing', 'rendering'].includes(project.status) ||
+            project.progress >= 50
+              ? 100
+              : Math.min(99, Math.round((project.progress / 50) * 100)),
+        },
+        {
+          id: 'stage_2',
+          number: 2,
+          title: 'Deteksi Momen',
+          desc: 'Deteksi hook 3-baris / quote, batas kalimat utuh & skor virality',
+          subDetail: '⏳ Menganalisis bagian momen kandidat...',
+          isDone:
+            project.status === 'completed' ||
+            project.status === 'rendering' ||
+            project.progress >= 75,
+          isActive:
+            isRunning &&
+            (project.status === 'analyzing' ||
+              (project.progress >= 50 && project.progress < 75)),
+          progressPercent:
+            project.status === 'completed' ||
+            project.status === 'rendering' ||
+            project.progress >= 75
+              ? 100
+              : project.progress < 50
+              ? 0
+              : Math.min(99, Math.round(((project.progress - 50) / 25) * 100)),
+        },
+        {
+          id: 'stage_3',
+          number: 3,
+          title: 'Ekspor Klip',
+          desc: 'Reframing vertikal 1080p, background blur & burn-in karaoke ASS',
+          subDetail: 'FFmpeg 1080p (H.264 + AAC + Subtitle ASS)',
+          isDone: project.status === 'completed' || project.progress >= 100,
+          isActive:
+            isRunning &&
+            (project.status === 'rendering' ||
+              (project.progress >= 75 && project.progress < 100)),
+          progressPercent:
+            project.status === 'completed' || project.progress >= 100
+              ? 100
+              : project.progress < 75
+              ? 0
+              : Math.min(99, Math.round(((project.progress - 75) / 25) * 100)),
+        },
+      ];
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-8 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-800 pb-4">
-        <div>
+    <div className="min-h-[calc(100vh-4rem)] bg-[#0E1013] text-neutral-100 flex flex-col justify-center items-center px-4 py-8">
+      <div className="w-full max-w-xl space-y-6">
+        {/* Top Mini Header Navigation */}
+        <div className="flex items-center justify-between">
           <button
             type="button"
             onClick={() => onNavigate('dashboard')}
-            className="flex items-center gap-1.5 text-xs text-neutral-400 hover:text-neutral-200 mb-2 cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs text-neutral-400 hover:text-white transition-colors cursor-pointer"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
+            <ArrowLeft className="w-4 h-4" />
             <span>Kembali ke Dashboard</span>
           </button>
-          <div className="flex flex-wrap items-center gap-2 mb-1">
-            <span className="px-2 py-0.5 text-[10px] font-mono font-bold bg-lime-400/20 text-lime-400 border border-lime-400/40 rounded">
-              TAHAP 1 UNGGAH SELESAI (100%)
+
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-0.5 rounded-full bg-neutral-900 border border-neutral-800 text-[11px] font-mono text-neutral-400 flex items-center gap-1">
+              <Film className="w-3 h-3 text-orange-400" />
+              <span>{project.targetAspectRatio || '9:16'}</span>
             </span>
-            <span className="px-2 py-0.5 text-[10px] font-mono font-bold bg-neutral-900 text-neutral-200 border border-neutral-700 rounded">
-              TAHAP 2 · PEMROSESAN &amp; KLIPING VIDEO
+            <span className="px-2.5 py-0.5 rounded-full bg-orange-500/10 border border-orange-500/30 text-[11px] font-mono font-medium text-orange-400">
+              {isAutoSplit ? 'Auto Split' : 'AI Highlight (Clippost)'}
             </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold text-neutral-100">{project.title}</h1>
-            <span className="px-2 py-0.5 text-[11px] font-mono font-semibold bg-neutral-900 border border-lime-400/40 text-lime-400 rounded">
-              {isAutoSplit
-                ? `Auto Split (${project.targetSegmentDuration || 30}d/segmen)`
-                : `AI Highlight (${project.minDurationSeconds || 30}-${project.maxDurationSeconds || 60}d)`}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-neutral-400 mt-0.5">
-            <span>ID Tugas: {project.id}</span>
-            <span aria-hidden="true">·</span>
-            <span>Berkas: {project.sourceFilename}</span>
-            {project.metadata?.duration > 0 && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>Durasi Sumber: {project.metadata.duration.toFixed(1)}d</span>
-              </>
-            )}
-            {project.manifest && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="text-lime-400">
-                  Segmen:{' '}
-                  {project.manifest.segments.filter((s) => s.status === 'completed').length}/
-                  {project.manifest.segments.length}
-                </span>
-              </>
-            )}
-            {project.retryCount ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="text-amber-400">Retry #{project.retryCount}</span>
-              </>
-            ) : null}
-            {project.transcriptCached ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="text-lime-400">Cache Transkrip Aktif</span>
-              </>
-            ) : null}
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        {/* The Clippost Clean 3-Stage Progress Card */}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3 }}
+          className="bg-[#14161A] border border-neutral-800/90 rounded-2xl p-6 md:p-8 shadow-2xl relative overflow-hidden space-y-6"
+        >
+          {/* Subtle Background Glow when Active */}
           {isRunning && (
-            <button
-              type="button"
-              onClick={() => onCancelJob(project.id)}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-300 bg-neutral-900 border border-neutral-800 rounded hover:border-red-500/50 transition-colors cursor-pointer"
-            >
-              <XCircle className="w-3.5 h-3.5" />
-              <span>Batalkan Proses</span>
-            </button>
+            <div className="absolute top-0 right-0 w-64 h-64 bg-orange-500/5 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
           )}
-          {canRetry && (
-            <button
-              type="button"
-              onClick={() => onRetryJob(project.id)}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded hover:bg-lime-300 transition-colors cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Coba Lagi (Retry)</span>
-            </button>
-          )}
-        </div>
-      </div>
 
-      {/* Main Progress & ETA Card */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-md p-6 space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="text-xs uppercase font-mono text-neutral-400">Tahap Saat Ini</span>
-              {isRunning && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono bg-lime-400/15 text-lime-400 rounded">
-                  <Activity className="w-3 h-3 animate-pulse" />
-                  AKTIF
-                </span>
-              )}
-            </div>
-            <p className="text-base font-semibold text-neutral-100">{project.currentStage}</p>
-            <p className="text-xs text-neutral-400">
-              {project.stageDetail || getStagePredictionText()}
+          {/* Project Title & Metadata Header */}
+          <div className="space-y-1.5 text-center pb-2 border-b border-neutral-800/60">
+            <h1 className="text-lg md:text-xl font-bold text-white tracking-wide truncate px-2">
+              {project.title}
+            </h1>
+            <p className="text-xs text-neutral-400 font-mono truncate">
+              {project.sourceFilename}
+              {project.metadata?.duration ? ` · Durasi: ${formatClock(project.metadata.duration)}` : ''}
+              {project.cropMode === 'blur_background' ? ' · Blur Background' : ''}
             </p>
           </div>
 
-          <div className="text-right space-y-1">
-            <span className="text-3xl font-bold font-mono tabular-nums text-lime-400 block">
-              {project.progress}%
-            </span>
-            {isRunning && (
-              <div className="flex items-center justify-end gap-1.5 text-xs font-mono text-amber-300">
-                <Clock className="w-3.5 h-3.5 shrink-0" />
-                <span>ETA: ~{formatDurationId(etaSeconds)} tersisa</span>
-              </div>
-            )}
-            {project.status === 'completed' && (
-              <span className="text-xs font-mono text-lime-400 block">Selesai (0 detik tersisa)</span>
-            )}
-          </div>
-        </div>
-
-        {/* ETA & Timing Metrics Banner */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-neutral-950 border border-neutral-800 rounded text-xs font-mono">
-          <div>
-            <span className="text-neutral-500 block text-[10px] uppercase">Waktu Berjalan</span>
-            <span className="text-neutral-200 font-semibold tabular-nums">
-              {formatClock(elapsedSeconds)}
-            </span>
-          </div>
-          <div>
-            <span className="text-neutral-500 block text-[10px] uppercase">Estimasi Waktu Sisa (ETA)</span>
-            <span className="text-lime-400 font-semibold tabular-nums">
-              {isRunning
-                ? `~${formatDurationId(etaSeconds)}`
-                : project.status === 'completed'
-                ? 'Selesai'
-                : '-'}
-            </span>
-          </div>
-          <div>
-            <span className="text-neutral-500 block text-[10px] uppercase">Progres Sub-Tahap Aktif</span>
-            <span className="text-neutral-200 font-semibold tabular-nums">
-              {activeStep.shortLabel} ({activeStepSubProgress}%)
-            </span>
-          </div>
-        </div>
-
-        {/* Master Segmented Progress Bar */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-[11px] font-mono text-neutral-400">
-            <span>Progres Keseluruhan Pipeline</span>
-            <span>{project.progress}% dari 100%</span>
-          </div>
-          <div className="w-full h-3 bg-neutral-950 border border-neutral-800 rounded-sm overflow-hidden p-0.5">
-            <div
-              style={{ width: `${project.progress}%` }}
-              className={`h-full transition-all duration-500 rounded-xs ${
-                project.status === 'failed'
-                  ? 'bg-red-500'
-                  : project.status === 'cancelled'
-                  ? 'bg-neutral-600'
-                  : 'bg-lime-400'
-              }`}
-            />
-          </div>
-
-          {/* 4-Phase Multi-Segment Visual Bar */}
-          <div className="grid grid-cols-4 gap-1.5 pt-1">
-            {PIPELINE_STEPS.map((step) => {
-              const span = step.endPct - step.startPct;
-              const segFill =
-                project.status === 'completed' || project.progress >= step.endPct
-                  ? 100
-                  : project.progress <= step.startPct
-                  ? 0
-                  : Math.round(((project.progress - step.startPct) / span) * 100);
-
+          {/* 3-Stage Stepper List (process.png Layout) */}
+          <div className="space-y-3.5">
+            {clippostStages.map((stage) => {
               return (
-                <div key={step.key} className="space-y-1">
-                  <div className="h-1.5 bg-neutral-950 border border-neutral-800 rounded-xs overflow-hidden">
-                    <div
-                      style={{ width: `${segFill}%` }}
-                      className={`h-full transition-all duration-300 ${
-                        segFill === 100 ? 'bg-lime-400' : segFill > 0 ? 'bg-amber-400' : 'bg-transparent'
-                      }`}
-                    />
+                <div
+                  key={stage.id}
+                  className={`flex items-start justify-between gap-4 p-4 rounded-xl border transition-all ${
+                    stage.isDone
+                      ? 'bg-[#181B20]/60 border-neutral-800 text-neutral-200'
+                      : stage.isActive
+                      ? 'bg-neutral-900 border-orange-500/50 shadow-lg shadow-orange-950/20'
+                      : 'bg-neutral-950/40 border-neutral-800/40 text-neutral-500'
+                  }`}
+                >
+                  <div className="flex items-start gap-3.5">
+                    {/* Stage Status Icon Badge */}
+                    <div className="mt-0.5 shrink-0">
+                      {stage.isDone ? (
+                        <div className="w-6 h-6 rounded-full bg-emerald-500/20 border border-emerald-500/60 flex items-center justify-center text-emerald-400">
+                          <Check className="w-3.5 h-3.5 stroke-[3]" />
+                        </div>
+                      ) : stage.isActive ? (
+                        <div className="w-6 h-6 rounded-full bg-orange-500/20 border border-orange-500/60 flex items-center justify-center text-orange-400">
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        </div>
+                      ) : (
+                        <div className="w-6 h-6 rounded-full bg-neutral-800/80 border border-neutral-700/60 flex items-center justify-center text-neutral-500 text-xs font-mono font-bold">
+                          {stage.number}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Stage Label & Details */}
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-sm font-bold tracking-tight ${
+                            stage.isActive
+                              ? 'text-white'
+                              : stage.isDone
+                              ? 'text-neutral-200'
+                              : 'text-neutral-500'
+                          }`}
+                        >
+                          {stage.number}. {stage.title}
+                        </span>
+                        {stage.isActive && (
+                          <span className="px-2 py-0.5 text-[10px] font-mono font-semibold bg-orange-500/20 text-orange-400 rounded-full animate-pulse">
+                            Aktif
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-neutral-400 leading-snug">{stage.desc}</p>
+                      {stage.isActive && stage.subDetail && (
+                        <p className="text-[11px] font-mono text-orange-400/90 pt-0.5 flex items-center gap-1">
+                          <span>{stage.subDetail}</span>
+                        </p>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between text-[10px] font-mono text-neutral-400">
-                    <span className="truncate">{step.shortLabel}</span>
-                    <span className="tabular-nums">{segFill}%</span>
+
+                  {/* Stage Progress Indicator */}
+                  <div className="shrink-0 text-right font-mono text-xs font-semibold pt-0.5">
+                    {stage.isDone ? (
+                      <span className="text-emerald-400 flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>100%</span>
+                      </span>
+                    ) : stage.isActive ? (
+                      <span className="text-orange-400">{stage.progressPercent}%</span>
+                    ) : (
+                      <span className="text-neutral-600">Menunggu</span>
+                    )}
                   </div>
                 </div>
               );
             })}
           </div>
-        </div>
 
-        {/* Detailed Stepper List */}
-        <div className="space-y-2.5 pt-2">
-          {PIPELINE_STEPS.map((step) => {
-            const isDone =
-              project.status === 'completed' || project.progress >= step.endPct;
-            const isCurrent =
-              isRunning &&
-              project.progress >= step.startPct &&
-              project.progress < step.endPct;
+          {/* Master Progress Bar & Live Status */}
+          <div className="space-y-3 pt-2">
+            <div className="flex items-center justify-between text-xs font-mono">
+              <span className="text-neutral-400 flex items-center gap-1.5">
+                <Activity className="w-3.5 h-3.5 text-orange-400" />
+                <span>
+                  {project.status === 'completed'
+                    ? 'Pemrosesan Selesai (100%)'
+                    : project.status === 'failed'
+                    ? 'Pemrosesan Terhenti'
+                    : project.status === 'cancelled'
+                    ? 'Proses Dibatalkan'
+                    : project.currentStage || 'Sedang memproses video...'}
+                </span>
+              </span>
+              <span className="text-lg font-bold text-orange-400 tabular-nums">
+                {project.progress}%
+              </span>
+            </div>
 
-            return (
-              <div
-                key={step.key}
-                className={`p-3 rounded border text-xs transition-colors ${
-                  isDone
-                    ? 'bg-neutral-950/60 border-neutral-800 text-neutral-200'
-                    : isCurrent
-                    ? 'bg-neutral-950 border-lime-400/60 text-lime-400'
-                    : 'bg-neutral-950/30 border-neutral-800/50 text-neutral-500'
+            {/* Visual Bar */}
+            <div className="w-full h-3 bg-neutral-900 border border-neutral-800 rounded-full overflow-hidden p-0.5">
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{ width: `${project.progress}%` }}
+                transition={{ duration: 0.4 }}
+                className={`h-full rounded-full ${
+                  project.status === 'failed'
+                    ? 'bg-red-500'
+                    : project.status === 'cancelled'
+                    ? 'bg-neutral-600'
+                    : project.status === 'completed'
+                    ? 'bg-emerald-400'
+                    : 'bg-gradient-to-r from-[#FF5500] to-[#FF8800]'
                 }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    {isDone ? (
-                      <CheckCircle2 className="w-4 h-4 text-lime-400 shrink-0" />
-                    ) : isCurrent ? (
-                      <Loader2 className="w-4 h-4 text-lime-400 animate-spin shrink-0" />
-                    ) : (
-                      <div className="w-4 h-4 rounded-full border border-neutral-700 shrink-0" />
-                    )}
-                    <span className={isCurrent ? 'font-semibold' : ''}>{step.label}</span>
-                  </div>
-                  <span className="font-mono text-[11px] shrink-0">
-                    {isDone
-                      ? 'Selesai (100%)'
-                      : isCurrent
-                      ? `Memproses (${activeStepSubProgress}%)`
-                      : 'Menunggu'}
+              />
+            </div>
+
+            {/* Elapsed Time & ETA Clock Banner */}
+            <div className="flex items-center justify-between text-xs font-mono text-neutral-400 pt-1">
+              <div className="flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-neutral-500" />
+                <span>Waktu Berjalan:</span>
+                <span className="text-neutral-200 font-semibold">{formatClock(elapsedSeconds)}</span>
+              </div>
+              <div>
+                {isRunning ? (
+                  <span className="text-amber-300">
+                    Estimasi Sisa: ~{formatDurationId(etaSeconds)}
                   </span>
-                </div>
-                {isCurrent && (
-                  <p className="text-[11px] text-neutral-400 mt-1.5 pl-6">
-                    {step.detail}
-                  </p>
+                ) : project.status === 'completed' ? (
+                  <span className="text-emerald-400 font-semibold">✓ Siap Ditinjau</span>
+                ) : null}
+              </div>
+            </div>
+          </div>
+
+          {/* Action Buttons Section */}
+          <div className="pt-2">
+            {isRunning && (
+              <button
+                type="button"
+                onClick={() => onCancelJob(project.id)}
+                className="w-full py-3 rounded-xl border border-red-500/40 bg-red-950/20 hover:bg-red-950/40 text-red-300 text-sm font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+              >
+                <XCircle className="w-4 h-4 text-red-400" />
+                <span>Hentikan Proses (Batalkan)</span>
+              </button>
+            )}
+
+            {canRetry && (
+              <div className="space-y-3">
+                {project.status === 'failed' && (
+                  <div className="p-3.5 rounded-xl bg-red-950/40 border border-red-800 text-xs text-red-200 flex items-start gap-2.5">
+                    <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-semibold">Pemrosesan Terhenti</p>
+                      <p className="font-mono text-[11px] text-red-300 mt-0.5">
+                        {project.errorMessage || 'Kendala koneksi atau alokasi pemrosesan.'}
+                      </p>
+                    </div>
+                  </div>
                 )}
+                <button
+                  type="button"
+                  onClick={() => onRetryJob(project.id)}
+                  className="w-full py-3 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-white text-sm font-bold shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  <span>Ulangi Proses (Retry)</span>
+                </button>
               </div>
-            );
-          })}
-        </div>
+            )}
 
-        {/* Error Message if Failed */}
-        {project.status === 'failed' && (
-          <div className="p-4 bg-red-950/40 border border-red-800 rounded-md flex items-start justify-between gap-3 text-xs text-red-200">
-            <div className="flex items-start gap-3">
-              <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <p className="font-semibold">Pemrosesan Gagal (Tanpa Data Palsu)</p>
-                <p className="font-mono text-[11px] text-red-300">
-                  {project.errorMessage || 'Terjadi kesalahan saat mengeksekusi pipeline video.'}
-                </p>
+            {project.status === 'completed' && (
+              <div className="space-y-3">
+                <div className="p-3.5 rounded-xl bg-emerald-950/40 border border-emerald-800 text-xs text-emerald-200 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <span className="font-semibold">Semua klip berhasil diproses &amp; siap diunduh!</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('export')}
+                    className="py-3 px-4 rounded-xl border border-neutral-800 bg-[#181B20] hover:bg-neutral-800 text-neutral-200 text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <span>Unduh ZIP &amp; File MP4</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('workspace')}
+                    className="py-3 px-4 rounded-xl bg-gradient-to-r from-[#FF5500] to-[#FF3700] hover:from-[#FF6611] hover:to-[#FF4400] text-white text-xs font-bold shadow-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                  >
+                    <Sparkles className="w-4 h-4 fill-white" />
+                    <span>Buka Workspace Review</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => onRetryJob(project.id)}
-              className="px-3 py-1.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded hover:bg-lime-300 shrink-0 cursor-pointer"
-            >
-              Ulangi
-            </button>
+            )}
           </div>
-        )}
+        </motion.div>
 
-        {/* Action when Completed */}
-        {project.status === 'completed' && (
-          <div className="pt-2 flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => onNavigate('export')}
-              className="px-4 py-2 text-xs font-medium text-neutral-200 bg-neutral-800 rounded hover:bg-neutral-700 transition-colors cursor-pointer"
-            >
-              Ke Halaman Ekspor &amp; ZIP
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('workspace')}
-              className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded hover:bg-lime-300 transition-colors cursor-pointer"
-            >
-              <span>Buka Workspace Review Klip</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Execution Logs Console */}
-      <div className="bg-neutral-950 border border-neutral-800 rounded-md p-4 space-y-2">
-        <div className="flex items-center gap-2 text-xs font-mono text-neutral-400 pb-2 border-b border-neutral-900">
-          <Terminal className="w-3.5 h-3.5 text-lime-400" />
-          <span>Log Eksekusi Pipeline Real-Time</span>
-        </div>
-        <div className="font-mono text-[11px] text-neutral-400 space-y-1 max-h-48 overflow-y-auto">
-          {(project.logs && project.logs.length > 0
-            ? project.logs
-            : ['[INFO] Menunggu inisialisasi job...']
-          ).map((line, i) => (
-            <div key={i} className="leading-relaxed">
-              {line}
+        {/* Collapsible Technical Drawer & Execution Logs */}
+        <div className="bg-[#14161A] border border-neutral-800/80 rounded-xl overflow-hidden shadow-sm">
+          <button
+            type="button"
+            onClick={() => setShowTechnicalDetails((v) => !v)}
+            className="w-full px-4 py-3 flex items-center justify-between text-xs font-mono text-neutral-400 hover:text-white transition-colors cursor-pointer bg-[#14161A]"
+          >
+            <div className="flex items-center gap-2">
+              <Terminal className="w-4 h-4 text-orange-400" />
+              <span>Detail Eksekusi Mesin &amp; Log Real-Time</span>
             </div>
-          ))}
+            {showTechnicalDetails ? (
+              <ChevronUp className="w-4 h-4" />
+            ) : (
+              <ChevronDown className="w-4 h-4" />
+            )}
+          </button>
+
+          <AnimatePresence>
+            {showTechnicalDetails && (
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="border-t border-neutral-800 p-4 space-y-3 bg-[#0E1013]"
+              >
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono">
+                  <div className="p-2 bg-[#14161A] border border-neutral-800 rounded">
+                    <span className="text-neutral-500 block text-[10px]">ID Tugas</span>
+                    <span className="text-neutral-200 truncate block">{project.id}</span>
+                  </div>
+                  <div className="p-2 bg-[#14161A] border border-neutral-800 rounded">
+                    <span className="text-neutral-500 block text-[10px]">Resolusi</span>
+                    <span className="text-neutral-200 truncate block">
+                      {project.metadata?.width}x{project.metadata?.height}
+                    </span>
+                  </div>
+                  <div className="p-2 bg-[#14161A] border border-neutral-800 rounded">
+                    <span className="text-neutral-500 block text-[10px]">Codec</span>
+                    <span className="text-neutral-200 truncate block">
+                      {project.metadata?.videoCodec} / {project.metadata?.audioCodec}
+                    </span>
+                  </div>
+                  <div className="p-2 bg-[#14161A] border border-neutral-800 rounded">
+                    <span className="text-neutral-500 block text-[10px]">Cache Transkrip</span>
+                    <span className="text-neutral-200 truncate block">
+                      {project.transcriptCached ? 'Aktif (Hit)' : 'Non-aktif'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[11px] font-mono text-neutral-400 block">
+                    Console Logs Real-Time:
+                  </span>
+                  <div className="p-3 bg-black border border-neutral-800/80 rounded-lg max-h-48 overflow-y-auto font-mono text-[11px] text-neutral-400 space-y-1">
+                    {(project.logs && project.logs.length > 0
+                      ? project.logs
+                      : ['[INFO] Menunggu inisialisasi pipeline video...']
+                    ).map((line, i) => (
+                      <div key={i} className="leading-relaxed">
+                        {line}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </div>
     </div>

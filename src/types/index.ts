@@ -142,12 +142,37 @@ export interface VideoMetadata {
   sha256?: string;
 }
 
+export type HookStyleType = '3-baris' | 'default';
+
+export interface Hook3Lines {
+  line1: string;
+  line2: string;
+  line3: string;
+}
+
+export interface HookConfig {
+  style: HookStyleType;
+  scale: number;
+  primaryColorHex: string;
+  positionOffsetY: number;
+  customText?: {
+    line1?: string;
+    line2?: string;
+    line3?: string;
+    default?: string;
+  };
+}
+
 export type SubtitlePresetId =
-  | 'electric_lime'
   | 'yellow_bold'
-  | 'classic_white'
+  | 'high_impact_red'
+  | 'electric_lime'
+  | 'cyber_purple'
+  | 'clean_minimal'
   | 'clean_box'
-  | 'minimal_dark';
+  | 'italic_dynamic'
+  | 'uppercase_cyan'
+  | 'classic_white';
 
 export interface SubtitleStyle {
   presetName: SubtitlePresetId;
@@ -204,6 +229,9 @@ export interface ClipCandidate {
   burnSubtitles?: boolean;
   subtitleStyle: SubtitleStyle;
   rankingSource?: 'deterministic' | 'gemini';
+  hook3Lines?: Hook3Lines;
+  hookDefault?: string;
+  hookConfig?: HookConfig;
   renderedUrl?: string;
   downloadUrl?: string;
   isRendered: boolean;
@@ -232,6 +260,8 @@ export interface Project {
   alignToSentences?: boolean;
   preserveOriginalFormat?: boolean;
   burnSubtitles?: boolean;
+  cropMode?: 'blur_background' | 'center_crop' | 'fit_bars' | 'none';
+  hookConfig?: HookConfig;
   estimatedSegmentCount?: number;
   manifest?: SplitManifest;
   status: JobStage;
@@ -265,6 +295,8 @@ export interface AppSettings {
   youtubeCookiesTxt?: string;
   youtubeProxyUrl?: string;
   chunkSizeMb?: number;
+  groqApiKey?: string;
+  geminiApiKey?: string;
 }
 
 export interface StorageConfigInfo {
@@ -318,6 +350,7 @@ export interface BackendHealth {
   ffmpegVersion?: string;
   pythonBackendUrl: string;
   geminiConfigured: boolean;
+  groqConfigured?: boolean;
   tempStorageBytes: number;
   storageConfig?: StorageConfigInfo;
   message: string;

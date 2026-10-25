@@ -1,0 +1,608 @@
+import React, { useRef, useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
+import {
+  ArrowLeft,
+  RefreshCw,
+  Minus,
+  Plus,
+  Sparkles,
+  Layers,
+  Sliders,
+  Type,
+  Maximize2,
+  Clock,
+  Check,
+} from 'lucide-react';
+import { AspectRatio, HookConfig, HookStyleType, SubtitlePresetId } from '../types';
+import { SUBTITLE_PRESETS } from '../data/demoData';
+
+interface DetailVideoViewProps {
+  videoUrl?: string;
+  videoDuration: number;
+  filename: string;
+  title: string;
+  onTitleChange: (newTitle: string) => void;
+  hookConfig: HookConfig;
+  onHookConfigChange: (newConfig: HookConfig) => void;
+  cropMode: 'blur_background' | 'center_crop' | 'fit_bars' | 'none';
+  onCropModeChange: (mode: 'blur_background' | 'center_crop' | 'fit_bars' | 'none') => void;
+  targetAspectRatio: AspectRatio;
+  onAspectRatioChange: (ratio: AspectRatio) => void;
+  subtitlePreset: SubtitlePresetId;
+  onSubtitlePresetChange: (preset: SubtitlePresetId) => void;
+  targetDurationRange: '15-30' | '30-60' | '60-90';
+  onTargetDurationRangeChange: (range: '15-30' | '30-60' | '60-90') => void;
+  onBack: () => void;
+  onChangeVideo: () => void;
+  onSubmit: () => void;
+  isSubmitting: boolean;
+  uploadProgress?: number;
+  groqConfigured?: boolean;
+}
+
+const PRESET_HOOK_COLORS = [
+  { name: 'Merah', hex: '#EF4444' },
+  { name: 'Kuning', hex: '#FACC15' },
+  { name: 'Hijau', hex: '#10B981' },
+  { name: 'Ungu', hex: '#A855F7' },
+];
+
+const PRESET_SUBTITLE_LABELS: Record<SubtitlePresetId, { label: string; desc: string }> = {
+  yellow_bold: { label: 'TikTok Yellow', desc: 'Teks putih, highlight kuning tebal' },
+  high_impact_red: { label: 'High Impact', desc: 'Font tebal, aksen merah tajam' },
+  electric_lime: { label: 'Neon Green', desc: 'Aksen hijau terang bergaya podcast' },
+  cyber_purple: { label: 'Cyber Purple', desc: 'Font modern, aksen ungu menyala' },
+  clean_minimal: { label: 'Clean Minimal', desc: 'Sederhana dan elegan tanpa ornamen' },
+  clean_box: { label: 'Box Punch', desc: 'Teks dalam kotak putih tegas' },
+  italic_dynamic: { label: 'Italic Dynamic', desc: 'Huruf miring dinamis ala creator' },
+  uppercase_cyan: { label: 'Uppercase Cyan', desc: 'Semua kapital, aksen biru cerah' },
+  classic_white: { label: 'Classic Caption', desc: 'Subtitle standar dengan drop shadow' },
+};
+
+function formatTime(seconds: number): string {
+  if (!seconds || isNaN(seconds) || seconds <= 0) return '00:00';
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+}
+
+export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
+  videoUrl,
+  videoDuration,
+  filename,
+  title,
+  onTitleChange,
+  hookConfig,
+  onHookConfigChange,
+  cropMode,
+  onCropModeChange,
+  targetAspectRatio,
+  onAspectRatioChange,
+  subtitlePreset,
+  onSubtitlePresetChange,
+  targetDurationRange,
+  onTargetDurationRangeChange,
+  onBack,
+  onChangeVideo,
+  onSubmit,
+  isSubmitting,
+  uploadProgress,
+  groqConfigured,
+}) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [activeWordIdx, setActiveWordIdx] = useState(0);
+
+  // Subtitle karaoke simulation for preview
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setActiveWordIdx((prev) => (prev + 1) % 4);
+    }, 550);
+    return () => clearInterval(timer);
+  }, []);
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    setIsDragging(true);
+    handlePointerMove(e);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (!isDragging && e.type !== 'pointerdown') return;
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const offsetY = e.clientY - rect.top;
+    const ratio = Math.max(0.12, Math.min(0.82, offsetY / rect.height));
+    onHookConfigChange({
+      ...hookConfig,
+      positionOffsetY: Math.round(ratio * 100) / 100,
+    });
+  };
+
+  const handlePointerUp = () => {
+    setIsDragging(false);
+  };
+
+  const currentPresetStyle = SUBTITLE_PRESETS[subtitlePreset] || SUBTITLE_PRESETS.yellow_bold;
+
+  return (
+    <div className="min-h-screen bg-[#0E1013] text-neutral-100 flex flex-col">
+      {/* Top Header Bar */}
+      <header className="sticky top-0 z-30 bg-[#0E1013]/90 backdrop-blur-md border-b border-neutral-800/80 px-4 py-3 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-2 text-sm font-medium text-neutral-300 hover:text-white transition-colors cursor-pointer"
+        >
+          <ArrowLeft className="w-5 h-5" />
+          <span>Kembali</span>
+        </button>
+
+        <h1 className="text-base font-semibold tracking-wide text-neutral-100">Detail Video</h1>
+
+        <button
+          type="button"
+          onClick={onChangeVideo}
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-orange-400 hover:text-orange-300 transition-colors cursor-pointer"
+        >
+          <RefreshCw className="w-4 h-4" />
+          <span>Ganti</span>
+        </button>
+      </header>
+
+      {/* Main Content Area */}
+      <main className="flex-1 max-w-4xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+        {/* Left Column: 9:16 Interactive Video Preview Canvas */}
+        <div className="md:col-span-5 flex flex-col items-center">
+          <div
+            ref={containerRef}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+            className="relative w-full max-w-[320px] aspect-[9/16] bg-black rounded-2xl overflow-hidden shadow-2xl border border-neutral-800 select-none cursor-grab active:cursor-grabbing group touch-none"
+          >
+            {/* Background Layer: Normal vs Blur Background */}
+            {cropMode === 'blur_background' && videoUrl ? (
+              <video
+                src={videoUrl}
+                muted
+                loop
+                autoPlay
+                playsInline
+                className="absolute inset-0 w-full h-full object-cover blur-xl scale-125 opacity-70 pointer-events-none"
+              />
+            ) : null}
+
+            {/* Foreground Main Video */}
+            {videoUrl ? (
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <video
+                  src={videoUrl}
+                  muted
+                  loop
+                  autoPlay
+                  playsInline
+                  className={`w-full ${
+                    cropMode === 'center_crop'
+                      ? 'h-full object-cover'
+                      : cropMode === 'blur_background'
+                      ? 'max-h-[56%] object-contain'
+                      : 'h-full object-contain'
+                  }`}
+                />
+              </div>
+            ) : (
+              <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-neutral-900 to-black text-neutral-500 text-xs">
+                Pratinjau Video 9:16
+              </div>
+            )}
+
+            {/* Video Duration Badge (Bottom-Right) */}
+            <div className="absolute bottom-3 right-3 z-20 px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-sm text-[11px] font-mono text-neutral-300 pointer-events-none flex items-center gap-1 border border-white/10">
+              <Clock className="w-3 h-3 text-orange-400" />
+              <span>{formatTime(videoDuration)}</span>
+            </div>
+
+            {/* Interactive Draggable Hook Overlay */}
+            <div
+              style={{
+                top: `${(hookConfig.positionOffsetY || 0.35) * 100}%`,
+                transform: 'translate(-50%, -50%)',
+              }}
+              className="absolute left-1/2 z-20 w-[90%] pointer-events-none transition-all duration-75 flex flex-col items-center justify-center text-center"
+            >
+              <div className="w-full flex flex-col items-center justify-center ring-1 ring-orange-500/0 group-hover:ring-orange-500/40 rounded-lg p-1.5 transition-all">
+                {hookConfig.style === '3-baris' ? (
+                  /* 3-Baris Stack Hook Style */
+                  <div className="flex flex-col items-center leading-tight">
+                    <span
+                      style={{ fontSize: `${Math.round(14 * hookConfig.scale)}px` }}
+                      className="font-bold text-white tracking-wide uppercase drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]"
+                    >
+                      {hookConfig.customText?.line1 || 'MISALNYA BEGINI'}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: `${Math.round(24 * hookConfig.scale)}px`,
+                        color: hookConfig.primaryColorHex || '#EF4444',
+                        textShadow:
+                          '-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 3px 6px rgba(0,0,0,0.95)',
+                      }}
+                      className="font-black uppercase tracking-tight my-0.5 scale-y-105"
+                    >
+                      {hookConfig.customText?.line2 || 'KATA KUNCI'}
+                    </span>
+                    <span
+                      style={{ fontSize: `${Math.round(14 * hookConfig.scale)}px` }}
+                      className="font-semibold text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]"
+                    >
+                      {hookConfig.customText?.line3 || 'lanjutan kalimatnya'}
+                    </span>
+                  </div>
+                ) : (
+                  /* Default Quotation Badge Hook Style */
+                  <div className="flex flex-col items-center gap-1">
+                    <div className="inline-flex items-center justify-center w-6 h-6 rounded bg-[#FF5500] text-white font-serif text-sm font-black shadow-md self-start ml-2">
+                      “
+                    </div>
+                    <div
+                      style={{ fontSize: `${Math.round(15 * hookConfig.scale)}px` }}
+                      className="bg-white text-black font-extrabold px-3 py-1 rounded shadow-lg text-center leading-snug"
+                    >
+                      {hookConfig.customText?.default || 'Ternyata Ini Alasan Sebenarnya'}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Subtitle Karaoke Preview Overlay (Lower Third) */}
+            <div className="absolute bottom-10 inset-x-3 z-10 flex items-center justify-center pointer-events-none">
+              <div
+                style={{
+                  backgroundColor: currentPresetStyle.bgColor || 'rgba(0,0,0,0.85)',
+                  fontSize: `${currentPresetStyle.fontSize - 6}px`,
+                }}
+                className="px-3 py-1.5 rounded-lg text-center font-bold tracking-wide shadow-xl flex items-center justify-center gap-1.5 flex-wrap border border-white/5"
+              >
+                {['Ini', 'Contoh', 'Teks', 'Subtitle'].map((word, i) => (
+                  <span
+                    key={i}
+                    style={{
+                      color:
+                        i === activeWordIdx
+                          ? currentPresetStyle.highlightColor
+                          : currentPresetStyle.primaryColor,
+                      transform: i === activeWordIdx ? 'scale(1.08)' : 'scale(1)',
+                      transition: 'all 0.15s ease',
+                    }}
+                    className={i === activeWordIdx ? 'font-extrabold' : 'font-semibold opacity-90'}
+                  >
+                    {word}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Drag Hint Watermark */}
+            <div className="absolute top-3 inset-x-0 flex justify-center z-10 pointer-events-none">
+              <span className="px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md text-[11px] font-medium text-amber-300 flex items-center gap-1 border border-amber-500/20">
+                👇 Tarik teks di atas buat atur posisinya
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Column: Controls & Configuration Panel */}
+        <div className="md:col-span-7 flex flex-col gap-6">
+          {/* Title Input */}
+          <div className="bg-[#14161A] border border-neutral-800/80 rounded-xl p-4 flex flex-col gap-1.5 shadow-sm">
+            <label className="text-xs font-semibold text-neutral-400 uppercase tracking-wider">
+              Judul Proyek / Video
+            </label>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => onTitleChange(e.target.value)}
+              placeholder="Masukkan judul klip..."
+              className="bg-[#0E1013] border border-neutral-700/70 focus:border-orange-500 rounded-lg px-3 py-2 text-sm text-white placeholder-neutral-500 outline-none transition-colors"
+            />
+            <span className="text-[11px] text-neutral-500 truncate">Berkas: {filename}</span>
+          </div>
+
+          {/* AI Engine Status Badge */}
+          <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#14161A] border border-neutral-800 text-xs shadow-sm">
+            <div className="flex items-center gap-2">
+              <span className={`w-2 h-2 rounded-full ${groqConfigured ? 'bg-lime-400 animate-pulse' : 'bg-neutral-500'}`} />
+              <span className="text-neutral-300 font-medium">
+                Engine Transkripsi: {groqConfigured ? '⚡ Groq Whisper-v3 (~300x Real-time)' : 'Local Whisper / Offline'}
+              </span>
+            </div>
+            {!groqConfigured && (
+              <span className="text-[11px] text-neutral-500 font-mono">
+                BYOK Tersedia di Pengaturan
+              </span>
+            )}
+          </div>
+
+          {/* Primary Action Button (The Large Orange CTA) */}
+          <button
+            type="button"
+            onClick={onSubmit}
+            disabled={isSubmitting}
+            className="w-full h-14 rounded-xl bg-gradient-to-r from-[#FF5500] to-[#FF3700] hover:from-[#FF6611] hover:to-[#FF4400] text-white text-base font-bold shadow-lg shadow-orange-950/40 flex items-center justify-center gap-2 transition-all transform active:scale-[0.99] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Sparkles className="w-5 h-5 fill-white" />
+            <span>{isSubmitting ? 'Sedang Memproses...' : 'Buat Klip Sekali Klik (Get Clips in 1 Click)'}</span>
+          </button>
+
+          {isSubmitting && uploadProgress !== undefined && (
+            <div className="w-full bg-[#14161A] border border-neutral-800 rounded-xl p-3 flex flex-col gap-2">
+              <div className="flex justify-between text-xs text-neutral-300 font-medium">
+                <span>Mengunggah berkas video...</span>
+                <span>{uploadProgress}%</span>
+              </div>
+              <div className="w-full h-2 bg-neutral-800 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-orange-500 transition-all duration-200"
+                  style={{ width: `${uploadProgress}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Settings Section: Gaya Hook */}
+          <div className="bg-[#14161A] border border-neutral-800/80 rounded-xl p-5 flex flex-col gap-4 shadow-sm">
+            <h2 className="text-sm font-bold text-neutral-200 flex items-center gap-2">
+              <Type className="w-4 h-4 text-orange-400" />
+              <span>Gaya Hook</span>
+            </h2>
+
+            {/* 2 Card Selector: Default vs 3-Baris */}
+            <div className="grid grid-cols-2 gap-3">
+              {/* Default Hook Card */}
+              <button
+                type="button"
+                onClick={() => onHookConfigChange({ ...hookConfig, style: 'default' })}
+                className={`p-3.5 rounded-xl border text-left flex flex-col justify-between gap-3 transition-all cursor-pointer ${
+                  hookConfig.style === 'default'
+                    ? 'border-orange-500 bg-orange-950/20 ring-1 ring-orange-500/50'
+                    : 'border-neutral-800 bg-[#1A1D22] hover:border-neutral-700'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-neutral-200">Default</span>
+                  {hookConfig.style === 'default' && <Check className="w-4 h-4 text-orange-400" />}
+                </div>
+                <div className="h-14 flex items-center justify-center bg-black/40 rounded-lg p-2">
+                  <span className="text-[11px] font-bold bg-white text-black px-2 py-0.5 rounded shadow">
+                    “ Ini Hook
+                  </span>
+                </div>
+              </button>
+
+              {/* 3-Baris Hook Card */}
+              <button
+                type="button"
+                onClick={() => onHookConfigChange({ ...hookConfig, style: '3-baris' })}
+                className={`p-3.5 rounded-xl border text-left flex flex-col justify-between gap-3 transition-all cursor-pointer ${
+                  hookConfig.style === '3-baris'
+                    ? 'border-orange-500 bg-orange-950/20 ring-1 ring-orange-500/50'
+                    : 'border-neutral-800 bg-[#1A1D22] hover:border-neutral-700'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-neutral-200">3-Baris</span>
+                  {hookConfig.style === '3-baris' && <Check className="w-4 h-4 text-orange-400" />}
+                </div>
+                <div className="h-14 flex flex-col items-center justify-center bg-black/40 rounded-lg p-1.5 leading-none">
+                  <span className="text-[9px] text-white font-medium">ATAS</span>
+                  <span
+                    style={{ color: hookConfig.primaryColorHex || '#EF4444' }}
+                    className="text-[12px] font-extrabold tracking-tight my-0.5"
+                  >
+                    UTAMA
+                  </span>
+                  <span className="text-[9px] text-neutral-400">bawah</span>
+                </div>
+              </button>
+            </div>
+
+            {/* Hook Controls: Stepper Ukuran & Color Palette */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-neutral-800/80">
+              {/* Ukuran Hook Stepper */}
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-medium text-neutral-400">Ukuran Hook</label>
+                <div className="flex items-center bg-[#0E1013] border border-neutral-700/80 rounded-lg p-1 w-fit">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onHookConfigChange({
+                        ...hookConfig,
+                        scale: Math.max(0.6, Math.round((hookConfig.scale - 0.1) * 10) / 10),
+                      })
+                    }
+                    className="w-8 h-8 rounded flex items-center justify-center hover:bg-neutral-800 text-neutral-300 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="px-3 text-sm font-semibold font-mono text-neutral-100">
+                    {hookConfig.scale.toFixed(1)}x
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onHookConfigChange({
+                        ...hookConfig,
+                        scale: Math.min(2.0, Math.round((hookConfig.scale + 0.1) * 10) / 10),
+                      })
+                    }
+                    className="w-8 h-8 rounded flex items-center justify-center hover:bg-neutral-800 text-neutral-300 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Warna Hook Utama */}
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-medium text-neutral-400">Warna Hook Utama</label>
+                <div className="flex items-center gap-2.5">
+                  {PRESET_HOOK_COLORS.map((c) => {
+                    const isSelected =
+                      (hookConfig.primaryColorHex || '#EF4444').toLowerCase() ===
+                      c.hex.toLowerCase();
+                    return (
+                      <button
+                        key={c.hex}
+                        type="button"
+                        title={c.name}
+                        onClick={() =>
+                          onHookConfigChange({
+                            ...hookConfig,
+                            primaryColorHex: c.hex,
+                          })
+                        }
+                        className={`w-7 h-7 rounded-full transition-transform cursor-pointer relative ${
+                          isSelected ? 'scale-115 ring-2 ring-white ring-offset-2 ring-offset-[#14161A]' : 'opacity-85 hover:opacity-100'
+                        }`}
+                        style={{ backgroundColor: c.hex }}
+                      />
+                    );
+                  })}
+                  <input
+                    type="color"
+                    value={hookConfig.primaryColorHex || '#EF4444'}
+                    onChange={(e) =>
+                      onHookConfigChange({
+                        ...hookConfig,
+                        primaryColorHex: e.target.value,
+                      })
+                    }
+                    className="w-7 h-7 rounded-full bg-transparent cursor-pointer border-none outline-none"
+                    title="Pilih warna custom"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Settings Section: Rasio Aspek & Layout */}
+          <div className="bg-[#14161A] border border-neutral-800/80 rounded-xl p-5 flex flex-col gap-4 shadow-sm">
+            <h2 className="text-sm font-bold text-neutral-200 flex items-center gap-2">
+              <Layers className="w-4 h-4 text-orange-400" />
+              <span>Rasio Aspek & Layout Video</span>
+            </h2>
+
+            <div className="grid grid-cols-2 gap-3">
+              {/* Normal Layout */}
+              <button
+                type="button"
+                onClick={() => {
+                  onCropModeChange('fit_bars');
+                  onAspectRatioChange('9:16');
+                }}
+                className={`p-3 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${
+                  cropMode === 'fit_bars'
+                    ? 'border-orange-500 bg-orange-950/20 ring-1 ring-orange-500/50'
+                    : 'border-neutral-800 bg-[#1A1D22] hover:border-neutral-700'
+                }`}
+              >
+                <div>
+                  <div className="text-xs font-bold text-neutral-200">Normal</div>
+                  <div className="text-[11px] text-neutral-400">Fit dengan bar hitam</div>
+                </div>
+                {cropMode === 'fit_bars' && <Check className="w-4 h-4 text-orange-400" />}
+              </button>
+
+              {/* Background Blur Layout */}
+              <button
+                type="button"
+                onClick={() => {
+                  onCropModeChange('blur_background');
+                  onAspectRatioChange('9:16');
+                }}
+                className={`p-3 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${
+                  cropMode === 'blur_background'
+                    ? 'border-orange-500 bg-orange-950/20 ring-1 ring-orange-500/50'
+                    : 'border-neutral-800 bg-[#1A1D22] hover:border-neutral-700'
+                }`}
+              >
+                <div>
+                  <div className="text-xs font-bold text-neutral-200">Background Blur</div>
+                  <div className="text-[11px] text-neutral-400">Latar belakang blur sinematik</div>
+                </div>
+                {cropMode === 'blur_background' && <Check className="w-4 h-4 text-orange-400" />}
+              </button>
+            </div>
+
+            {/* Target Duration Range */}
+            <div className="pt-2 border-t border-neutral-800/80 flex flex-col gap-2">
+              <label className="text-xs font-medium text-neutral-400">Target Durasi Klip</label>
+              <div className="grid grid-cols-3 gap-2">
+                {(['15-30', '30-60', '60-90'] as const).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => onTargetDurationRangeChange(r)}
+                    className={`py-2 px-3 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                      targetDurationRange === r
+                        ? 'border-orange-500 bg-orange-950/25 text-orange-300'
+                        : 'border-neutral-800 bg-[#1A1D22] text-neutral-300 hover:border-neutral-700'
+                    }`}
+                  >
+                    {r} Detik
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Settings Section: Gaya Subtitle (9 Presets) */}
+          <div className="bg-[#14161A] border border-neutral-800/80 rounded-xl p-5 flex flex-col gap-3 shadow-sm">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-neutral-200 flex items-center gap-2">
+                <Sliders className="w-4 h-4 text-orange-400" />
+                <span>Gaya Subtitle (9 Style Pro)</span>
+              </h2>
+              <span className="text-[11px] text-orange-400 font-medium">Animasi Karaoke Aktif</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 max-h-56 overflow-y-auto pr-1">
+              {(Object.keys(PRESET_SUBTITLE_LABELS) as SubtitlePresetId[]).map((presetKey) => {
+                const info = PRESET_SUBTITLE_LABELS[presetKey];
+                const isSelected = subtitlePreset === presetKey;
+                const styleDef = SUBTITLE_PRESETS[presetKey];
+
+                return (
+                  <button
+                    key={presetKey}
+                    type="button"
+                    onClick={() => onSubtitlePresetChange(presetKey)}
+                    className={`p-2.5 rounded-xl border text-left flex flex-col justify-between gap-1.5 transition-all cursor-pointer ${
+                      isSelected
+                        ? 'border-orange-500 bg-orange-950/20 ring-1 ring-orange-500/50'
+                        : 'border-neutral-800 bg-[#1A1D22] hover:border-neutral-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-neutral-200 truncate">{info.label}</span>
+                      {isSelected && <Check className="w-3.5 h-3.5 text-orange-400 shrink-0" />}
+                    </div>
+                    <div
+                      style={{ backgroundColor: styleDef?.bgColor || 'rgba(0,0,0,0.8)' }}
+                      className="px-2 py-1 rounded text-center text-[11px] font-bold truncate"
+                    >
+                      <span style={{ color: styleDef?.highlightColor || '#FACC15' }}>Contoh </span>
+                      <span style={{ color: styleDef?.primaryColor || '#FFFFFF' }}>Teks</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+};

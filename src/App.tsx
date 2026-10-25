@@ -26,6 +26,7 @@ import { WorkspacePage } from './pages/WorkspacePage';
 import { ExportPage } from './pages/ExportPage';
 import { PublishingPage } from './pages/PublishingPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { PwaInstallPrompt } from './components/PwaInstallPrompt';
 import { Film } from 'lucide-react';
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -403,6 +404,7 @@ export default function App() {
                 defaultAspectRatio={settings.defaultAspectRatio}
                 defaultPreset={settings.defaultSubtitlePreset}
                 storageConfig={health?.storageConfig}
+                groqConfigured={health?.groqConfigured}
                 onUploadSubmit={handleUploadSubmit}
                 onUrlSubmit={handleUrlSubmit}
                 onNavigate={setCurrentRoute}
@@ -466,6 +468,9 @@ export default function App() {
           </motion.div>
         </AnimatePresence>
       </main>
+
+      {/* PWA Mobile & Desktop Install Prompt */}
+      <PwaInstallPrompt />
     </div>
   );
 }

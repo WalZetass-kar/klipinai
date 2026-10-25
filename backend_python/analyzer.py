@@ -15,7 +15,14 @@ import urllib.request
 import urllib.error
 from typing import List, Tuple, Optional, Callable, Dict, Any
 import math
-from .models import SubtitleSegment, SubtitleWord, MomentCandidate, SplitManifest, SplitManifestEntry
+from .models import (
+    SubtitleSegment,
+    SubtitleWord,
+    MomentCandidate,
+    SplitManifest,
+    SplitManifestEntry,
+    Hook3Lines,
+)
 from .transcription import normalize_word_timestamps
 
 logger = logging.getLogger("klipin.analyzer")
@@ -233,6 +240,64 @@ def generate_indonesian_title(text_snippet: str, index: int) -> Tuple[str, str]:
     return grounded_title, summary
 
 
+def generate_hook_structures(first_sentence: str, full_text: str) -> Tuple[Hook3Lines, str]:
+    """
+    Synthesize high-impact Indonesian hook structures matching Clippost patterns:
+    1. 3-Baris Hook:
+       - line1: Context/Opener (e.g. 'Ternyata ini alasan', 'Misalnya begini', 'Karyawan biasa')
+       - line2: High-impact punchline keyword in ALL CAPS (e.g. 'KATA KUNCI', 'MIRIP BUDAK', 'MONEY NEVER SLEEPS')
+       - line3: Continuation or question (e.g. 'sebenarnya?', 'di era modern ini', 'kamu masih diam?')
+    2. Default Hook:
+       - 1-line quote badge text (e.g. 'Ternyata Ini Alasan Sebenarnya')
+    """
+    clean_s = re.sub(
+        r"^(halo\s+semuanya[,\s]*|halo\s+teman-teman[,\s]*|jadi\s+intinya[:,\s]*|nah[,\s]*)",
+        "",
+        first_sentence,
+        flags=re.IGNORECASE,
+    ).strip()
+    words = [w for w in re.split(r"\s+", clean_s) if w]
+    if len(words) < 3:
+        clean_full = re.sub(
+            r"^(halo\s+semuanya[,\s]*|halo\s+teman-teman[,\s]*)",
+            "",
+            full_text,
+            flags=re.IGNORECASE,
+        ).strip()
+        words = [w for w in re.split(r"\s+", clean_full) if w]
+
+    if len(words) >= 6:
+        l1 = " ".join(words[:2]).capitalize()
+        l2 = " ".join(words[2:4]).upper()
+        l3 = " ".join(words[4:7])
+        if not l3.endswith(("?", "!")):
+            l3 += "?"
+        default_hook = " ".join(words[:6]).title()
+    elif len(words) >= 4:
+        l1 = words[0].capitalize()
+        l2 = " ".join(words[1:3]).upper()
+        l3 = " ".join(words[3:])
+        if not l3.endswith(("?", "!")):
+            l3 += "!"
+        default_hook = " ".join(words).title()
+    elif len(words) >= 2:
+        l1 = "Ternyata ini"
+        l2 = words[0].upper()
+        l3 = " ".join(words[1:])
+        default_hook = f"Ternyata {clean_s}".title()
+    else:
+        l1 = "Misalnya begini"
+        l2 = "KATA KUNCI"
+        l3 = "lanjutan kalimatnya"
+        default_hook = "Ternyata Ini Alasan Sebenarnya"
+
+    l2 = re.sub(r"[^\w\s]", "", l2).strip()
+    if not l2:
+        l2 = "PENTING"
+    hook_3 = Hook3Lines(line1=l1, line2=l2, line3=l3)
+    return hook_3, default_hook
+
+
 def rank_candidates_with_gemini(
     candidates: List[MomentCandidate],
     transcript_by_id: Dict[str, str],
@@ -347,6 +412,120 @@ def rank_candidates_with_gemini(
     return candidates
 
 
+def rank_candidates_with_groq(
+    candidates: List[MomentCandidate],
+    transcript_by_id: Dict[str, str],
+    api_key: Optional[str] = None,
+    http_post_fn: Optional[Callable[[str, bytes, Dict[str, str]], bytes]] = None,
+) -> List[MomentCandidate]:
+    """
+    Uses Groq Cloud API (llama-3.3-70b-versatile) to refine candidate rankings
+    and generate grounded Indonesian titles strictly from transcript excerpts in < 1 second.
+    """
+    key = api_key if api_key is not None else os.environ.get("GROQ_API_KEY", "")
+    if not key or key == "MY_GROQ_API_KEY" or not candidates:
+        return candidates
+
+    items_payload = [
+        {
+            "id": c.id,
+            "start_time": c.start_time,
+            "end_time": c.end_time,
+            "transcript_excerpt": transcript_by_id.get(c.id, c.summary_id),
+        }
+        for c in candidates
+    ]
+
+    prompt = (
+        "Anda adalah editor video pendek profesional Indonesia (TikTok, Reels, Shorts). "
+        "Analisis daftar kandidat klip berikut berdasarkan kutipan transkrip aslinya. "
+        "Aturan wajib:\n"
+        "1. Buat `title_id` (judul Bahasa Indonesia viral, maksimal 8 kata) yang 100% berakar pada `transcript_excerpt`.\n"
+        "2. Buat `summary_id` (1 kalimat ringkasan padat Bahasa Indonesia sesuai transkrip).\n"
+        "3. Berikan `hook_score` (0-100) dan `standalone_score` (0-100).\n"
+        "Format output WAJIB JSON: {\"candidates\": [{\"id\": ..., \"title_id\": ..., \"summary_id\": ..., \"hook_score\": ..., \"standalone_score\": ...}]}\n\n"
+        f"Kandidat:\n{json.dumps(items_payload, ensure_ascii=False)}"
+    )
+
+    url = "https://api.groq.com/openai/v1/chat/completions"
+    body = json.dumps(
+        {
+            "model": "llama-3.3-70b-versatile",
+            "messages": [
+                {"role": "system", "content": "You are a professional Indonesian video editor. Always respond in valid JSON format only."},
+                {"role": "user", "content": prompt},
+            ],
+            "response_format": {"type": "json_object"},
+            "temperature": 0.3,
+        }
+    ).encode("utf-8")
+
+    headers = {
+        "Authorization": f"Bearer {key.strip()}",
+        "Content-Type": "application/json",
+        "User-Agent": "KlipinAI/1.0",
+    }
+
+    try:
+        if http_post_fn is not None:
+            raw_resp = http_post_fn(url, body, headers)
+        else:
+            req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                raw_resp = resp.read()
+
+        parsed_resp = json.loads(raw_resp.decode("utf-8"))
+        choices = parsed_resp.get("choices", [])
+        if not choices:
+            return candidates
+
+        msg_content = choices[0].get("message", {}).get("content", "{}")
+        content_json = json.loads(msg_content)
+        ranked_list = content_json.get("candidates") if isinstance(content_json, dict) else content_json
+        if not isinstance(ranked_list, list):
+            return candidates
+
+        by_id_map = {item["id"]: item for item in ranked_list if isinstance(item, dict) and "id" in item}
+        updated: List[MomentCandidate] = []
+        for c in candidates:
+            if c.id in by_id_map:
+                r = by_id_map[c.id]
+                new_title = str(r.get("title_id", "")).strip()
+                new_summary = str(r.get("summary_id", "")).strip()
+                new_hook = float(r.get("hook_score", c.hook_score))
+                new_standalone = float(r.get("standalone_score", c.standalone_score))
+                updated.append(
+                    c.model_copy(
+                        update={
+                            "title_id": new_title[:80] if new_title else c.title_id,
+                            "summary_id": new_summary[:200] if new_summary else c.summary_id,
+                            "hook_score": min(100.0, max(0.0, round(new_hook, 1))),
+                            "standalone_score": min(100.0, max(0.0, round(new_standalone, 1))),
+                            "ranking_source": "gemini",  # AI-ranked
+                        }
+                    )
+                    if hasattr(c, "model_copy")
+                    else MomentCandidate(
+                        **{
+                            **(c.dict()),
+                            "title_id": new_title[:80] if new_title else c.title_id,
+                            "summary_id": new_summary[:200] if new_summary else c.summary_id,
+                            "hook_score": min(100.0, max(0.0, round(new_hook, 1))),
+                            "standalone_score": min(100.0, max(0.0, round(new_standalone, 1))),
+                            "ranking_source": "gemini",
+                        }
+                    )
+                )
+            else:
+                updated.append(c)
+
+        updated.sort(key=lambda x: (x.standalone_score, x.hook_score), reverse=True)
+        return updated
+    except Exception as e:
+        logger.warning(f"Groq LLaMA ranking fallback to deterministic scores: {e}")
+        return candidates
+
+
 def identify_candidate_moments(
     segments: List[SubtitleSegment],
     min_duration: float = 15.0,
@@ -356,6 +535,8 @@ def identify_candidate_moments(
     gemini_api_key: Optional[str] = None,
     gemini_http_post_fn: Optional[Callable[[str, bytes, Dict[str, str]], bytes]] = None,
     preserve_chronological_order: bool = True,
+    groq_api_key: Optional[str] = None,
+    groq_http_post_fn: Optional[Callable[[str, bytes, Dict[str, str]], bytes]] = None,
 ) -> List[MomentCandidate]:
     """
     Deterministic highlight candidate generator that strictly preserves sentence
@@ -428,6 +609,7 @@ def identify_candidate_moments(
 
             title_id, summary_id = generate_indonesian_title(combined_text, candidate_idx)
             key_quote = first_s.text.strip()
+            hook_3, hook_default = generate_hook_structures(first_s.text, combined_text)
 
             # Map back to original segment IDs overlapping this sentence window
             orig_seg_ids = [
@@ -451,6 +633,8 @@ def identify_candidate_moments(
                 key_quote=key_quote,
                 segment_ids=orig_seg_ids,
                 ranking_source="deterministic",
+                hook_3lines=hook_3,
+                hook_default=hook_default,
             )
             candidates.append(candidate)
             transcript_by_id[cid] = combined_text
@@ -467,7 +651,15 @@ def identify_candidate_moments(
     elif sensitivity == "balanced" and len(candidates) > 5:
         candidates = candidates[:5]
 
-    if use_gemini and candidates:
+    effective_groq = groq_api_key or os.environ.get("GROQ_API_KEY", "")
+    if effective_groq and candidates:
+        candidates = rank_candidates_with_groq(
+            candidates=candidates,
+            transcript_by_id=transcript_by_id,
+            api_key=effective_groq,
+            http_post_fn=groq_http_post_fn,
+        )
+    elif use_gemini and candidates:
         candidates = rank_candidates_with_gemini(
             candidates=candidates,
             transcript_by_id=transcript_by_id,

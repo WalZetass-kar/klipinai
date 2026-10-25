@@ -88,3 +88,46 @@ Klipin AI dilengkapi Studio Publikasi Sosial terintegrasi:
   - Mekanisme idempotensi (`idempotencyKey`) untuk mencegah postingan ganda akibat network retry.
   - Mode pengujian lokal (`KLIPIN_MOCK_PUBLISHING=true`) memungkinkan eksekusi end-to-end tanpa memerlukan kredensial developer aktif.
 
+---
+
+## Studio Detail Video & AI Engine Mandiri (Clippost-Inspired Clean Room)
+
+Klipin AI mengadopsi antarmuka visual mobile-first yang terinspirasi oleh studi mendalam terhadap Clippost tanpa menyalin aset kepemilikan:
+
+1. **Kanvas Preview Vertikal Interaktif 9:16**:
+   - Tarik & geser posisi hook text secara bebas pada layar pratinjau ponsel.
+   - Pilihan gaya hook: **Default** dan **3-Baris Berwarna** (dengan custom picker & 4 preset warna).
+   - Stepper penyesuaian skala font (70% - 130%).
+   - Toggle **Latar Belakang Blur** (Reframing 9:16 dari video horizontal) serta preset subtitle karaoke dinamis.
+2. **Pipeline Pemrosesan Real-time 3-Tahap**:
+   - `1. Baca Audio & Ekstraksi Suara`
+   - `2. Deteksi Momen & Transkripsi Subtitle`
+   - `3. Potong Klip & Ekspor MP4`
+   - Running time clock, dynamic ETA, tombol "Hentikan Proses" (*graceful abort*), dan log teknis transparan.
+3. **Groq Cloud Whisper & LLaMA 3.3 70B (BYOK — Bring Your Own Key)**:
+   - Transkripsi super cepat via Groq Cloud Whisper-large-v3 (~300x real-time) menghasilkan word-level timestamp untuk subtitle karaoke.
+   - Analisis momen otomatis menggunakan LLaMA 3.3 70B Versatile.
+   - Kunci API dapat dimasukkan langsung di GUI Halaman Pengaturan atau via environment variable `GROQ_API_KEY`.
+4. **Progressive Web App (PWA Mobile-Installable)**:
+   - Terpasang sebagai aplikasi standalone di Android, iOS, Windows, dan macOS.
+   - Offline-capable app shell caching via `sw.js` dan Web App Manifest.
+   - Banner pemasangan otomatis yang tidak mengganggu.
+
+---
+
+## Deployment Menggunakan Docker & Docker Compose
+
+Jalankan seluruh ekosistem Klipin AI (Node.js 22, Python 3.11, FFmpeg 6+ libass, fonts, dan storage) dengan satu perintah:
+
+```bash
+# 1. Atur kunci API (opsional) di .env
+cp .env.example .env
+
+# 2. Build dan jalankan container
+docker compose up -d --build
+
+# 3. Buka di browser
+# http://localhost:3000
+```
+
+

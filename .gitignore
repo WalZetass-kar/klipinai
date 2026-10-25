@@ -6,3 +6,13 @@ coverage/
 *.log
 .env*
 !.env.example
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.playwright-cli/
+storage/clips/*
+storage/uploads/*
+storage/temp/*
+!storage/.gitkeep
+!storage/klipin_db.json

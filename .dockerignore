@@ -1,0 +1,15 @@
+.git
+.github
+.pytest_cache
+node_modules
+dist
+storage/uploads/*
+storage/clips/*
+storage/temp/*
+!storage/.gitkeep
+backend_python/__pycache__
+*.pyc
+*.pyo
+*.log
+.DS_Store
+*.swp

@@ -149,6 +149,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   outputResolution: '1080p',
   demoModeEnabled: false,
   chunkSizeMb: Math.round(DEFAULT_CHUNK_SIZE_BYTES / (1024 * 1024)) || 8,
+  groqApiKey: process.env.GROQ_API_KEY || '',
+  geminiApiKey: process.env.GEMINI_API_KEY || '',
 };
 
 function saveDb(data: DatabaseSchema) {
@@ -593,6 +595,8 @@ function runTrackedCommand(
       stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env,
+        GROQ_API_KEY: db.settings.groqApiKey || process.env.GROQ_API_KEY || '',
+        GEMINI_API_KEY: db.settings.geminiApiKey || process.env.GEMINI_API_KEY || '',
         PYTHONPATH: `/root/.local/lib/python3.10/site-packages:${process.cwd()}`,
       },
     });
@@ -1352,6 +1356,9 @@ async function generateSynchronizedAss(
     style: SubtitleStyle;
     clipOffset: number;
     clipDuration: number;
+    hookConfig?: any;
+    hook3Lines?: any;
+    hookDefault?: string;
   }
 ): Promise<string> {
   const payloadPath = `${params.outputAssPath}.${Date.now()}.json`;
@@ -1367,19 +1374,30 @@ with open(sys.argv[1], "r", encoding="utf-8") as f:
 
 segs = [SubtitleSegment(**s) for s in data["segments"]]
 st = data["style"]
+hk = data.get("hookConfig") or {}
+h3 = data.get("hook3Lines") or {}
+
 create_ass_subtitles(
     subtitles=segs,
     output_ass_path=data["outputAssPath"],
     font_name=st.get("fontFamily", "Plus Jakarta Sans"),
     font_size=int(st.get("fontSize", 22)) * 2,
     primary_color_hex=st.get("primaryColor", "#FFFFFF"),
-    highlight_color_hex=st.get("highlightColor", "#A3E635"),
+    highlight_color_hex=st.get("highlightColor", "#FACC15"),
     position=st.get("position", "bottom"),
     all_caps=bool(st.get("allCaps", True)),
     karaoke_enabled=bool(st.get("karaokeEnabled", True)),
     max_words_per_line=int(st.get("maxWordsPerLine", 4)),
     clip_offset=float(data["clipOffset"]),
     clip_duration=float(data["clipDuration"]),
+    hook_style=hk.get("style", "3-baris"),
+    hook_scale=float(hk.get("scale", 1.0)),
+    hook_color_hex=hk.get("primaryColorHex", "#EF4444"),
+    hook_position_y=float(hk.get("positionOffsetY", 0.35)),
+    hook_line1=h3.get("line1"),
+    hook_line2=h3.get("line2"),
+    hook_line3=h3.get("line3"),
+    hook_default=data.get("hookDefault"),
 )
 `;
   try {
@@ -2344,6 +2362,9 @@ async function executeVideoPipeline(projectId: string, sourceFilepath: string) {
       style: topClip.subtitleStyle,
       clipOffset: topClip.startTime,
       clipDuration: topClip.duration,
+      hookConfig: proj.hookConfig,
+      hook3Lines: topClip.hook3Lines,
+      hookDefault: topClip.hookDefault || topClip.titleId,
     });
 
     await renderClipWithFfmpeg(projectId, {
@@ -2520,7 +2541,12 @@ export async function createAppServer(attachVite = true) {
 
     const storageConfig = getStorageConfigInfo();
     const geminiConfigured = Boolean(
-      process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'
+      (db.settings.geminiApiKey && db.settings.geminiApiKey !== 'MY_GEMINI_API_KEY') ||
+      (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY')
+    );
+    const groqConfigured = Boolean(
+      (db.settings.groqApiKey && db.settings.groqApiKey !== 'MY_GROQ_API_KEY') ||
+      (process.env.GROQ_API_KEY && process.env.GROQ_API_KEY !== 'MY_GROQ_API_KEY')
     );
 
     res.json({
@@ -2532,17 +2558,20 @@ export async function createAppServer(attachVite = true) {
       ffmpegVersion,
       pythonBackendUrl: db.settings.pythonBackendUrl,
       geminiConfigured,
+      groqConfigured,
       tempStorageBytes: storageConfig.usedStorageBytes,
       storageConfig,
       message: pythonReachable
         ? 'Python FastAPI & FFmpeg aktif'
         : localFfmpeg
         ? `FFmpeg lokal aktif · Transkripsi: ${
-            fasterWhisperAvailable
-              ? 'faster-whisper'
+            groqConfigured
+              ? 'Groq Whisper V3 (Instan)'
+              : fasterWhisperAvailable
+              ? 'faster-whisper lokal'
               : geminiConfigured
               ? 'Gemini Audio API'
-              : 'Butuh faster-whisper / Gemini API'
+              : 'Butuh Groq API Key / faster-whisper'
           }`
         : 'FFmpeg tidak ditemukan',
     });
@@ -2658,7 +2687,18 @@ export async function createAppServer(attachVite = true) {
     const subtitlePreset: SubtitlePresetId =
       body?.subtitlePreset && SUBTITLE_PRESETS[body.subtitlePreset as SubtitlePresetId]
         ? (body.subtitlePreset as SubtitlePresetId)
-        : 'electric_lime';
+        : 'yellow_bold';
+
+    const cropMode = ['blur_background', 'center_crop', 'fit_bars', 'none'].includes(body?.cropMode)
+      ? body.cropMode
+      : 'blur_background';
+
+    const hookConfig = body?.hookConfig || {
+      style: '3-baris',
+      scale: 1.0,
+      primaryColorHex: '#EF4444',
+      positionOffsetY: 0.35,
+    };
 
     return {
       splitMode,
@@ -2671,6 +2711,8 @@ export async function createAppServer(attachVite = true) {
       minDurationSeconds,
       maxDurationSeconds,
       subtitlePreset,
+      cropMode,
+      hookConfig,
     };
   };
 
@@ -2909,6 +2951,8 @@ export async function createAppServer(attachVite = true) {
         maxDurationSeconds: cfg.maxDurationSeconds,
         targetAspectRatio: cfg.targetAspectRatio,
         targetDurationRange: cfg.targetDurationRange,
+        cropMode: cfg.cropMode,
+        hookConfig: cfg.hookConfig,
         status: 'queued',
         progress: 5,
         currentStage: 'Dalam Antrean',
@@ -3200,6 +3244,8 @@ export async function createAppServer(attachVite = true) {
         maxDurationSeconds: cfg.maxDurationSeconds,
         targetAspectRatio: cfg.targetAspectRatio,
         targetDurationRange: cfg.targetDurationRange,
+        cropMode: cfg.cropMode,
+        hookConfig: cfg.hookConfig,
         status: 'queued',
         progress: 5,
         currentStage: 'Dalam Antrean',
@@ -3353,6 +3399,8 @@ export async function createAppServer(attachVite = true) {
         maxDurationSeconds: cfg.maxDurationSeconds,
         targetAspectRatio: cfg.targetAspectRatio,
         targetDurationRange: cfg.targetDurationRange,
+        cropMode: cfg.cropMode,
+        hookConfig: cfg.hookConfig,
         status: 'queued',
         progress: 10,
         currentStage: 'Mengunduh & Memvalidasi URL Video',
@@ -4125,11 +4173,20 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     res.json(db.settings);
   });
 
-  app.put('/api/settings', (req, res) => {
+  const handleUpdateSettings = (req: any, res: any) => {
     db.settings = { ...db.settings, ...req.body };
+    if (db.settings.groqApiKey) {
+      process.env.GROQ_API_KEY = db.settings.groqApiKey;
+    }
+    if (db.settings.geminiApiKey) {
+      process.env.GEMINI_API_KEY = db.settings.geminiApiKey;
+    }
     saveDb(db);
     res.json(db.settings);
-  });
+  };
+
+  app.put('/api/settings', handleUpdateSettings);
+  app.post('/api/settings', handleUpdateSettings);
 
   app.post('/api/cleanup', (req, res) => {
     const clearCache = Boolean(req.body?.clearTranscriptCache);
@@ -4592,7 +4649,12 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     stream.pipe(res);
   });
 
-  if (attachVite) {
+  const currentFilePath = fileURLToPath(import.meta.url);
+  const currentDirPath = path.dirname(currentFilePath);
+  const distPath = path.resolve(currentDirPath, 'dist');
+  const hasDist = fs.existsSync(distPath);
+
+  if (attachVite && (!hasDist || process.env.NODE_ENV !== 'production')) {
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -4607,6 +4669,11 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
       appType: 'spa',
     });
     app.use(vite.middlewares);
+  } else if (hasDist) {
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
   }
 
   return app;
@@ -4617,7 +4684,9 @@ const currentFilePath = fileURLToPath(import.meta.url);
 const isMain =
   process.argv[1] && path.resolve(process.argv[1]) === path.resolve(currentFilePath);
 if (isMain) {
-  createAppServer(true).then((app) => {
+  const currentDirPath = path.dirname(currentFilePath);
+  const shouldAttachVite = process.env.NODE_ENV !== 'production' || !fs.existsSync(path.resolve(currentDirPath, 'dist'));
+  createAppServer(shouldAttachVite).then((app) => {
     app.listen(PORT, '0.0.0.0', () => {
       console.log(`Klipin AI server running on http://0.0.0.0:${PORT}`);
     });

@@ -459,8 +459,8 @@ class TestKlipinPipeline(unittest.TestCase):
                 whisper_model_factory=lambda _sz: fake_whisper,
             )
 
-            # Poll until completed (max 15s)
-            deadline = time.time() + 15.0
+            # Poll until completed (max 45s for full 1080x1920 render)
+            deadline = time.time() + 45.0
             final_job = None
             while time.time() < deadline:
                 final_job = get_job(job_id)

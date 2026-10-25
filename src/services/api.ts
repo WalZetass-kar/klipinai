@@ -30,6 +30,8 @@ export interface ProjectCreationOptions {
   burnSubtitles?: boolean;
   minDurationSeconds?: number;
   maxDurationSeconds?: number;
+  cropMode?: 'blur_background' | 'center_crop' | 'fit_bars' | 'none';
+  hookConfig?: any;
 }
 
 export interface UploadProgressInfo {
@@ -490,6 +492,8 @@ export class ApiClient {
         burnSubtitles: params.burnSubtitles ?? false,
         minDurationSeconds: params.minDurationSeconds,
         maxDurationSeconds: params.maxDurationSeconds,
+        cropMode: params.cropMode ?? 'blur_background',
+        hookConfig: params.hookConfig,
       }),
     });
 

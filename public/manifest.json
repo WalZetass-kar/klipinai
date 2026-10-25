@@ -1,0 +1,46 @@
+{
+  "name": "Klipin AI - Video Clipper & Splitter",
+  "short_name": "Klipin AI",
+  "description": "Potong video panjang jadi klip vertikal 9:16 otomatis dengan hook viral dan subtitle karaoke AI.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0E1013",
+  "theme_color": "#0E1013",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": [
+    "video",
+    "productivity",
+    "utilities"
+  ],
+  "shortcuts": [
+    {
+      "name": "Proyek Baru",
+      "short_name": "Baru",
+      "description": "Unggah video untuk dibuat klip",
+      "url": "/#new-project",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Workspace",
+      "short_name": "Workspace",
+      "description": "Buka workspace klip",
+      "url": "/#workspace",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

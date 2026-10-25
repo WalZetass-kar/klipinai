@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import {
   AspectRatio,
+  HookConfig,
   PageRoute,
   SplitMode,
   StorageConfigInfo,
@@ -27,6 +28,7 @@ import {
 } from '../types';
 import { SUBTITLE_PRESETS } from '../data/demoData';
 import { HelpGuide } from '../components/HelpGuide';
+import { DetailVideoView } from '../components/DetailVideoView';
 import {
   api,
   ProjectCreationOptions,
@@ -38,6 +40,7 @@ interface NewProjectPageProps {
   defaultAspectRatio: AspectRatio;
   defaultPreset: SubtitlePresetId;
   storageConfig?: StorageConfigInfo | null;
+  groqConfigured?: boolean;
   onUploadSubmit: (
     params: {
       file: File;
@@ -130,12 +133,15 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
   defaultAspectRatio,
   defaultPreset,
   storageConfig: initialStorageConfig,
+  groqConfigured,
   onUploadSubmit,
   onUrlSubmit,
   onNavigate,
 }) => {
   const [inputMode, setInputMode] = useState<'upload' | 'url'>('upload');
-  const [splitMode, setSplitMode] = useState<SplitMode>('auto_split');
+  const [splitMode, setSplitMode] = useState<SplitMode>('ai_highlight');
+  const [viewMode, setViewMode] = useState<'picker' | 'detail'>('picker');
+  const [previewObjectUrl, setPreviewObjectUrl] = useState<string | null>(null);
   const [storageInfo, setStorageInfo] = useState<StorageConfigInfo | null>(
     initialStorageConfig || null
   );
@@ -162,12 +168,25 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
   const [preserveOriginalFormat, setPreserveOriginalFormat] = useState<boolean>(true);
   const [burnSubtitles, setBurnSubtitles] = useState<boolean>(false);
 
-  // AI Highlight settings
+  // AI Highlight & Clippost settings
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>(defaultAspectRatio);
   const [durationRange, setDurationRange] = useState<'15-30' | '30-60' | '60-90'>('30-60');
   const [minDurationSeconds, setMinDurationSeconds] = useState<number>(30);
   const [maxDurationSeconds, setMaxDurationSeconds] = useState<number>(60);
   const [subtitlePreset, setSubtitlePreset] = useState<SubtitlePresetId>(defaultPreset);
+  const [cropMode, setCropMode] = useState<'blur_background' | 'center_crop' | 'fit_bars' | 'none'>('blur_background');
+  const [hookConfig, setHookConfig] = useState<HookConfig>({
+    style: '3-baris',
+    scale: 1.0,
+    primaryColorHex: '#EF4444',
+    positionOffsetY: 0.35,
+    customText: {
+      line1: 'BONGKAR RAHASIA',
+      line2: 'POTENSI BESAR INI',
+      line3: 'kamu wajib simak sampai habis!',
+      default: 'Ternyata Ini Alasan Sebenarnya',
+    },
+  });
 
   const [validationError, setValidationError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -292,6 +311,11 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
     setIsCheckingFile(true);
     try {
       await rawFile.slice(0, Math.min(64, rawFile.size)).arrayBuffer();
+      if (previewObjectUrl && previewObjectUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(previewObjectUrl);
+      }
+      const objUrl = URL.createObjectURL(rawFile);
+      setPreviewObjectUrl(objUrl);
       setSelectedFile(rawFile);
       probeLocalVideoDuration(rawFile);
 
@@ -299,8 +323,14 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
         const cleanName = rawFile.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
         setTitle(cleanName);
       }
+
+      // Transition to Clippost Detail Video studio if in AI Highlight mode
+      if (splitMode === 'ai_highlight') {
+        setViewMode('detail');
+      }
     } catch {
       setSelectedFile(null);
+      setPreviewObjectUrl(null);
       setValidationError(
         `Berkas "${rawFile.name}" tidak dapat dibaca oleh browser (NotReadableError). Pastikan berkas tersimpan secara lokal di perangkat Anda (bukan shortcut cloud yang belum diunduh) lalu pilih kembali.`
       );
@@ -332,6 +362,19 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
     );
   };
 
+  const handleProceedToDetailFromUrl = () => {
+    const trimmed = sourceUrl.trim();
+    if (!trimmed) {
+      setValidationError('Masukkan URL video publik atau YouTube terlebih dahulu.');
+      return;
+    }
+    setPreviewObjectUrl(trimmed);
+    if (!title.trim()) {
+      setTitle('Proyek Video dari URL');
+    }
+    setViewMode('detail');
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setValidationError(null);
@@ -358,6 +401,8 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
       burnSubtitles: splitMode === 'auto_split' ? burnSubtitles : true,
       minDurationSeconds,
       maxDurationSeconds,
+      cropMode,
+      hookConfig,
     };
 
     const effectiveAspectRatio: AspectRatio =
@@ -450,6 +495,46 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
       }
     }
   };
+
+  if (viewMode === 'detail' && (selectedFile || sourceUrl)) {
+    return (
+      <DetailVideoView
+        videoUrl={previewObjectUrl || undefined}
+        videoDuration={probedDuration || 0}
+        filename={selectedFile?.name || (sourceUrl ? 'Tautan Video URL' : 'video.mp4')}
+        title={title}
+        onTitleChange={setTitle}
+        hookConfig={hookConfig}
+        onHookConfigChange={setHookConfig}
+        cropMode={cropMode}
+        onCropModeChange={setCropMode}
+        targetAspectRatio={aspectRatio}
+        onAspectRatioChange={setAspectRatio}
+        subtitlePreset={subtitlePreset}
+        onSubtitlePresetChange={setSubtitlePreset}
+        targetDurationRange={durationRange}
+        onTargetDurationRangeChange={setDurationRange}
+        onBack={() => setViewMode('picker')}
+        onChangeVideo={() => {
+          if (previewObjectUrl && previewObjectUrl.startsWith('blob:')) {
+            URL.revokeObjectURL(previewObjectUrl);
+          }
+          setSelectedFile(null);
+          setSourceUrl('');
+          setPreviewObjectUrl(null);
+          setProbedDuration(null);
+          setViewMode('picker');
+        }}
+        onSubmit={() => {
+          const dummyEvent = { preventDefault: () => {} } as React.FormEvent;
+          handleSubmit(dummyEvent);
+        }}
+        isSubmitting={isSubmitting}
+        uploadProgress={uploadProgress ? uploadProgress.percent : undefined}
+        groqConfigured={groqConfigured}
+      />
+    );
+  }
 
   return (
     <div className="max-w-3xl mx-auto px-6 py-8 space-y-6">
@@ -654,17 +739,34 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                     : ' · Siap dianalisis dengan ffprobe'}
                 </p>
                 {!isSubmitting && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedFile(null);
-                      setProbedDuration(null);
-                    }}
-                    className="text-xs text-neutral-400 underline hover:text-white mt-2 cursor-pointer"
-                  >
-                    Ganti berkas video
-                  </button>
+                  <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setViewMode('detail');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-orange-500 to-amber-500 rounded-md hover:from-orange-400 hover:to-amber-400 shadow-md transition-all cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Buka Studio Detail Video (Gaya Clippost) ➔</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (previewObjectUrl && previewObjectUrl.startsWith('blob:')) {
+                          URL.revokeObjectURL(previewObjectUrl);
+                        }
+                        setSelectedFile(null);
+                        setPreviewObjectUrl(null);
+                        setProbedDuration(null);
+                      }}
+                      className="text-xs text-neutral-400 underline hover:text-white cursor-pointer"
+                    >
+                      Ganti berkas video
+                    </button>
+                  </div>
                 )}
               </div>
             ) : (
@@ -705,9 +807,9 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setSourceUrl(
-                      'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4'
-                    );
+                    const testUrl = 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4';
+                    setSourceUrl(testUrl);
+                    setPreviewObjectUrl(testUrl);
                     setTitle('Sampel Video Publik (15 Detik)');
                     setProbedDuration(15);
                     setValidationError(null);
@@ -716,6 +818,16 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                 >
                   Gunakan URL Video MP4 Publik (15s)
                 </button>
+                {sourceUrl.trim() && (
+                  <button
+                    type="button"
+                    onClick={handleProceedToDetailFromUrl}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-gradient-to-r from-orange-500 to-amber-500 rounded hover:from-orange-400 hover:to-amber-400 cursor-pointer shadow-sm transition-all"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>Lanjut ke Detail Video ➔</span>
+                  </button>
+                )}
               </div>
 
               <button

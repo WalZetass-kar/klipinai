@@ -17,7 +17,7 @@ import math
 import os
 import time
 import urllib.request
-from typing import Callable, List, Optional, Tuple
+from typing import Callable, List, Optional, Tuple, Dict, Any
 from .models import SubtitleSegment, SubtitleWord
 from .ffmpeg_tools import extract_audio_segment
 
@@ -313,6 +313,133 @@ def _transcribe_with_gemini_rest(audio_path: str, api_key: str) -> List[Subtitle
     raise last_err or RuntimeError("Gagal menghubungi Gemini API untuk transkripsi audio.")
 
 
+def _transcribe_with_groq_rest(
+    audio_path: str,
+    api_key: str,
+    language: str = "id",
+    http_post_fn: Optional[Callable[[str, bytes, Dict[str, str]], bytes]] = None,
+) -> List[SubtitleSegment]:
+    """
+    Transcribes audio using Groq Cloud API (whisper-large-v3) with word-level timestamps.
+    Groq runs at ~300x realtime (e.g. 10 minutes transcribed in < 2 seconds).
+    Returns list of SubtitleSegment with accurate SubtitleWord timestamps.
+    """
+    if not os.path.exists(audio_path):
+        raise FileNotFoundError(f"Audio file not found: {audio_path}")
+
+    with open(audio_path, "rb") as f:
+        file_bytes = f.read()
+
+    ext = os.path.splitext(audio_path)[1].lower()
+    mime_type = "audio/wav"
+    if ext == ".mp3":
+        mime_type = "audio/mpeg"
+    elif ext in [".m4a", ".mp4"]:
+        mime_type = "audio/mp4"
+
+    boundary = f"----WebKitFormBoundary{hashlib.md5(str(time.time()).encode()).hexdigest()}"
+    parts = []
+
+    fields = [
+        ("model", "whisper-large-v3"),
+        ("response_format", "verbose_json"),
+        ("language", language),
+        ("timestamp_granularities[]", "word"),
+        ("timestamp_granularities[]", "segment"),
+    ]
+    for k, v in fields:
+        parts.append(
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode("utf-8")
+        )
+
+    file_header = (
+        f"--{boundary}\r\n"
+        f"Content-Disposition: form-data; name=\"file\"; filename=\"{os.path.basename(audio_path)}\"\r\n"
+        f"Content-Type: {mime_type}\r\n\r\n"
+    ).encode("utf-8")
+    parts.append(file_header + file_bytes + b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode("utf-8"))
+
+    payload = b"".join(parts)
+    headers = {
+        "Authorization": f"Bearer {api_key.strip()}",
+        "Content-Type": f"multipart/form-data; boundary={boundary}",
+        "User-Agent": "KlipinAI/1.0",
+    }
+    url = "https://api.groq.com/openai/v1/audio/transcriptions"
+
+    if http_post_fn is not None:
+        resp_bytes = http_post_fn(url, payload, headers)
+    else:
+        req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=90) as response:
+            resp_bytes = response.read()
+
+    data = json.loads(resp_bytes.decode("utf-8"))
+
+    groq_words: List[SubtitleWord] = []
+    for w in data.get("words", []):
+        word_text = str(w.get("word", "")).strip()
+        if not word_text:
+            continue
+        try:
+            start_t = round(float(w.get("start", 0.0)), 2)
+            end_t = round(float(w.get("end", start_t + 0.3)), 2)
+            if end_t <= start_t:
+                end_t = round(start_t + 0.25, 2)
+            groq_words.append(
+                SubtitleWord(
+                    word=word_text,
+                    start=start_t,
+                    end=end_t,
+                    confidence=1.0,
+                )
+            )
+        except Exception:
+            continue
+
+    raw_segments: List[SubtitleSegment] = []
+    groq_segs = data.get("segments", [])
+    if groq_segs:
+        for idx, s in enumerate(groq_segs, start=1):
+            seg_text = str(s.get("text", "")).strip()
+            seg_start = round(float(s.get("start", 0.0)), 2)
+            seg_end = round(float(s.get("end", seg_start + 1.0)), 2)
+            seg_words = [
+                w for w in groq_words
+                if w.start >= (seg_start - 0.1) and w.end <= (seg_end + 0.1)
+            ]
+            raw_segments.append(
+                SubtitleSegment(
+                    id=idx,
+                    start=seg_start,
+                    end=seg_end,
+                    text=seg_text,
+                    words=seg_words,
+                )
+            )
+    elif groq_words:
+        current_chunk: List[SubtitleWord] = []
+        seg_id = 1
+        for i, w in enumerate(groq_words):
+            current_chunk.append(w)
+            is_end = w.word.endswith((".", "!", "?")) or len(current_chunk) >= 8 or i == len(groq_words) - 1
+            if is_end:
+                raw_segments.append(
+                    SubtitleSegment(
+                        id=seg_id,
+                        start=current_chunk[0].start,
+                        end=current_chunk[-1].end,
+                        text=" ".join(cw.word for cw in current_chunk),
+                        words=current_chunk,
+                    )
+                )
+                current_chunk = []
+                seg_id += 1
+
+    return normalize_transcript_segments(raw_segments)
+
+
 class TranscriptionError(RuntimeError):
     """Raised when Indonesian speech-to-text transcription fails after retries."""
     pass
@@ -329,9 +456,16 @@ def transcribe_indonesian_audio_with_meta(
     max_retries: int = 2,
     retry_delay_sec: float = 0.5,
     model_factory: Optional[Callable[[str], object]] = None,
+    groq_api_key: Optional[str] = None,
+    gemini_api_key: Optional[str] = None,
+    groq_http_post_fn: Optional[Callable[[str, bytes, Dict[str, str]], bytes]] = None,
 ) -> Tuple[List[SubtitleSegment], bool]:
     """
     Transcribe 16kHz WAV audio into Indonesian SubtitleSegments with word-level timestamps.
+    Order of preference:
+    1. Groq Cloud Whisper (whisper-large-v3, ultra fast & high accuracy)
+    2. Local faster-whisper (if model installed)
+    3. Google Gemini Audio transcription fallback
     Returns (segments, cache_hit).
     Never fabricates fake transcripts on failure.
     """
@@ -349,6 +483,22 @@ def transcribe_indonesian_audio_with_meta(
 
     for attempt in range(max_retries + 1):
         try:
+            # 1. Groq Cloud Whisper (Ultra fast & zero GPU required)
+            effective_groq = groq_api_key or os.environ.get("GROQ_API_KEY", "")
+            if effective_groq and effective_groq != "MY_GROQ_API_KEY":
+                logger.info("Transcribing audio using Groq Cloud Whisper (whisper-large-v3)...")
+                normalized = _transcribe_with_groq_rest(
+                    audio_path,
+                    effective_groq,
+                    language=language,
+                    http_post_fn=groq_http_post_fn,
+                )
+                if normalized:
+                    if use_cache:
+                        save_cached_transcript(audio_sha256, normalized)
+                    return normalized, False
+
+            # 2. Local faster-whisper
             if model_factory is not None or FASTER_WHISPER_AVAILABLE:
                 model = (
                     model_factory(model_size)
@@ -396,17 +546,18 @@ def transcribe_indonesian_audio_with_meta(
                     return normalized, False
                 raise TranscriptionError("faster-whisper tidak mendeteksi ucapan dalam berkas audio.")
 
-            # Fallback to server-side Gemini Audio transcription if GEMINI_API_KEY is configured
-            gemini_key = os.environ.get("GEMINI_API_KEY", "")
-            if gemini_key and gemini_key != "MY_GEMINI_API_KEY":
-                normalized = _transcribe_with_gemini_rest(audio_path, gemini_key)
+            # 3. Fallback to server-side Gemini Audio transcription if GEMINI_API_KEY is configured
+            effective_gemini = gemini_api_key or os.environ.get("GEMINI_API_KEY", "")
+            if effective_gemini and effective_gemini != "MY_GEMINI_API_KEY":
+                logger.info("Transcribing audio using Google Gemini Flash fallback...")
+                normalized = _transcribe_with_gemini_rest(audio_path, effective_gemini)
                 if normalized:
                     if use_cache:
                         save_cached_transcript(audio_sha256, normalized)
                     return normalized, False
 
             raise TranscriptionError(
-                "Layanan transkripsi belum siap: instal 'faster-whisper' atau konfigurasikan GEMINI_API_KEY di server."
+                "Layanan transkripsi belum siap: masukkan GROQ_API_KEY (gratis di console.groq.com), instal 'faster-whisper', atau konfigurasikan GEMINI_API_KEY di server."
             )
 
         except Exception as e:

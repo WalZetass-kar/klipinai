@@ -225,16 +225,27 @@ def create_ass_subtitles(
     max_words_per_line: int = 4,
     clip_offset: float = 0.0,
     clip_duration: Optional[float] = None,
+    hook_style: Optional[str] = None,
+    hook_scale: float = 1.0,
+    hook_color_hex: str = "#EF4444",
+    hook_position_y: float = 0.35,
+    hook_line1: Optional[str] = None,
+    hook_line2: Optional[str] = None,
+    hook_line3: Optional[str] = None,
+    hook_default: Optional[str] = None,
+    hook_duration: float = 4.5,
 ) -> str:
     """
     Generate an Advanced SubStation Alpha (.ass) file synchronized to a clip's
     [clip_offset, clip_offset + clip_duration] window.
-    Supports word-level karaoke timing tags ({\\k<cs>}) and line chunking.
+    Supports word-level karaoke timing tags ({\\k<cs>}), line chunking, and
+    high-impact Hook Graphic overlays (both 3-Baris and Default Quote Box styles).
     """
     os.makedirs(os.path.dirname(os.path.abspath(output_ass_path)), exist_ok=True)
 
     primary_bgr = hex_to_ass_bgr(primary_color_hex)
     highlight_bgr = hex_to_ass_bgr(highlight_color_hex)
+    hook_color_bgr = hex_to_ass_bgr(hook_color_hex)
 
     # Alignment: 2 = bottom center, 5 = middle center, 8 = top center
     if position == "top":
@@ -245,15 +256,20 @@ def create_ass_subtitles(
         margin_v = 0
     else:
         alignment = 2
-        margin_v = 300
+        margin_v = 280
 
-    # In ASS karaoke, SecondaryColour is the unhighlighted color before sweep,
-    # PrimaryColour is the active/highlighted color (or vice-versa with \kf/\k).
     style_primary = highlight_bgr if karaoke_enabled else primary_bgr
     style_secondary = primary_bgr
 
+    # Calculate vertical coordinate for hook overlay (1920 px vertical canvas)
+    hook_scale = max(0.5, min(2.5, float(hook_scale or 1.0)))
+    pos_v = max(100, min(1800, int(1920 * (1.0 - float(hook_position_y or 0.35)))))
+    l1_margin = pos_v + int(64 * hook_scale)
+    l2_margin = pos_v
+    l3_margin = max(40, pos_v - int(60 * hook_scale))
+
     header = f"""[Script Info]
-Title: Klipin AI Synchronized Subtitles
+Title: Klipin AI Synchronized Subtitles with Hook Overlay
 ScriptType: v4.00+
 WrapStyle: 0
 ScaledBorderAndShadow: yes
@@ -263,12 +279,30 @@ PlayResY: 1920
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Default,{font_name},{font_size},{style_primary},{style_secondary},&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,3,2,{alignment},50,50,{margin_v},1
+Style: HookL1,{font_name},{int(42 * hook_scale)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,3,2,2,40,40,{l1_margin},1
+Style: HookL2,{font_name},{int(68 * hook_scale)},{hook_color_bgr},{hook_color_bgr},&H00000000,&H90000000,-1,0,0,0,100,100,2,0,1,5,3,2,40,40,{l2_margin},1
+Style: HookL3,{font_name},{int(42 * hook_scale)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,3,2,2,40,40,{l3_margin},1
+Style: HookDefault,{font_name},{int(48 * hook_scale)},&H00000000,&H00000000,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,1,0,3,4,0,2,40,40,{pos_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
 
     events: List[str] = []
+
+    # Render prominent Hook Graphic Overlay during the opening seconds
+    if hook_style:
+        eff_hook_dur = min(hook_duration, clip_duration if clip_duration is not None else hook_duration)
+        h_end_str = format_ass_time(eff_hook_dur)
+        if hook_style == "3-baris":
+            if hook_line1:
+                events.append(f"Dialogue: 1,0:00:00.00,{h_end_str},HookL1,,0,0,0,,{_sanitize_ass_token(hook_line1)}")
+            if hook_line2:
+                events.append(f"Dialogue: 1,0:00:00.00,{h_end_str},HookL2,,0,0,0,,{_sanitize_ass_token(hook_line2.upper())}")
+            if hook_line3:
+                events.append(f"Dialogue: 1,0:00:00.00,{h_end_str},HookL3,,0,0,0,,{_sanitize_ass_token(hook_line3)}")
+        elif hook_style == "default" and hook_default:
+            events.append(f"Dialogue: 1,0:00:00.00,{h_end_str},HookDefault,,0,0,0,,[“] {_sanitize_ass_token(hook_default)}")
     clip_end_abs = (clip_offset + clip_duration) if clip_duration is not None else float("inf")
     chunk_size = max(1, int(max_words_per_line))
 

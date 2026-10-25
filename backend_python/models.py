@@ -8,6 +8,23 @@ from typing import List, Optional, Dict, Any, Literal
 from pydantic import BaseModel, Field
 
 
+HookStyleType = Literal["3-baris", "default"]
+
+
+class Hook3Lines(BaseModel):
+    line1: str = Field(..., description="Opening context line (2-4 words)")
+    line2: str = Field(..., description="High-impact punchline keyword in ALL CAPS")
+    line3: str = Field(..., description="Continuation or provocative question")
+
+
+class HookConfig(BaseModel):
+    style: HookStyleType = "3-baris"
+    scale: float = Field(default=1.0, ge=0.5, le=2.5, description="Hook text size multiplier")
+    primary_color_hex: str = Field(default="#EF4444", description="Accent color for main hook keyword")
+    position_y: float = Field(default=0.35, ge=0.05, le=0.90, description="Normalized Y position from top (0.0 to 1.0)")
+    custom_text: Optional[Dict[str, str]] = None
+
+
 class SubtitleWord(BaseModel):
     word: str
     start: float = Field(..., description="Start timestamp in seconds")
@@ -78,6 +95,9 @@ class MomentCandidate(BaseModel):
     key_quote: str
     segment_ids: List[int] = []
     ranking_source: Literal["deterministic", "gemini"] = "deterministic"
+    hook_3lines: Optional[Hook3Lines] = None
+    hook_default: Optional[str] = None
+    hook_config: Optional[HookConfig] = None
 
 
 class AnalyzeMomentsRequest(BaseModel):
@@ -136,6 +156,9 @@ class RenderClipRequest(BaseModel):
     subtitle_style: SubtitleStyleConfig = Field(default_factory=SubtitleStyleConfig)
     subtitles: Optional[List[SubtitleSegment]] = None
     crop_mode: Literal["blur_background", "center_crop", "fit_bars", "none"] = "blur_background"
+    hook_config: Optional[HookConfig] = None
+    hook_3lines: Optional[Hook3Lines] = None
+    hook_default: Optional[str] = None
 
 
 SplitModeType = Literal["auto_split", "ai_highlight"]
@@ -153,11 +176,15 @@ class JobCreateRequest(BaseModel):
     align_to_sentences: bool = False
     preserve_original_format: bool = True
     burn_subtitles: bool = False
-    subtitle_preset: str = "electric_lime"
+    subtitle_preset: str = "yellow_bold"
     language: str = "id"
     use_gemini: bool = True
+    groq_api_key: Optional[str] = None
+    gemini_api_key: Optional[str] = None
     max_retries: int = 2
     segment_window_sec: float = 600.0
+    crop_mode: Literal["blur_background", "center_crop", "fit_bars", "none"] = "blur_background"
+    hook_config: Optional[HookConfig] = None
 
 
 JobStatusType = Literal["queued", "transcribing", "analyzing", "rendering", "completed", "failed", "cancelled"]

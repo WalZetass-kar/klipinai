@@ -384,6 +384,8 @@ def _execute_pipeline_locked(job_id: str, req: JobCreateRequest) -> None:
                                 model_size="tiny",
                                 use_cache=True,
                                 max_retries=req.max_retries,
+                                groq_api_key=req.groq_api_key,
+                                gemini_api_key=req.gemini_api_key,
                             )
                         finally:
                             if os.path.exists(wav_path):
@@ -633,6 +635,8 @@ def _execute_pipeline_locked(job_id: str, req: JobCreateRequest) -> None:
                     use_cache=True,
                     max_retries=req.max_retries,
                     model_factory=custom_whisper_factory,
+                    groq_api_key=req.groq_api_key,
+                    gemini_api_key=req.gemini_api_key,
                 )
             finally:
                 if os.path.exists(wav_path):
@@ -669,6 +673,8 @@ def _execute_pipeline_locked(job_id: str, req: JobCreateRequest) -> None:
             min_duration=min_d,
             max_duration=max_d,
             use_gemini=req.use_gemini,
+            gemini_api_key=req.gemini_api_key,
+            groq_api_key=req.groq_api_key,
             preserve_chronological_order=True,
         )
         ranking_src = moments[0].ranking_source if moments else "deterministic"
@@ -686,48 +692,100 @@ def _execute_pipeline_locked(job_id: str, req: JobCreateRequest) -> None:
 
         rendered_clips = []
         if moments:
-            top = moments[0]
-            ass_path = os.path.join(TEMP_DIR, f"{job_id}_{top.id}.ass")
-            style = SubtitleStyleConfig(preset_name=req.subtitle_preset)
-            create_ass_subtitles(
-                subtitles=segments,
-                output_ass_path=ass_path,
-                font_name=style.font_family,
-                font_size=style.font_size * 2,
-                primary_color_hex=style.primary_color,
-                highlight_color_hex=style.highlight_color,
-                position=style.position,
-                all_caps=style.all_caps,
-                karaoke_enabled=style.karaoke_enabled,
-                max_words_per_line=style.max_words_per_line,
-                clip_offset=top.start_time,
-                clip_duration=top.duration,
-            )
-            out_mp4 = os.path.join(STORAGE_DIR, f"{job_id}_{top.id}.mp4")
-            render_reframe_clip(
-                source_video=req.source_video_path,
-                output_path=out_mp4,
-                start_time=top.start_time,
-                end_time=top.end_time,
-                aspect_ratio=req.target_aspect_ratio,
-                subtitles_ass_path=ass_path,
-            )
-            rendered_clips.append(
-                {
-                    "clip_id": top.id,
-                    "index": 1,
-                    "title_id": top.title_id,
-                    "output_path": out_mp4,
-                    "file_path": out_mp4,
-                    "download_url": f"/api/clips/download/{os.path.basename(out_mp4)}",
-                    "start_time": top.start_time,
-                    "end_time": top.end_time,
-                    "duration": top.duration,
-                    "aspect_ratio": req.target_aspect_ratio,
-                    "filesize_bytes": os.path.getsize(out_mp4),
-                    "status": "completed",
-                }
-            )
+            hook_cfg = getattr(req, "hook_config", None)
+            hook_style = hook_cfg.style if hook_cfg else "3-baris"
+            hook_scale = hook_cfg.scale if hook_cfg else 1.0
+            hook_color = hook_cfg.primary_color_hex if hook_cfg else "#EF4444"
+            hook_pos_y = hook_cfg.position_y if hook_cfg else 0.35
+
+            # Render top candidate moments with hook overlays and karaoke subtitles
+            clips_to_render = moments[:3] if len(moments) > 1 else moments[:1]
+            total_render = len(clips_to_render)
+
+            for c_idx, clip_m in enumerate(clips_to_render, start=1):
+                _check_cancelled(job_id)
+                pct = 75 + int(round((c_idx / total_render) * 20))
+                _update_job(
+                    job_id,
+                    progress=min(95, pct),
+                    current_stage=f"Rendering Klip {c_idx}/{total_render}: {clip_m.title_id}",
+                    message=f"Rendering video 9:16 background blur & hook grafis untuk klip {c_idx}/{total_render}...",
+                )
+
+                ass_path = os.path.join(TEMP_DIR, f"{job_id}_{clip_m.id}.ass")
+                style = SubtitleStyleConfig(preset_name=req.subtitle_preset)
+
+                h_l1 = (
+                    hook_cfg.custom_text.get("line1")
+                    if (hook_cfg and hook_cfg.custom_text and hook_cfg.custom_text.get("line1"))
+                    else (clip_m.hook_3lines.line1 if clip_m.hook_3lines else None)
+                )
+                h_l2 = (
+                    hook_cfg.custom_text.get("line2")
+                    if (hook_cfg and hook_cfg.custom_text and hook_cfg.custom_text.get("line2"))
+                    else (clip_m.hook_3lines.line2 if clip_m.hook_3lines else None)
+                )
+                h_l3 = (
+                    hook_cfg.custom_text.get("line3")
+                    if (hook_cfg and hook_cfg.custom_text and hook_cfg.custom_text.get("line3"))
+                    else (clip_m.hook_3lines.line3 if clip_m.hook_3lines else None)
+                )
+                h_def = (
+                    hook_cfg.custom_text.get("default")
+                    if (hook_cfg and hook_cfg.custom_text and hook_cfg.custom_text.get("default"))
+                    else (clip_m.hook_default if clip_m.hook_default else clip_m.title_id)
+                )
+
+                create_ass_subtitles(
+                    subtitles=segments,
+                    output_ass_path=ass_path,
+                    font_name=style.font_family,
+                    font_size=style.font_size * 2,
+                    primary_color_hex=style.primary_color,
+                    highlight_color_hex=style.highlight_color,
+                    position=style.position,
+                    all_caps=style.all_caps,
+                    karaoke_enabled=style.karaoke_enabled,
+                    max_words_per_line=style.max_words_per_line,
+                    clip_offset=clip_m.start_time,
+                    clip_duration=clip_m.duration,
+                    hook_style=hook_style,
+                    hook_scale=hook_scale,
+                    hook_color_hex=hook_color,
+                    hook_position_y=hook_pos_y,
+                    hook_line1=h_l1,
+                    hook_line2=h_l2,
+                    hook_line3=h_l3,
+                    hook_default=h_def,
+                )
+                out_mp4 = os.path.join(STORAGE_DIR, f"{job_id}_{clip_m.id}.mp4")
+                render_reframe_clip(
+                    source_video=req.source_video_path,
+                    output_path=out_mp4,
+                    start_time=clip_m.start_time,
+                    end_time=clip_m.end_time,
+                    aspect_ratio=req.target_aspect_ratio,
+                    crop_mode=getattr(req, "crop_mode", "blur_background") or "blur_background",
+                    subtitles_ass_path=ass_path,
+                )
+                rendered_clips.append(
+                    {
+                        "clip_id": clip_m.id,
+                        "index": c_idx,
+                        "title_id": clip_m.title_id,
+                        "output_path": out_mp4,
+                        "file_path": out_mp4,
+                        "download_url": f"/api/clips/download/{os.path.basename(out_mp4)}",
+                        "start_time": clip_m.start_time,
+                        "end_time": clip_m.end_time,
+                        "duration": clip_m.duration,
+                        "aspect_ratio": req.target_aspect_ratio,
+                        "filesize_bytes": os.path.getsize(out_mp4),
+                        "status": "completed",
+                        "hook_3lines": clip_m.hook_3lines.model_dump() if hasattr(clip_m.hook_3lines, "model_dump") else (clip_m.hook_3lines.dict() if clip_m.hook_3lines else None),
+                        "hook_default": clip_m.hook_default,
+                    }
+                )
 
         _update_job(
             job_id,
