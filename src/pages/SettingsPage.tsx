@@ -323,22 +323,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
           </div>
 
-          <div className="bg-neutral-950 border border-neutral-800 rounded p-4 space-y-2">
-            <div className="flex items-center gap-2 text-xs font-mono text-lime-400">
+          <details className="bg-neutral-950 border border-neutral-800 rounded-lg p-3 space-y-2 group cursor-pointer">
+            <summary className="flex items-center gap-2 text-xs font-mono text-lime-400 select-none">
               <Terminal className="w-3.5 h-3.5" />
-              <span>Instruksi Menjalankan Worker Python FastAPI Secara Terpisah:</span>
-            </div>
-            <pre className="text-[11px] font-mono text-neutral-400 overflow-x-auto leading-relaxed">
-{`# 1. Instal dependensi Python (termasuk faster-whisper)
+              <span>Instruksi Menjalankan Worker Python Terpisah (Opsional) ▾</span>
+            </summary>
+            <pre className="text-[11px] font-mono text-neutral-400 overflow-x-auto leading-relaxed pt-2 border-t border-neutral-800 mt-2">
+{`# 1. Instal dependensi Python
 pip install -r backend_python/requirements.txt
 
 # 2. Jalankan layanan FastAPI pada port 8085
-python3 -m uvicorn backend_python.main:app --host 0.0.0.0 --port 8085
-
-# 3. Jalankan pengujian terintegrasi
-python3 -m pytest backend_python/test_pipeline.py -v`}
+python3 -m uvicorn backend_python.main:app --host 0.0.0.0 --port 8085`}
             </pre>
-          </div>
+          </details>
         </div>
 
         {/* 3. AI Cloud Keys (BYOK - Bring Your Own Key) */}

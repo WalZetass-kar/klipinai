@@ -341,33 +341,26 @@ export const ExportPage: React.FC<ExportPageProps> = ({
           </button>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-bold text-neutral-100">
-              Hasil Pemotongan Video, Pratinjau &amp; Unduhan .ZIP
+            <h1 className="text-xl sm:text-2xl font-bold text-neutral-100">
+              Ekspor &amp; Unduh Klip
             </h1>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-mono font-semibold bg-neutral-900 border border-lime-400/40 text-lime-400 rounded">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-mono font-semibold bg-neutral-900 border border-lime-400/40 text-lime-400 rounded-full">
               {isAutoSplit ? (
                 <>
-                  <Scissors className="w-3.5 h-3.5" />
-                  <span>Mode: Auto Split Utuh</span>
+                  <Scissors className="w-3 h-3" />
+                  <span>Auto Split</span>
                 </>
               ) : (
                 <>
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Mode: AI Highlight</span>
+                  <Sparkles className="w-3 h-3" />
+                  <span>AI Highlight</span>
                 </>
               )}
             </span>
           </div>
 
           <p className="text-xs text-neutral-400 font-mono">
-            Proyek: {project.title} · {project.clips.length}{' '}
-            {isAutoSplit ? 'segmen berurutan' : 'klip highlight'} ·{' '}
-            {project.metadata?.duration > 0
-              ? `Durasi Sumber: ${project.metadata.duration.toFixed(1)}d · `
-              : ''}
-            {project.isDemo
-              ? 'Mode Sampel Demo'
-              : `${renderedCount}/${project.clips.length} MP4 ter-render`}
+            {project.title} · {renderedCount}/{project.clips.length} MP4 siap diunduh
           </p>
         </div>
 

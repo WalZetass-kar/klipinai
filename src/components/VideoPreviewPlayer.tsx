@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Play, Pause, RotateCcw, Volume2, VolumeX, Film, Layers } from 'lucide-react';
+import { Play, Pause, RotateCcw, Volume2, VolumeX, Film, Layers, AlertCircle } from 'lucide-react';
 import { AspectRatio, SubtitleStyle, TranscriptSegment } from '../types';
 
 interface VideoPreviewPlayerProps {
@@ -35,6 +35,7 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const [hasVideoError, setHasVideoError] = useState(false);
   const [previewMode, setPreviewMode] = useState<'rendered' | 'live'>(
     isRendered && renderedClipUrl && !isDemo ? 'rendered' : 'live'
   );
@@ -43,6 +44,7 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
 
   // Automatically switch to rendered preview when a new render finishes, or live mode when unrendered
   useEffect(() => {
+    setHasVideoError(false);
     if (isRendered && renderedClipUrl && !isDemo) {
       setPreviewMode('rendered');
     } else {
@@ -225,8 +227,33 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
             videoRef.current.currentTime = startTime;
           }
         }
-        videoRef.current.play().catch(() => {});
-        setIsPlaying(true);
+        videoRef.current
+          .play()
+          .then(() => {
+            setIsPlaying(true);
+            setHasVideoError(false);
+          })
+          .catch((err) => {
+            console.warn('[VideoPlay Error]:', err);
+            // Fallback: If unmuted playback is blocked by browser gesture policies, retry muted
+            if (videoRef.current && !videoRef.current.muted) {
+              videoRef.current.muted = true;
+              setIsMuted(true);
+              videoRef.current
+                .play()
+                .then(() => {
+                  setIsPlaying(true);
+                  setHasVideoError(false);
+                })
+                .catch(() => {
+                  setIsPlaying(false);
+                  setHasVideoError(true);
+                });
+            } else {
+              setIsPlaying(false);
+              setHasVideoError(true);
+            }
+          });
       }
     } else {
       setIsPlaying((prev) => !prev);
@@ -332,7 +359,8 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
 
       {/* Viewport Frame */}
       <div
-        className={`relative bg-neutral-950 border border-neutral-800 rounded-lg overflow-hidden select-none flex items-center justify-center ${aspectContainerClasses}`}
+        onClick={togglePlay}
+        className={`relative bg-neutral-950 border border-neutral-800 rounded-xl overflow-hidden select-none flex items-center justify-center cursor-pointer group ${aspectContainerClasses}`}
       >
         {activeVideoUrl && !isDemo ? (
           <video
@@ -341,6 +369,12 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
             src={activeVideoUrl}
             muted={isMuted}
             playsInline
+            preload="auto"
+            onError={() => {
+              setHasVideoError(true);
+              setIsPlaying(false);
+            }}
+            onLoadedData={() => setHasVideoError(false)}
             className="w-full h-full object-cover"
           />
         ) : (
@@ -350,6 +384,28 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
             height={640}
             className="w-full h-full object-cover"
           />
+        )}
+
+        {/* Centered Play Button when Paused */}
+        {!isPlaying && !hasVideoError && (
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none bg-black/25 transition-opacity">
+            <div className="w-14 h-14 rounded-full bg-black/60 backdrop-blur-md border border-white/20 flex items-center justify-center shadow-xl text-white transform transition-transform group-hover:scale-110">
+              <Play className="w-6 h-6 fill-white ml-0.5" />
+            </div>
+          </div>
+        )}
+
+        {/* Video Error Overlay */}
+        {hasVideoError && (
+          <div className="absolute inset-0 bg-neutral-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-5 text-center gap-2.5 z-20 pointer-events-none">
+            <AlertCircle className="w-8 h-8 text-amber-400" />
+            <p className="text-xs font-semibold text-neutral-100">
+              Berkas Video Klip Belum Terbaca
+            </p>
+            <p className="text-[11px] text-neutral-400 max-w-[240px] leading-relaxed">
+              Video belum di-render atau berkas telah dibersihkan. Klik tombol &quot;Rerender Klip&quot; di atas untuk render ulang.
+            </p>
+          </div>
         )}
 
         {/* Top Safe-Zone Title Overlay */}

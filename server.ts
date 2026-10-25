@@ -4202,8 +4202,8 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     freedBytes += abandonedResult.freedBytes;
     filesRemoved += abandonedResult.removedSessions;
 
-    // 2. Clean remaining files in TEMP_DIR and CLIPS_DIR
-    for (const dir of [TEMP_DIR, CLIPS_DIR]) {
+    // 2. Clean remaining files in TEMP_DIR only (preserve CLIPS_DIR rendered assets)
+    for (const dir of [TEMP_DIR]) {
       if (fs.existsSync(dir)) {
         for (const f of fs.readdirSync(dir)) {
           const full = path.join(dir, f);

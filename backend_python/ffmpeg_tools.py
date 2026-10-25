@@ -481,6 +481,7 @@ def render_reframe_clip(
         "-c:v", "libx264",
         "-preset", "fast",
         "-crf", "22",
+        "-pix_fmt", "yuv420p",
         "-c:a", "aac",
         "-b:a", "192k",
         "-ar", "44100",

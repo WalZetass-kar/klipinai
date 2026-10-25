@@ -14,5 +14,6 @@ __pycache__/
 storage/clips/*
 storage/uploads/*
 storage/temp/*
+storage/transcript_cache.json
 !storage/.gitkeep
 !storage/klipin_db.json

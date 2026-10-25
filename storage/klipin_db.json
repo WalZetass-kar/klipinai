@@ -10,7 +10,9 @@
     "defaultLanguage": "id",
     "outputResolution": "1080p",
     "demoModeEnabled": true,
-    "chunkSizeMb": 8
+    "chunkSizeMb": 8,
+    "groqApiKey": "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",
+    "geminiApiKey": ""
   },
   "socialAccounts": [],
   "publishingQueue": []

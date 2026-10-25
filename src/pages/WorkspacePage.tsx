@@ -270,9 +270,9 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
           <h1 className="text-xl font-bold text-neutral-100 mt-0.5 truncate">{titleInput}</h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto">
           {statusToast && (
-            <span className="text-xs font-mono text-lime-400 bg-neutral-900 border border-neutral-800 px-3 py-1.5 rounded flex items-center gap-1.5">
+            <span className="col-span-2 text-xs font-mono text-lime-400 bg-neutral-900 border border-neutral-800 px-3 py-1.5 rounded flex items-center justify-center gap-1.5">
               <Check className="w-3.5 h-3.5" />
               {statusToast}
             </span>
@@ -281,35 +281,35 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
             type="button"
             onClick={handleSaveChanges}
             disabled={isSaving}
-            className="px-3.5 py-2 text-xs font-medium text-neutral-200 bg-neutral-900 border border-neutral-700 rounded hover:bg-neutral-800 transition-colors cursor-pointer"
+            className="px-3 py-2 text-xs font-medium text-neutral-200 bg-neutral-900 border border-neutral-700 rounded-lg hover:bg-neutral-800 transition-colors cursor-pointer text-center"
           >
-            {isSaving ? 'Menyimpan...' : 'Simpan Draft'}
+            {isSaving ? 'Menyimpan...' : 'Simpan'}
           </button>
           <button
             type="button"
             onClick={handleTriggerRerender}
             disabled={isRerendering}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded hover:bg-lime-300 disabled:opacity-50 transition-colors cursor-pointer"
+            className="flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-lg hover:bg-lime-300 disabled:opacity-50 transition-colors cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isRerendering ? 'animate-spin' : ''}`} />
-            <span>{isRerendering ? 'Me-render MP4...' : 'Rerender Klip'}</span>
+            <span>{isRerendering ? 'Rendering...' : 'Rerender'}</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigate('export')}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-neutral-100 bg-neutral-800 rounded hover:bg-neutral-700 transition-colors cursor-pointer"
+            className="flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-neutral-100 bg-neutral-800 rounded-lg hover:bg-neutral-700 transition-colors cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Ke Ekspor MP4</span>
+            <span>Ekspor</span>
           </button>
           <button
             type="button"
             onClick={() => setShowSocialModal(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-neutral-950 bg-gradient-to-r from-lime-400 to-emerald-400 rounded hover:from-lime-300 hover:to-emerald-300 transition-all cursor-pointer shadow-sm shadow-lime-500/10"
+            className="flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-neutral-950 bg-gradient-to-r from-lime-400 to-emerald-400 rounded-lg hover:from-lime-300 hover:to-emerald-300 transition-all cursor-pointer shadow-sm shadow-lime-500/10"
             title="Buka AI Content Assistant dan Jadwalkan ke Instagram, TikTok, atau YouTube"
           >
             <Sparkles className="w-3.5 h-3.5 text-neutral-950" />
-            <span>AI Social Studio</span>
+            <span>AI Studio</span>
           </button>
         </div>
       </div>
@@ -317,10 +317,10 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
       {/* Main Split Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Vertical Video Preview & Aspect Ratio Selector */}
-        <div className="lg:col-span-5 bg-neutral-900 border border-neutral-800 rounded-md p-5 flex flex-col items-center space-y-4">
+        <div className="lg:col-span-5 bg-neutral-900 border border-neutral-800 rounded-xl p-4 sm:p-5 flex flex-col items-center space-y-4">
           <div className="w-full flex items-center justify-between border-b border-neutral-800 pb-3">
-            <span className="text-xs font-semibold text-neutral-300">Pratinjau Vertikal & Subtitle</span>
-            <div className="flex items-center gap-1 bg-neutral-950 p-1 rounded border border-neutral-800">
+            <span className="text-xs font-semibold text-neutral-300">Pratinjau Video</span>
+            <div className="flex items-center gap-1 bg-neutral-950 p-1 rounded-lg border border-neutral-800">
               {(['9:16', '1:1', '16:9'] as AspectRatio[]).map((ratio) => (
                 <button
                   key={ratio}
@@ -355,14 +355,14 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         </div>
 
         {/* Right Column: Inspector Tabs */}
-        <div className="lg:col-span-7 bg-neutral-900 border border-neutral-800 rounded-md overflow-hidden">
+        <div className="lg:col-span-7 bg-neutral-900 border border-neutral-800 rounded-xl overflow-hidden shadow-sm">
           {/* Inspector Navigation Tabs */}
-          <div className="flex items-center border-b border-neutral-800 bg-neutral-950 px-2 pt-2 gap-1 overflow-x-auto">
+          <div className="grid grid-cols-4 border-b border-neutral-800 bg-neutral-950 p-1.5 gap-1">
             {[
-              { id: 'moments', label: 'Kandidat & Judul', icon: Sparkles },
-              { id: 'trim', label: 'Durasi & Potong', icon: Scissors },
-              { id: 'subtitles', label: 'Gaya Subtitle', icon: Type },
-              { id: 'transcript', label: 'Transkrip Kata', icon: FileText },
+              { id: 'moments', label: 'Kandidat', fullLabel: 'Kandidat & Judul', icon: Sparkles },
+              { id: 'trim', label: 'Potong', fullLabel: 'Durasi & Potong', icon: Scissors },
+              { id: 'subtitles', label: 'Subtitle', fullLabel: 'Gaya Subtitle', icon: Type },
+              { id: 'transcript', label: 'Transkrip', fullLabel: 'Transkrip Kata', icon: FileText },
             ].map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -371,14 +371,15 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id as any)}
-                  className={`flex items-center gap-2 px-4 py-2.5 text-xs font-medium rounded-t border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                     isActive
-                      ? 'bg-neutral-900 text-lime-400 border-lime-400'
-                      : 'text-neutral-400 border-transparent hover:text-neutral-200'
+                      ? 'bg-neutral-800 text-lime-400 shadow-sm'
+                      : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{tab.label}</span>
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">{tab.fullLabel}</span>
+                  <span className="sm:hidden">{tab.label}</span>
                 </button>
               );
             })}

@@ -93,111 +93,76 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const storageConfig = health?.storageConfig;
 
   return (
-    <div className="max-w-7xl mx-auto px-6 py-8 space-y-8">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
       {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-neutral-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-800">
         <div>
-          <p className="text-xs font-mono text-lime-400 mb-1">
-            WORKSPACE PRODUKSI KLIP &amp; PEMOTONGAN VIDEO JANGKA PANJANG (1–3+ JAM)
-          </p>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-100">
-            Proyek &amp; Antrean Klip
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-100">
+            Koleksi Klip
           </h1>
-          <p className="text-sm text-neutral-400 mt-1 max-w-2xl">
-            Unggah video besar hingga {storageConfig?.effectiveMaxUploadGb || 10} GB dengan sistem Resumable Chunked Upload, proses audio panjang secara bertahap, dan ekspor segmen Auto Split maupun AI Highlight.
+          <p className="text-xs sm:text-sm text-neutral-400 mt-0.5">
+            Potong video panjang jadi klip vertikal siap posting ke TikTok, Reels, dan Shorts.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={onLoadDemoProject}
-            className="px-3.5 py-2 text-xs font-medium text-neutral-200 bg-neutral-900 border border-neutral-700 rounded-md hover:bg-neutral-800 transition-colors whitespace-nowrap cursor-pointer"
+            className="px-3 py-2 text-xs font-medium text-neutral-300 bg-neutral-900 border border-neutral-800 rounded-lg hover:bg-neutral-800 hover:text-white transition-colors cursor-pointer"
           >
             Muat Sampel Demo
           </button>
           <button
             type="button"
             onClick={() => onNavigate('new-project')}
-            className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-md hover:bg-lime-300 transition-colors whitespace-nowrap cursor-pointer"
+            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-lg hover:bg-lime-300 transition-colors shadow-sm cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>Proyek Video Baru</span>
+            <span>Proyek Baru</span>
           </button>
         </div>
       </div>
 
-      {/* Backend Engine & Storage Status Notice */}
+      {/* Compact Engine & Storage Status Bar */}
       {health && (
-        <div className="bg-neutral-900 border border-neutral-800 rounded-md p-4 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <Terminal className="w-5 h-5 text-lime-400 shrink-0 mt-0.5" />
-              <div className="text-xs space-y-1">
-                <div className="flex flex-wrap items-center gap-2 text-neutral-200 font-medium font-mono">
-                  <span>Engine:</span>
-                  <span className={health.localFfmpegAvailable ? 'text-lime-400' : 'text-red-400'}>
-                    {health.localFfmpegAvailable ? 'FFmpeg/ffprobe Aktif' : 'FFmpeg Offline'}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-neutral-300">
-                    STT:{' '}
-                    {health.fasterWhisperAvailable
-                      ? 'faster-whisper'
-                      : health.geminiConfigured
-                      ? 'Gemini Audio'
-                      : 'Perlu faster-whisper / Gemini Key'}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-neutral-400">
-                    Batas Unggah: Hingga {storageConfig?.effectiveMaxUploadGb || 10} GB
-                  </span>
-                </div>
-                <p className="text-neutral-400">
-                  {health.fasterWhisperAvailable || health.geminiConfigured
-                    ? 'Pipeline pemrosesan video jangka panjang (1–3+ jam), transkripsi Bahasa Indonesia bersegmen, Auto Split, dan AI Highlight siap dijalankan.'
-                    : 'FFmpeg siap untuk mode Auto Split (tanpa transkrip) & rendering MP4. Untuk transkripsi otomatis pada mode AI Highlight, pasang faster-whisper atau konfigurasikan GEMINI_API_KEY.'}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={onRefreshHealth}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-300 bg-neutral-950 border border-neutral-800 rounded hover:text-white hover:border-neutral-700 transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>Cek Ulang</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('settings')}
-                className="px-3 py-1.5 text-xs font-medium text-neutral-300 bg-neutral-950 border border-neutral-800 rounded hover:text-white hover:border-neutral-700 transition-colors whitespace-nowrap cursor-pointer"
-              >
-                Konfigurasi &amp; Disk
-              </button>
-            </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-neutral-900/80 border border-neutral-800/80 rounded-xl text-xs">
+          <div className="flex flex-wrap items-center gap-2.5 font-mono">
+            <span className="flex items-center gap-1.5 text-neutral-300">
+              <span className={`w-2 h-2 rounded-full ${health.localFfmpegAvailable ? 'bg-lime-400' : 'bg-red-400'}`} />
+              <span>FFmpeg</span>
+            </span>
+            <span className="text-neutral-600">·</span>
+            <span className="text-neutral-300">
+              STT: {health.groqConfigured ? '⚡ Groq Whisper V3 (~300x)' : health.fasterWhisperAvailable ? 'Local Whisper' : 'Offline'}
+            </span>
+            {storageConfig && (
+              <>
+                <span className="text-neutral-600">·</span>
+                <span className="text-neutral-400">
+                  Disk: {storageConfig.freeDiskGb} GB bebas (Maks {storageConfig.effectiveMaxUploadGb} GB)
+                </span>
+              </>
+            )}
           </div>
 
-          {storageConfig && (
-            <div className="pt-3 border-t border-neutral-800 flex flex-wrap items-center justify-between gap-3 text-xs font-mono text-neutral-400">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="inline-flex items-center gap-1.5 text-neutral-200">
-                  <HardDrive className="w-3.5 h-3.5 text-lime-400" />
-                  <span>Penyimpanan Terpakai: {formatBytesHuman(storageConfig.usedStorageBytes)}</span>
-                </span>
-                <span>·</span>
-                <span>Video Sumber: {formatBytesHuman(storageConfig.uploadsStorageBytes)}</span>
-                <span>·</span>
-                <span>Klip MP4: {formatBytesHuman(storageConfig.clipsStorageBytes)}</span>
-                <span>·</span>
-                <span>Temp/Chunk: {formatBytesHuman(storageConfig.tempStorageBytes)}</span>
-              </div>
-              <div className="text-lime-400">
-                Ruang Disk Bebas: {storageConfig.freeDiskGb} GB (Maks Unggah: {storageConfig.effectiveMaxUploadGb} GB)
-              </div>
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onRefreshHealth}
+              className="p-1 rounded text-neutral-400 hover:text-white transition-colors cursor-pointer"
+              title="Perbarui status sistem"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('settings')}
+              className="text-[11px] text-lime-400 hover:underline cursor-pointer"
+            >
+              Pengaturan Engine ➔
+            </button>
+          </div>
         </div>
       )}
 
@@ -270,26 +235,28 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
       {/* Projects Table / List */}
       {filteredProjects.length === 0 ? (
-        <div className="bg-neutral-900 border border-neutral-800 rounded-md p-12 text-center space-y-3">
-          <Film className="w-8 h-8 text-neutral-500 mx-auto" />
-          <h3 className="text-base font-semibold text-neutral-200">Belum Ada Proyek Video</h3>
-          <p className="text-xs text-neutral-400 max-w-md mx-auto">
-            Unggah berkas video MP4/MOV/WebM/MKV (hingga {storageConfig?.effectiveMaxUploadGb || 10} GB) untuk memotong klip pendek secara otomatis dengan FFmpeg, atau muat sampel demo Bahasa Indonesia untuk menguji editor secara instan.
+        <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-10 text-center space-y-3">
+          <div className="w-12 h-12 rounded-xl bg-neutral-800 flex items-center justify-center mx-auto text-neutral-400">
+            <Film className="w-6 h-6 text-lime-400" />
+          </div>
+          <h3 className="text-sm font-semibold text-neutral-200">Belum Ada Video</h3>
+          <p className="text-xs text-neutral-400 max-w-sm mx-auto">
+            Unggah video atau muat sampel demo untuk melihat klip vertikal dan subtitle karaoke otomatis.
           </p>
           <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
               onClick={() => onNavigate('new-project')}
-              className="px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-md hover:bg-lime-300 transition-colors cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-lg hover:bg-lime-300 transition-colors cursor-pointer"
             >
-              Unggah Video Pertama
+              Mulai Unggah Video
             </button>
             <button
               type="button"
               onClick={onLoadDemoProject}
-              className="px-4 py-2 text-xs font-medium text-neutral-200 bg-neutral-800 rounded-md hover:bg-neutral-700 transition-colors cursor-pointer"
+              className="px-4 py-2 text-xs font-medium text-neutral-300 bg-neutral-800 rounded-lg hover:bg-neutral-700 hover:text-white transition-colors cursor-pointer"
             >
-              Muat Sampel Demo
+              Coba Sampel Demo
             </button>
           </div>
         </div>
