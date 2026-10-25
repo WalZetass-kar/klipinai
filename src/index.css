@@ -3,10 +3,49 @@
 @layer base {
   body {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    color-scheme: dark;
   }
   
   code, kbd, samp, pre {
     font-family: 'JetBrains Mono', monospace;
+  }
+}
+
+/* Keep focus visible even on controls with utility-level outline resets. */
+:is(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid #a3e635;
+  outline-offset: 3px;
+}
+
+input, select, textarea { min-width: 0; }
+button:disabled { cursor: not-allowed; opacity: 0.5; }
+button, a, p, [role="alert"] { overflow-wrap: anywhere; }
+.app-modal {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: calc(100% - 2rem);
+  max-height: calc(100dvh - 2rem);
+  color: #f5f5f5;
+}
+.app-modal::backdrop { background: rgb(0 0 0 / 80%); }
+
+@media (pointer: coarse) {
+  button, summary, input:not([type="checkbox"]):not([type="radio"]), select {
+    min-height: 44px;
+  }
+  button { min-width: 44px; }
+  label:has(input[type="checkbox"]), label:has(input[type="radio"]) {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

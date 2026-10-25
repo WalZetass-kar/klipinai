@@ -263,8 +263,10 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
               {project.isDemo
                 ? 'Pratinjau Live'
                 : activeClip.isRendered && !hasUnsavedEdits
-                ? 'MP4 Ter-render'
-                : 'Perlu Rerender MP4'}
+                ? 'MP4 Siap Diunduh'
+                : activeClip.isRendered && hasUnsavedEdits
+                ? 'Ada Perubahan (Perlu Render Ulang)'
+                : 'Pratinjau Live (Belum Di-render)'}
             </span>
           </div>
           <h1 className="text-xl font-bold text-neutral-100 mt-0.5 truncate">{titleInput}</h1>
@@ -292,7 +294,13 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
             className="flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-lg hover:bg-lime-300 disabled:opacity-50 transition-colors cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isRerendering ? 'animate-spin' : ''}`} />
-            <span>{isRerendering ? 'Rendering...' : 'Rerender'}</span>
+            <span>
+              {isRerendering
+                ? 'Rendering...'
+                : !activeClip.isRendered
+                ? 'Render Klip'
+                : 'Render Ulang'}
+            </span>
           </button>
           <button
             type="button"
@@ -351,6 +359,8 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
             clipTitle={titleInput}
             currentTime={currentTime}
             onTimeUpdate={setCurrentTime}
+            onTriggerRender={handleTriggerRerender}
+            isRendering={isRerendering}
           />
         </div>
 

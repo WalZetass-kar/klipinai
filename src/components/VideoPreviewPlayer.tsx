@@ -15,6 +15,8 @@ interface VideoPreviewPlayerProps {
   clipTitle: string;
   currentTime: number;
   onTimeUpdate: (time: number) => void;
+  onTriggerRender?: () => void;
+  isRendering?: boolean;
 }
 
 export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
@@ -30,11 +32,14 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
   clipTitle,
   currentTime,
   onTimeUpdate,
+  onTriggerRender,
+  isRendering,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(false);
   const [hasVideoError, setHasVideoError] = useState(false);
   const [previewMode, setPreviewMode] = useState<'rendered' | 'live'>(
     isRendered && renderedClipUrl && !isDemo ? 'rendered' : 'live'
@@ -245,13 +250,12 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
                   setIsPlaying(true);
                   setHasVideoError(false);
                 })
-                .catch(() => {
+                .catch((muteErr) => {
+                  console.warn('[VideoPlay Muted Error]:', muteErr);
                   setIsPlaying(false);
-                  setHasVideoError(true);
                 });
             } else {
               setIsPlaying(false);
-              setHasVideoError(true);
             }
           });
       }
@@ -321,23 +325,23 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
 
   return (
     <div className="flex flex-col items-center w-full">
-      {/* Mode Switcher when Rendered File is Available */}
-      {!isDemo && renderedClipUrl && (
-        <div className="w-full max-w-[380px] mb-2.5 flex items-center justify-between bg-neutral-950 border border-neutral-800 rounded p-1 text-[11px] font-mono">
+      {/* Mode Switcher when Rendered File is Available, or Live Badge with One-Click Render */}
+      {!isDemo && renderedClipUrl ? (
+        <div className="w-full max-w-[380px] mb-2.5 flex items-center justify-between bg-neutral-950 border border-neutral-800 rounded-lg p-1 text-[11px] font-mono">
           <button
             type="button"
             onClick={() => {
               setIsPlaying(false);
               setPreviewMode('rendered');
             }}
-            className={`flex-1 flex items-center justify-center gap-1.5 py-1 rounded transition-colors cursor-pointer ${
+            className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded transition-colors cursor-pointer ${
               previewMode === 'rendered'
-                ? 'bg-neutral-800 text-lime-400 font-semibold'
+                ? 'bg-neutral-800 text-lime-400 font-semibold shadow-xs'
                 : 'text-neutral-400 hover:text-neutral-200'
             }`}
           >
-            <Film className="w-3 h-3" />
-            <span>MP4 Hasil Render</span>
+            <Film className="w-3.5 h-3.5" />
+            <span>MP4 Siap ({aspectRatio})</span>
           </button>
           <button
             type="button"
@@ -345,15 +349,32 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
               setIsPlaying(false);
               setPreviewMode('live');
             }}
-            className={`flex-1 flex items-center justify-center gap-1.5 py-1 rounded transition-colors cursor-pointer ${
+            className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded transition-colors cursor-pointer ${
               previewMode === 'live'
-                ? 'bg-neutral-800 text-lime-400 font-semibold'
+                ? 'bg-neutral-800 text-lime-400 font-semibold shadow-xs'
                 : 'text-neutral-400 hover:text-neutral-200'
             }`}
           >
-            <Layers className="w-3 h-3" />
-            <span>Pratinjau Editor Live</span>
+            <Layers className="w-3.5 h-3.5" />
+            <span>Pratinjau Live</span>
           </button>
+        </div>
+      ) : !isDemo && (
+        <div className="w-full max-w-[380px] mb-2.5 flex items-center justify-between bg-neutral-950 border border-neutral-800 rounded-lg px-3 py-1.5 text-[11px] font-mono">
+          <div className="flex items-center gap-1.5 text-neutral-300">
+            <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+            <span>Pratinjau Live (Segmen Sumber)</span>
+          </div>
+          {onTriggerRender && (
+            <button
+              type="button"
+              onClick={onTriggerRender}
+              disabled={isRendering}
+              className="px-2.5 py-1 text-[10px] font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 disabled:opacity-50 rounded transition-colors cursor-pointer flex items-center gap-1"
+            >
+              <span>{isRendering ? 'Rendering...' : '⚡ Render MP4'}</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -369,12 +390,31 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
             src={activeVideoUrl}
             muted={isMuted}
             playsInline
-            preload="auto"
-            onError={() => {
-              setHasVideoError(true);
-              setIsPlaying(false);
+            preload="metadata"
+            onLoadedMetadata={() => {
+              setIsBuffering(false);
+              setHasVideoError(false);
+              if (videoRef.current) {
+                const targetTime = isPlayingRenderedFile ? 0 : startTime;
+                videoRef.current.currentTime = targetTime;
+              }
             }}
-            onLoadedData={() => setHasVideoError(false)}
+            onCanPlay={() => setIsBuffering(false)}
+            onWaiting={() => setIsBuffering(true)}
+            onPlaying={() => {
+              setIsBuffering(false);
+              setIsPlaying(true);
+            }}
+            onPause={() => setIsPlaying(false)}
+            onError={() => {
+              const mediaErr = videoRef.current?.error;
+              console.warn('[Video Element Error]:', mediaErr);
+              setIsPlaying(false);
+              setIsBuffering(false);
+              if (mediaErr && (mediaErr.code === 4 || mediaErr.code === 2)) {
+                setHasVideoError(true);
+              }
+            }}
             className="w-full h-full object-cover"
           />
         ) : (
@@ -384,6 +424,14 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
             height={640}
             className="w-full h-full object-cover"
           />
+        )}
+
+        {/* Buffering Indicator */}
+        {isBuffering && !hasVideoError && (
+          <div className="absolute top-12 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-2 px-3 py-1 rounded-full bg-black/80 backdrop-blur border border-white/10 text-[11px] text-neutral-200 font-mono shadow-lg">
+            <span className="w-2.5 h-2.5 rounded-full border-2 border-lime-400 border-t-transparent animate-spin" />
+            <span>Memuat video...</span>
+          </div>
         )}
 
         {/* Centered Play Button when Paused */}
@@ -397,14 +445,27 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
 
         {/* Video Error Overlay */}
         {hasVideoError && (
-          <div className="absolute inset-0 bg-neutral-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-5 text-center gap-2.5 z-20 pointer-events-none">
+          <div className="absolute inset-0 bg-neutral-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-5 text-center gap-2.5 z-20">
             <AlertCircle className="w-8 h-8 text-amber-400" />
             <p className="text-xs font-semibold text-neutral-100">
-              Berkas Video Klip Belum Terbaca
+              Video Sumber Sedang Tidak Dapat Dimuat
             </p>
             <p className="text-[11px] text-neutral-400 max-w-[240px] leading-relaxed">
-              Video belum di-render atau berkas telah dibersihkan. Klik tombol &quot;Rerender Klip&quot; di atas untuk render ulang.
+              Koneksi berkas video terputus atau format belum didukung. Klik coba lagi di bawah.
             </p>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setHasVideoError(false);
+                if (videoRef.current) {
+                  videoRef.current.load();
+                }
+              }}
+              className="mt-1 px-3 py-1.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-lg hover:bg-lime-300 transition-colors cursor-pointer"
+            >
+              Coba Putar Ulang
+            </button>
           </div>
         )}
 
