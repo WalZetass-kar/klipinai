@@ -6,6 +6,7 @@
  * MP4 binary downloads, and zero fake data on transcription failure.
  */
 
+import './isolated_storage.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -219,8 +220,7 @@ async function runTests() {
     assert.equal(ssrfRes.status, 400);
     console.log('[PASS] 4. POST /api/projects/source-url blocks SSRF requests');
 
-    // 6. Generate a real 20-second synthetic test video with FFmpeg
-    const storageRoot = path.resolve(process.cwd(), 'storage');
+    const storageRoot = process.env.KLIPIN_STORAGE_DIR as string;
     const tempVideoPath = path.join(storageRoot, 'temp', 'e2e_test_input.mp4');
     const tempWavPath = path.join(storageRoot, 'temp', 'e2e_test_audio.wav');
     execFileSync('ffmpeg', [
