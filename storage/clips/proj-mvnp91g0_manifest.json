@@ -1,0 +1,44 @@
+{
+  "job_id": "proj-mvnp91g0",
+  "split_mode": "auto_split",
+  "source_duration": 20,
+  "target_segment_duration": 7,
+  "align_to_sentences": false,
+  "preserve_original_format": true,
+  "estimated_segment_count": 3,
+  "segments": [
+    {
+      "index": 1,
+      "start_time": 0,
+      "end_time": 7,
+      "duration": 7,
+      "output_path": "/app/applet/storage/clips/proj-mvnp91g0_seg_001.mp4",
+      "rendered_url": "/storage/clips/proj-mvnp91g0_seg_001.mp4",
+      "download_url": "/api/clips/download/proj-mvnp91g0_seg_001.mp4",
+      "status": "completed",
+      "filesize_bytes": 198225
+    },
+    {
+      "index": 2,
+      "start_time": 7,
+      "end_time": 14,
+      "duration": 7,
+      "output_path": "/app/applet/storage/clips/proj-mvnp91g0_seg_002.mp4",
+      "rendered_url": "/storage/clips/proj-mvnp91g0_seg_002.mp4",
+      "download_url": "/api/clips/download/proj-mvnp91g0_seg_002.mp4",
+      "status": "completed",
+      "filesize_bytes": 213241
+    },
+    {
+      "index": 3,
+      "start_time": 14,
+      "end_time": 20,
+      "duration": 6,
+      "output_path": "/app/applet/storage/clips/proj-mvnp91g0_seg_003.mp4",
+      "rendered_url": "/storage/clips/proj-mvnp91g0_seg_003.mp4",
+      "download_url": "/api/clips/download/proj-mvnp91g0_seg_003.mp4",
+      "status": "completed",
+      "filesize_bytes": 181003
+    }
+  ]
+}

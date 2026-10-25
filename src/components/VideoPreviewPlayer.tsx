@@ -1,0 +1,465 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Play, Pause, RotateCcw, Volume2, VolumeX, Film, Layers } from 'lucide-react';
+import { AspectRatio, SubtitleStyle, TranscriptSegment } from '../types';
+
+interface VideoPreviewPlayerProps {
+  sourceVideoUrl?: string;
+  renderedClipUrl?: string;
+  isRendered?: boolean;
+  isDemo?: boolean;
+  startTime: number;
+  endTime: number;
+  aspectRatio: AspectRatio;
+  subtitleStyle: SubtitleStyle;
+  transcript: TranscriptSegment[];
+  clipTitle: string;
+  currentTime: number;
+  onTimeUpdate: (time: number) => void;
+}
+
+export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
+  sourceVideoUrl,
+  renderedClipUrl,
+  isRendered,
+  isDemo,
+  startTime,
+  endTime,
+  aspectRatio,
+  subtitleStyle,
+  transcript,
+  clipTitle,
+  currentTime,
+  onTimeUpdate,
+}) => {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [previewMode, setPreviewMode] = useState<'rendered' | 'live'>(
+    isRendered && renderedClipUrl && !isDemo ? 'rendered' : 'live'
+  );
+  const animRef = useRef<number | null>(null);
+  const lastTickRef = useRef<number>(performance.now());
+
+  // Automatically switch to rendered preview when a new render finishes, or live mode when unrendered
+  useEffect(() => {
+    if (isRendered && renderedClipUrl && !isDemo) {
+      setPreviewMode('rendered');
+    } else {
+      setPreviewMode('live');
+    }
+  }, [isRendered, renderedClipUrl, isDemo]);
+
+  const activeVideoUrl =
+    previewMode === 'rendered' && renderedClipUrl ? renderedClipUrl : sourceVideoUrl;
+  const isPlayingRenderedFile = Boolean(
+    previewMode === 'rendered' && renderedClipUrl && !isDemo
+  );
+
+  // Keep currentTime within [startTime, endTime]
+  useEffect(() => {
+    if (currentTime < startTime || currentTime > endTime) {
+      onTimeUpdate(startTime);
+      if (videoRef.current) {
+        videoRef.current.currentTime = isPlayingRenderedFile ? 0 : startTime;
+      }
+    }
+  }, [startTime, endTime, isPlayingRenderedFile]);
+
+  // Handle real <video> element playback sync
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid || !activeVideoUrl || isDemo) return;
+
+    const clipDur = Math.max(0.5, endTime - startTime);
+
+    const handleTime = () => {
+      if (isPlayingRenderedFile) {
+        const mappedTime = startTime + vid.currentTime;
+        if (vid.currentTime >= clipDur || vid.ended) {
+          vid.pause();
+          vid.currentTime = 0;
+          setIsPlaying(false);
+          onTimeUpdate(startTime);
+        } else {
+          onTimeUpdate(mappedTime);
+        }
+      } else {
+        if (vid.currentTime >= endTime || vid.ended) {
+          vid.pause();
+          vid.currentTime = startTime;
+          setIsPlaying(false);
+          onTimeUpdate(startTime);
+        } else {
+          onTimeUpdate(vid.currentTime);
+        }
+      }
+    };
+
+    const handleEnded = () => {
+      setIsPlaying(false);
+      vid.currentTime = isPlayingRenderedFile ? 0 : startTime;
+      onTimeUpdate(startTime);
+    };
+
+    vid.addEventListener('timeupdate', handleTime);
+    vid.addEventListener('ended', handleEnded);
+    return () => {
+      vid.removeEventListener('timeupdate', handleTime);
+      vid.removeEventListener('ended', handleEnded);
+    };
+  }, [activeVideoUrl, isDemo, isPlayingRenderedFile, startTime, endTime, onTimeUpdate]);
+
+  // Handle Demo Mode synthetic studio playback loop + waveform visualizer
+  useEffect(() => {
+    if (activeVideoUrl && !isDemo) return;
+
+    const step = (now: number) => {
+      const dt = (now - lastTickRef.current) / 1000;
+      lastTickRef.current = now;
+
+      if (isPlaying) {
+        const nextTime = currentTime + dt;
+        if (nextTime >= endTime) {
+          setIsPlaying(false);
+          onTimeUpdate(startTime);
+        } else {
+          onTimeUpdate(nextTime);
+        }
+      }
+      drawDemoCanvas(currentTime);
+      animRef.current = requestAnimationFrame(step);
+    };
+
+    lastTickRef.current = performance.now();
+    animRef.current = requestAnimationFrame(step);
+    return () => {
+      if (animRef.current) cancelAnimationFrame(animRef.current);
+    };
+  }, [isPlaying, currentTime, startTime, endTime, activeVideoUrl, isDemo, aspectRatio]);
+
+  const drawDemoCanvas = (t: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const w = canvas.width;
+    const h = canvas.height;
+
+    ctx.fillStyle = '#111315';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+    ctx.lineWidth = 1;
+    const gridStep = 48;
+    for (let x = 0; x < w; x += gridStep) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+    for (let y = 0; y < h; y += gridStep) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+
+    const centerX = w / 2;
+    const centerY = h * 0.42;
+
+    const pulse = Math.sin(t * 9) * 0.5 + 0.5;
+    ctx.strokeStyle = 'rgba(163, 230, 53, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, 68 + pulse * 18, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(163, 230, 53, 0.45)';
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, 54 + pulse * 8, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = '#1F2428';
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, 48, 0, Math.PI * 2);
+    ctx.fill();
+
+    const barCount = 15;
+    const barWidth = 6;
+    const barGap = 5;
+    const totalBarsWidth = barCount * barWidth + (barCount - 1) * barGap;
+    const startX = centerX - totalBarsWidth / 2;
+    const waveY = centerY + 95;
+
+    for (let i = 0; i < barCount; i++) {
+      const freq = Math.abs(Math.sin(t * 6 + i * 0.7) * Math.cos(t * 3 - i * 0.4));
+      const barH = isPlaying ? Math.max(6, freq * 38) : 6;
+      ctx.fillStyle = i % 3 === 0 ? '#A3E635' : '#52525B';
+      ctx.fillRect(startX + i * (barWidth + barGap), waveY - barH / 2, barWidth, barH);
+    }
+
+    ctx.fillStyle = '#A1A1AA';
+    ctx.font = '600 12px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('PRATINJAU SAMPEL DEMO · 30 FPS', centerX, 34);
+  };
+
+  const togglePlay = () => {
+    if (activeVideoUrl && videoRef.current && !isDemo) {
+      if (isPlaying) {
+        videoRef.current.pause();
+        setIsPlaying(false);
+      } else {
+        if (isPlayingRenderedFile) {
+          const clipDur = Math.max(0.5, endTime - startTime);
+          if (videoRef.current.currentTime < 0 || videoRef.current.currentTime >= clipDur) {
+            videoRef.current.currentTime = 0;
+          }
+        } else {
+          if (
+            videoRef.current.currentTime < startTime ||
+            videoRef.current.currentTime >= endTime
+          ) {
+            videoRef.current.currentTime = startTime;
+          }
+        }
+        videoRef.current.play().catch(() => {});
+        setIsPlaying(true);
+      }
+    } else {
+      setIsPlaying((prev) => !prev);
+    }
+  };
+
+  const handleRestart = () => {
+    onTimeUpdate(startTime);
+    if (videoRef.current && activeVideoUrl && !isDemo) {
+      videoRef.current.currentTime = isPlayingRenderedFile ? 0 : startTime;
+    }
+  };
+
+  const formatTimecode = (sec: number) => {
+    const mins = Math.floor(sec / 60);
+    const secs = Math.floor(sec % 60);
+    const tenths = Math.floor((sec % 1) * 10);
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`;
+  };
+
+  const activeSegment = transcript.find(
+    (seg) => currentTime >= seg.start && currentTime <= seg.end
+  );
+
+  const getActiveChunkWords = () => {
+    if (!activeSegment) return [];
+    const words =
+      activeSegment.words && activeSegment.words.length > 0
+        ? activeSegment.words
+        : activeSegment.text.split(/\s+/).map((w, idx, arr) => {
+            const step = (activeSegment.end - activeSegment.start) / arr.length;
+            return {
+              word: w,
+              start: activeSegment.start + idx * step,
+              end: activeSegment.start + (idx + 1) * step,
+            };
+          });
+
+    const maxPerLine = subtitleStyle.maxWordsPerLine || 4;
+    const activeIdx = words.findIndex((w) => currentTime >= w.start && currentTime <= w.end);
+    const chunkStart = activeIdx >= 0 ? Math.floor(activeIdx / maxPerLine) * maxPerLine : 0;
+    return words.slice(chunkStart, chunkStart + maxPerLine);
+  };
+
+  const chunkWords = getActiveChunkWords();
+
+  const aspectContainerClasses =
+    aspectRatio === '9:16'
+      ? 'w-[280px] sm:w-[320px] aspect-[9/16]'
+      : aspectRatio === '1:1'
+      ? 'w-[290px] sm:w-[360px] aspect-square'
+      : 'w-full max-w-[520px] aspect-video';
+
+  const positionClass =
+    subtitleStyle.position === 'top'
+      ? 'top-12'
+      : subtitleStyle.position === 'middle'
+      ? 'top-1/2 -translate-y-1/2'
+      : 'bottom-14';
+
+  const clipProgress = Math.min(
+    100,
+    Math.max(0, ((currentTime - startTime) / Math.max(0.1, endTime - startTime)) * 100)
+  );
+
+  return (
+    <div className="flex flex-col items-center w-full">
+      {/* Mode Switcher when Rendered File is Available */}
+      {!isDemo && renderedClipUrl && (
+        <div className="w-full max-w-[380px] mb-2.5 flex items-center justify-between bg-neutral-950 border border-neutral-800 rounded p-1 text-[11px] font-mono">
+          <button
+            type="button"
+            onClick={() => {
+              setIsPlaying(false);
+              setPreviewMode('rendered');
+            }}
+            className={`flex-1 flex items-center justify-center gap-1.5 py-1 rounded transition-colors cursor-pointer ${
+              previewMode === 'rendered'
+                ? 'bg-neutral-800 text-lime-400 font-semibold'
+                : 'text-neutral-400 hover:text-neutral-200'
+            }`}
+          >
+            <Film className="w-3 h-3" />
+            <span>MP4 Hasil Render</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setIsPlaying(false);
+              setPreviewMode('live');
+            }}
+            className={`flex-1 flex items-center justify-center gap-1.5 py-1 rounded transition-colors cursor-pointer ${
+              previewMode === 'live'
+                ? 'bg-neutral-800 text-lime-400 font-semibold'
+                : 'text-neutral-400 hover:text-neutral-200'
+            }`}
+          >
+            <Layers className="w-3 h-3" />
+            <span>Pratinjau Editor Live</span>
+          </button>
+        </div>
+      )}
+
+      {/* Viewport Frame */}
+      <div
+        className={`relative bg-neutral-950 border border-neutral-800 rounded-lg overflow-hidden select-none flex items-center justify-center ${aspectContainerClasses}`}
+      >
+        {activeVideoUrl && !isDemo ? (
+          <video
+            key={activeVideoUrl}
+            ref={videoRef}
+            src={activeVideoUrl}
+            muted={isMuted}
+            playsInline
+            className="w-full h-full object-cover"
+          />
+        ) : (
+          <canvas
+            ref={canvasRef}
+            width={360}
+            height={640}
+            className="w-full h-full object-cover"
+          />
+        )}
+
+        {/* Top Safe-Zone Title Overlay */}
+        <div className="absolute top-3 left-3 right-3 flex items-center justify-between text-[11px] font-mono text-neutral-300 bg-neutral-950/80 px-2.5 py-1 rounded border border-neutral-800/80 pointer-events-none">
+          <span className="truncate max-w-[180px]">{clipTitle}</span>
+          <span className="tabular-nums text-lime-400">
+            {isPlayingRenderedFile ? `MP4 · ${aspectRatio}` : `LIVE · ${aspectRatio}`}
+          </span>
+        </div>
+
+        {/* Synchronized Animated Subtitles Overlay (shown in Live Editor or Demo mode; hidden when playing burned-in MP4) */}
+        {!isPlayingRenderedFile && activeSegment && chunkWords.length > 0 && (
+          <div
+            className={`absolute left-4 right-4 ${positionClass} flex justify-center pointer-events-none transition-all duration-100`}
+          >
+            <div
+              style={{
+                backgroundColor: subtitleStyle.bgColor,
+                fontFamily: subtitleStyle.fontFamily,
+                fontSize: `${Math.max(14, Math.min(26, subtitleStyle.fontSize))}px`,
+              }}
+              className="px-3.5 py-2 rounded-md text-center leading-snug font-extrabold tracking-tight flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 border border-white/10"
+            >
+              {chunkWords.map((w, idx) => {
+                const isWordActive =
+                  subtitleStyle.karaokeEnabled &&
+                  currentTime >= w.start - 0.05 &&
+                  currentTime <= w.end + 0.08;
+                const displayWord = subtitleStyle.allCaps ? w.word.toUpperCase() : w.word;
+                return (
+                  <span
+                    key={`${w.word}-${idx}`}
+                    style={{
+                      color: isWordActive
+                        ? subtitleStyle.highlightColor
+                        : subtitleStyle.primaryColor,
+                      transform: isWordActive ? 'scale(1.06)' : 'scale(1)',
+                    }}
+                    className="inline-block transition-transform duration-75"
+                  >
+                    {displayWord}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Bottom Scrim */}
+        <div className="absolute bottom-0 inset-x-0 h-10 bg-black/50 pointer-events-none" />
+      </div>
+
+      {/* Transport Controls */}
+      <div className="w-full max-w-[380px] mt-3 bg-neutral-900 border border-neutral-800 rounded-md p-2.5">
+        {/* Scrubbing Bar */}
+        <div
+          onClick={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            const target = startTime + ratio * (endTime - startTime);
+            onTimeUpdate(target);
+            if (videoRef.current && activeVideoUrl && !isDemo) {
+              videoRef.current.currentTime = isPlayingRenderedFile
+                ? ratio * (endTime - startTime)
+                : target;
+            }
+          }}
+          className="w-full h-2 bg-neutral-800 rounded-sm overflow-hidden cursor-pointer mb-2.5 relative"
+        >
+          <div
+            style={{ width: `${clipProgress}%` }}
+            className="h-full bg-lime-400 transition-all duration-75"
+          />
+        </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={togglePlay}
+              className="p-1.5 rounded bg-lime-400 text-neutral-950 hover:bg-lime-300 transition-colors cursor-pointer"
+              title={isPlaying ? 'Jeda' : 'Putar'}
+            >
+              {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={handleRestart}
+              className="p-1.5 rounded bg-neutral-800 text-neutral-300 hover:text-white hover:bg-neutral-700 transition-colors cursor-pointer"
+              title="Ulang dari awal klip"
+            >
+              <RotateCcw className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsMuted(!isMuted)}
+              className="p-1.5 rounded bg-neutral-800 text-neutral-300 hover:text-white hover:bg-neutral-700 transition-colors cursor-pointer"
+              title={isMuted ? 'Suarakan' : 'Bisukan'}
+            >
+              {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+          </div>
+
+          <div className="text-xs font-mono tabular-nums text-neutral-300">
+            <span className="text-lime-400 font-semibold">{formatTimecode(currentTime)}</span>
+            <span className="mx-1 text-neutral-600">/</span>
+            <span>{formatTimecode(endTime)}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

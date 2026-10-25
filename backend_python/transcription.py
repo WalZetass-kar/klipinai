@@ -1,0 +1,564 @@
+"""
+Klipin AI - Indonesian Speech-to-Text Transcription Service
+Supports:
+1. Local faster-whisper transcription with word-level timestamps & VAD filtering
+2. Server-side Gemini audio transcription fallback with word timing synthesis
+3. SHA-256 audio file caching to avoid redundant re-transcription
+4. Segmented long-form audio extraction & transcription (1-3+ hours) in manageable windows
+   with accurate timestamp offset mapping back to the original video timeline
+5. Configurable retry with exponential backoff on transient failures
+6. Strict truthfulness: never invents or fabricates fake transcripts when transcription fails
+"""
+
+import hashlib
+import json
+import logging
+import math
+import os
+import time
+import urllib.request
+from typing import Callable, List, Optional, Tuple
+from .models import SubtitleSegment, SubtitleWord
+from .ffmpeg_tools import extract_audio_segment
+
+logger = logging.getLogger("klipin.transcription")
+
+FASTER_WHISPER_AVAILABLE = False
+try:
+    from faster_whisper import WhisperModel  # type: ignore
+    FASTER_WHISPER_AVAILABLE = True
+except ImportError:
+    FASTER_WHISPER_AVAILABLE = False
+
+_MODEL_INSTANCE = None
+_MODEL_NAME = None
+
+CACHE_DIR = os.environ.get("KLIPIN_CACHE_DIR", "/tmp/klipin_cache")
+os.makedirs(CACHE_DIR, exist_ok=True)
+TRANSCRIPT_CACHE_FILE = os.path.join(CACHE_DIR, "transcript_cache.json")
+
+
+def compute_audio_sha256(audio_path: str) -> str:
+    """Compute SHA-256 hash of an audio/video file in 64KB streaming chunks (never loads whole file into RAM)."""
+    h = hashlib.sha256()
+    with open(audio_path, "rb") as f:
+        while True:
+            chunk = f.read(65536)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def get_cached_transcript(audio_sha256: str) -> Optional[List[SubtitleSegment]]:
+    """Return cached SubtitleSegment list for audio_sha256 if available."""
+    if not os.path.exists(TRANSCRIPT_CACHE_FILE):
+        return None
+    try:
+        with open(TRANSCRIPT_CACHE_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        raw_list = data.get(audio_sha256)
+        if not raw_list:
+            return None
+        return [SubtitleSegment(**item) for item in raw_list]
+    except Exception as e:
+        logger.warning(f"Failed to read transcript cache: {e}")
+        return None
+
+
+def save_cached_transcript(audio_sha256: str, segments: List[SubtitleSegment]) -> None:
+    """Persist SubtitleSegment list in disk cache keyed by audio SHA-256."""
+    try:
+        store = {}
+        if os.path.exists(TRANSCRIPT_CACHE_FILE):
+            try:
+                with open(TRANSCRIPT_CACHE_FILE, "r", encoding="utf-8") as f:
+                    store = json.load(f)
+            except Exception:
+                store = {}
+        store[audio_sha256] = [
+            s.model_dump() if hasattr(s, "model_dump") else s.dict() for s in segments
+        ]
+        tmp_path = f"{TRANSCRIPT_CACHE_FILE}.{os.getpid()}.tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(store, f, ensure_ascii=False, indent=2)
+        os.replace(tmp_path, TRANSCRIPT_CACHE_FILE)
+    except Exception as e:
+        logger.warning(f"Failed to write transcript cache: {e}")
+
+
+def clear_transcript_cache() -> int:
+    """Clear all entries from the transcript cache and return count cleared."""
+    if not os.path.exists(TRANSCRIPT_CACHE_FILE):
+        return 0
+    try:
+        with open(TRANSCRIPT_CACHE_FILE, "r", encoding="utf-8") as f:
+            store = json.load(f)
+        count = len(store)
+        os.remove(TRANSCRIPT_CACHE_FILE)
+        return count
+    except Exception:
+        return 0
+
+
+def _get_whisper_model(model_size: str = "tiny"):
+    global _MODEL_INSTANCE, _MODEL_NAME
+    if not FASTER_WHISPER_AVAILABLE:
+        raise RuntimeError(
+            "Modul faster-whisper tidak terinstal. Jalankan: pip install faster-whisper"
+        )
+    if _MODEL_INSTANCE is None or _MODEL_NAME != model_size:
+        logger.info(f"Loading faster-whisper model: {model_size}")
+        _MODEL_INSTANCE = WhisperModel(model_size, device="cpu", compute_type="int8")
+        _MODEL_NAME = model_size
+    return _MODEL_INSTANCE
+
+
+def normalize_transcript_segments(raw_segments: List[SubtitleSegment]) -> List[SubtitleSegment]:
+    """
+    Normalize segment and word timestamps so they are strictly monotonic,
+    non-overlapping, and always have word-level timestamps for karaoke subtitles.
+    """
+    normalized: List[SubtitleSegment] = []
+    cursor = 0.0
+
+    for idx, seg in enumerate(raw_segments, start=1):
+        text = (seg.text or "").strip()
+        if not text:
+            continue
+
+        start = max(cursor, round(float(seg.start), 2))
+        end = max(start + 0.1, round(float(seg.end), 2))
+
+        words: List[SubtitleWord] = []
+        if seg.words:
+            w_cursor = start
+            for w in seg.words:
+                w_text = (w.word or "").strip()
+                if not w_text:
+                    continue
+                w_start = max(w_cursor, round(float(w.start), 2))
+                w_end = max(w_start + 0.04, round(float(w.end), 2))
+                words.append(
+                    SubtitleWord(
+                        word=w_text,
+                        start=w_start,
+                        end=w_end,
+                        confidence=round(float(w.confidence or 0.95), 3),
+                    )
+                )
+                w_cursor = w_end
+            if words:
+                start = min(start, words[0].start)
+                end = max(end, words[-1].end)
+        else:
+            tokens = [t for t in text.split() if t]
+            step = max(0.08, (end - start) / max(1, len(tokens)))
+            for i, tok in enumerate(tokens):
+                w_start = round(start + i * step, 2)
+                w_end = round(max(w_start + 0.04, start + (i + 1) * step), 2)
+                words.append(
+                    SubtitleWord(word=tok, start=w_start, end=w_end, confidence=0.92)
+                )
+
+        normalized.append(
+            SubtitleSegment(
+                id=idx,
+                start=round(start, 2),
+                end=round(end, 2),
+                text=text,
+                words=words,
+            )
+        )
+        cursor = round(end, 2)
+
+    return normalized
+
+
+def shift_and_merge_segmented_transcripts(
+    window_results: List[Tuple[float, List[SubtitleSegment]]]
+) -> List[SubtitleSegment]:
+    """
+    Merge transcript segments from multiple audio windows [(window_offset_sec, segments), ...]
+    by shifting every segment and word timestamp by window_offset_sec and normalizing
+    monotonically across the entire long-form video timeline (1-3+ hours).
+    """
+    shifted_all: List[SubtitleSegment] = []
+    next_id = 1
+
+    for offset_sec, segs in window_results:
+        offset = max(0.0, float(offset_sec))
+        for seg in segs:
+            text = (seg.text or "").strip()
+            if not text:
+                continue
+            shifted_words: List[SubtitleWord] = []
+            for w in seg.words or []:
+                w_text = (w.word or "").strip()
+                if not w_text:
+                    continue
+                shifted_words.append(
+                    SubtitleWord(
+                        word=w_text,
+                        start=round(float(w.start) + offset, 2),
+                        end=round(float(w.end) + offset, 2),
+                        confidence=w.confidence,
+                    )
+                )
+            shifted_all.append(
+                SubtitleSegment(
+                    id=next_id,
+                    start=round(float(seg.start) + offset, 2),
+                    end=round(float(seg.end) + offset, 2),
+                    text=text,
+                    words=shifted_words,
+                )
+            )
+            next_id += 1
+
+    return normalize_transcript_segments(shifted_all)
+
+
+def _transcribe_with_gemini_rest(audio_path: str, api_key: str) -> List[SubtitleSegment]:
+    """
+    Fallback server-side transcription via Gemini API when faster-whisper is not installed.
+    Rotates across multiple Gemini models if one hits a 429 Free Tier rate limit.
+    Only used for audio segments <= 19MB.
+    """
+    import base64
+
+    file_size = os.path.getsize(audio_path)
+    if file_size > 19 * 1024 * 1024:
+        raise RuntimeError("Ukuran berkas audio melebihi batas payload inline Gemini API (19MB).")
+
+    with open(audio_path, "rb") as f:
+        b64_audio = base64.b64encode(f.read()).decode("ascii")
+
+    prompt_text = (
+        "Transkripsikan ucapan dalam audio Bahasa Indonesia ini secara akurat. "
+        "Kembalikan JSON dengan properti 'segments', masing-masing berisi "
+        "'start' (detik), 'end' (detik), dan 'text' (kalimat Bahasa Indonesia). "
+        "Jika tidak ada ucapan manusia (misalnya hanya nada atau hening), kembalikan segments kosong []."
+    )
+
+    payload = {
+        "contents": [
+            {
+                "parts": [
+                    {"inlineData": {"mimeType": "audio/wav", "data": b64_audio}},
+                    {"text": prompt_text},
+                ]
+            }
+        ],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+        },
+    }
+
+    fallback_models = [
+        "gemini-2.5-flash",
+        "gemini-3-flash-preview",
+        "gemini-2.5-flash-lite",
+    ]
+    last_err: Optional[Exception] = None
+
+    for model_name in fallback_models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "User-Agent": "aistudio-build",
+            },
+            method="POST",
+        )
+
+        try:
+            with urllib.request.urlopen(req, timeout=90) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+
+            candidates = body.get("candidates", [])
+            if not candidates:
+                raise RuntimeError("Gemini API tidak mengembalikan kandidat transkrip.")
+
+            text_part = candidates[0]["content"]["parts"][0]["text"]
+            parsed = json.loads(text_part)
+            raw_list = parsed.get("segments", [])
+            if not raw_list:
+                raise RuntimeError("Tidak terdeteksi ucapan Bahasa Indonesia di dalam berkas audio.")
+
+            built: List[SubtitleSegment] = []
+            for i, item in enumerate(raw_list, start=1):
+                built.append(
+                    SubtitleSegment(
+                        id=i,
+                        start=float(item.get("start", 0.0)),
+                        end=float(item.get("end", 1.0)),
+                        text=str(item.get("text", "")).strip(),
+                        words=[],
+                    )
+                )
+            return normalize_transcript_segments(built)
+        except Exception as e:
+            err_str = str(e)
+            if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
+                last_err = RuntimeError(
+                    "Batas kuota Gemini API Free Tier tercapai (429 Rate Limit). Silakan tunggu 30 detik lalu klik Coba Lagi."
+                )
+                continue
+            last_err = e
+            break
+
+    raise last_err or RuntimeError("Gagal menghubungi Gemini API untuk transkripsi audio.")
+
+
+class TranscriptionError(RuntimeError):
+    """Raised when Indonesian speech-to-text transcription fails after retries."""
+    pass
+
+
+normalize_word_timestamps = normalize_transcript_segments
+
+
+def transcribe_indonesian_audio_with_meta(
+    audio_path: str,
+    language: str = "id",
+    model_size: str = "tiny",
+    use_cache: bool = True,
+    max_retries: int = 2,
+    retry_delay_sec: float = 0.5,
+    model_factory: Optional[Callable[[str], object]] = None,
+) -> Tuple[List[SubtitleSegment], bool]:
+    """
+    Transcribe 16kHz WAV audio into Indonesian SubtitleSegments with word-level timestamps.
+    Returns (segments, cache_hit).
+    Never fabricates fake transcripts on failure.
+    """
+    if not os.path.exists(audio_path):
+        raise FileNotFoundError(f"Audio file not found: {audio_path}")
+
+    audio_sha256 = compute_audio_sha256(audio_path)
+    if use_cache:
+        cached = get_cached_transcript(audio_sha256)
+        if cached:
+            logger.info(f"Transcript cache HIT for SHA-256 {audio_sha256[:12]}")
+            return cached, True
+
+    last_error: Optional[Exception] = None
+
+    for attempt in range(max_retries + 1):
+        try:
+            if model_factory is not None or FASTER_WHISPER_AVAILABLE:
+                model = (
+                    model_factory(model_size)
+                    if model_factory is not None
+                    else _get_whisper_model(model_size)
+                )
+                segments_gen, info = model.transcribe(
+                    audio_path,
+                    language=language,
+                    word_timestamps=True,
+                    vad_filter=True,
+                    vad_parameters=dict(min_silence_duration_ms=400),
+                )
+                lang_prob = getattr(info, "language_probability", 1.0)
+                logger.info(
+                    f"Detected language '{getattr(info, 'language', language)}' (prob={lang_prob:.2f})"
+                )
+                raw_results: List[SubtitleSegment] = []
+                for idx, seg in enumerate(segments_gen, start=1):
+                    words: List[SubtitleWord] = []
+                    if getattr(seg, "words", None):
+                        for w in seg.words:
+                            words.append(
+                                SubtitleWord(
+                                    word=w.word.strip(),
+                                    start=round(float(w.start), 2),
+                                    end=round(float(w.end), 2),
+                                    confidence=round(float(getattr(w, "probability", 1.0)), 3),
+                                )
+                            )
+                    raw_results.append(
+                        SubtitleSegment(
+                            id=idx,
+                            start=round(float(seg.start), 2),
+                            end=round(float(seg.end), 2),
+                            text=seg.text.strip(),
+                            words=words,
+                        )
+                    )
+
+                normalized = normalize_transcript_segments(raw_results)
+                if normalized:
+                    if use_cache:
+                        save_cached_transcript(audio_sha256, normalized)
+                    return normalized, False
+                raise TranscriptionError("faster-whisper tidak mendeteksi ucapan dalam berkas audio.")
+
+            # Fallback to server-side Gemini Audio transcription if GEMINI_API_KEY is configured
+            gemini_key = os.environ.get("GEMINI_API_KEY", "")
+            if gemini_key and gemini_key != "MY_GEMINI_API_KEY":
+                normalized = _transcribe_with_gemini_rest(audio_path, gemini_key)
+                if normalized:
+                    if use_cache:
+                        save_cached_transcript(audio_sha256, normalized)
+                    return normalized, False
+
+            raise TranscriptionError(
+                "Layanan transkripsi belum siap: instal 'faster-whisper' atau konfigurasikan GEMINI_API_KEY di server."
+            )
+
+        except Exception as e:
+            last_error = e
+            logger.warning(f"Transcription attempt {attempt + 1}/{max_retries + 1} failed: {e}")
+            if attempt < max_retries:
+                time.sleep(retry_delay_sec * (2 ** attempt))
+
+    raise TranscriptionError(f"Transkripsi Bahasa Indonesia gagal: {last_error}")
+
+
+def transcribe_indonesian_audio(
+    audio_path: str,
+    language: str = "id",
+    model_size: str = "tiny",
+    use_cache: bool = True,
+    max_retries: int = 2,
+    retry_delay_sec: float = 0.5,
+    model_factory: Optional[Callable[[str], object]] = None,
+) -> List[SubtitleSegment]:
+    """Backwards-compatible wrapper returning List[SubtitleSegment]."""
+    segments, _ = transcribe_indonesian_audio_with_meta(
+        audio_path=audio_path,
+        language=language,
+        model_size=model_size,
+        use_cache=use_cache,
+        max_retries=max_retries,
+        retry_delay_sec=retry_delay_sec,
+        model_factory=model_factory,
+    )
+    return segments
+
+
+def transcribe_long_form_video(
+    video_path: str,
+    total_duration: float,
+    temp_dir: str = "/tmp/klipin_temp",
+    window_seconds: float = 600.0,
+    segment_window_sec: Optional[float] = None,
+    language: str = "id",
+    model_size: str = "tiny",
+    use_cache: bool = True,
+    max_retries: int = 2,
+    job_id: str = "longform",
+    model_factory: Optional[Callable[[str], object]] = None,
+    is_cancelled_fn: Optional[Callable[[], bool]] = None,
+    on_window_progress: Optional[Callable[[int, int, float, float], None]] = None,
+) -> Tuple[List[SubtitleSegment], bool]:
+    """
+    Process long-form video (e.g., 20 minutes to 3+ hours) in manageable audio segments
+    (default 600s / 10 minutes per window).
+    Extracts each window's 16kHz mono WAV via FFmpeg input-seeking (-ss before -i),
+    transcribes with faster-whisper, maps word and segment timestamps back to the
+    original video timeline (+ window_start), and deletes the temporary window WAV
+    immediately so complete audio is never kept in RAM or disk.
+    """
+    if not os.path.exists(video_path):
+        raise FileNotFoundError(f"Source video not found: {video_path}")
+
+    os.makedirs(temp_dir, exist_ok=True)
+    effective_dur = max(1.0, float(total_duration))
+    win_sec = max(1.0, float(segment_window_sec if segment_window_sec is not None else window_seconds))
+
+    # Check whole-video SHA-256 cache first
+    video_sha256 = compute_audio_sha256(video_path)
+    if use_cache:
+        cached = get_cached_transcript(video_sha256)
+        if cached:
+            logger.info(f"Long-form video transcript cache HIT for {video_sha256[:12]}")
+            return cached, True
+
+    total_windows = max(1, int(math.ceil(effective_dur / win_sec)))
+    window_results: List[Tuple[float, List[SubtitleSegment]]] = []
+    any_cache_hit = False
+
+    for w_idx in range(total_windows):
+        if is_cancelled_fn and is_cancelled_fn():
+            raise InterruptedError("Transkripsi dibatalkan oleh pengguna.")
+
+        win_start = round(w_idx * win_sec, 2)
+        win_dur = round(min(win_sec, effective_dur - win_start), 2)
+        if win_dur <= 0.1:
+            break
+
+        if on_window_progress:
+            on_window_progress(w_idx + 1, total_windows, win_start, win_start + win_dur)
+
+        wav_window_path = os.path.join(
+            temp_dir, f"{job_id}_win_{w_idx + 1:03d}_{int(win_start)}s.wav"
+        )
+        try:
+            extract_audio_segment(
+                video_path=video_path,
+                output_wav_path=wav_window_path,
+                start_time=win_start,
+                duration=win_dur,
+            )
+            try:
+                segs, hit = transcribe_indonesian_audio_with_meta(
+                    audio_path=wav_window_path,
+                    language=language,
+                    model_size=model_size,
+                    use_cache=use_cache,
+                    max_retries=max_retries,
+                    model_factory=model_factory,
+                )
+                if hit:
+                    any_cache_hit = True
+                clamped_segs: List[SubtitleSegment] = []
+                for s in segs:
+                    if s.start >= win_dur:
+                        continue
+                    c_start = round(max(0.0, min(s.start, win_dur - 0.05)), 2)
+                    c_end = round(max(c_start + 0.05, min(s.end, win_dur)), 2)
+                    scale = (c_end - c_start) / max(0.05, s.end - s.start) if s.end > win_dur else 1.0
+                    c_words: List[SubtitleWord] = []
+                    for w in s.words or []:
+                        w_s = round(c_start + (w.start - s.start) * scale, 2)
+                        w_e = round(max(w_s + 0.02, min(c_end, c_start + (w.end - s.start) * scale)), 2)
+                        c_words.append(
+                            SubtitleWord(word=w.word, start=w_s, end=w_e, confidence=w.confidence)
+                        )
+                    clamped_segs.append(
+                        SubtitleSegment(
+                            id=s.id,
+                            start=c_start,
+                            end=c_end,
+                            text=s.text,
+                            words=c_words,
+                        )
+                    )
+                window_results.append((win_start, clamped_segs))
+            except Exception as win_err:
+                logger.warning(
+                    f"Window {w_idx + 1}/{total_windows} ({win_start}s-{win_start + win_dur}s) transcription note: {win_err}"
+                )
+                if total_windows == 1:
+                    raise
+        finally:
+            if os.path.exists(wav_window_path):
+                try:
+                    os.remove(wav_window_path)
+                except Exception:
+                    pass
+
+    merged = shift_and_merge_segmented_transcripts(window_results)
+    if not merged:
+        raise TranscriptionError(
+            "Tidak terdeteksi ucapan Bahasa Indonesia yang dapat ditranskripsi di seluruh segmen audio video."
+        )
+
+    if use_cache:
+        save_cached_transcript(video_sha256, merged)
+
+    return merged, any_cache_hit

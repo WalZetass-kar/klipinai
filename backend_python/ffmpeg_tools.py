@@ -1,0 +1,551 @@
+"""
+Klipin AI - FFmpeg & FFprobe Tools
+Handles video metadata extraction, audio extraction, aspect ratio reframing,
+synchronized ASS/SRT subtitle generation with word-level karaoke tags,
+and MP4 rendering with FFmpeg.
+"""
+
+import json
+import logging
+import os
+import shutil
+import subprocess
+from typing import Dict, Any, Optional, List
+from .models import VideoMetadata, VideoStreamInfo, AudioStreamInfo, SubtitleSegment, SubtitleWord
+
+logger = logging.getLogger("klipin.ffmpeg")
+
+FFMPEG_BIN = shutil.which("ffmpeg") or "/usr/bin/ffmpeg"
+FFPROBE_BIN = shutil.which("ffprobe") or "/usr/bin/ffprobe"
+
+
+def check_ffmpeg_installed() -> Dict[str, Any]:
+    """Verify FFmpeg and ffprobe binaries are reachable."""
+    has_ffmpeg = os.path.exists(FFMPEG_BIN) and os.access(FFMPEG_BIN, os.X_OK)
+    has_ffprobe = os.path.exists(FFPROBE_BIN) and os.access(FFPROBE_BIN, os.X_OK)
+    version = None
+    if has_ffmpeg:
+        try:
+            res = subprocess.run([FFMPEG_BIN, "-version"], capture_output=True, text=True, timeout=5)
+            first_line = res.stdout.splitlines()[0] if res.stdout else ""
+            version = first_line.split("Copyright")[0].strip()
+        except Exception as e:
+            logger.warning(f"Failed to get ffmpeg version: {e}")
+
+    return {
+        "ffmpeg": has_ffmpeg,
+        "ffprobe": has_ffprobe,
+        "version": version,
+        "ffmpeg_path": FFMPEG_BIN,
+        "ffprobe_path": FFPROBE_BIN,
+    }
+
+
+def probe_video(file_path: str) -> VideoMetadata:
+    """Extract metadata using ffprobe with JSON output."""
+    if not os.path.exists(file_path):
+        raise FileNotFoundError(f"Source video not found: {file_path}")
+
+    cmd = [
+        FFPROBE_BIN,
+        "-v", "quiet",
+        "-print_format", "json",
+        "-show_format",
+        "-show_streams",
+        file_path,
+    ]
+
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=15, check=True)
+        data = json.loads(proc.stdout)
+    except subprocess.CalledProcessError as e:
+        logger.error(f"ffprobe error: {e.stderr}")
+        raise RuntimeError(f"Gagal membaca metadata video dengan ffprobe: {e.stderr}")
+    except json.JSONDecodeError as e:
+        raise RuntimeError(f"Gagal mem-parse output ffprobe: {e}")
+
+    format_info = data.get("format", {})
+    streams = data.get("streams", [])
+
+    duration = float(format_info.get("duration", 0.0))
+    filesize = int(format_info.get("size", os.path.getsize(file_path)))
+    format_name = format_info.get("format_name", "unknown")
+
+    video_info = None
+    audio_info = None
+
+    for s in streams:
+        codec_type = s.get("codec_type")
+        if codec_type == "video" and video_info is None:
+            width = int(s.get("width", 0))
+            height = int(s.get("height", 0))
+
+            fps = 30.0
+            r_frame_rate = s.get("r_frame_rate", "30/1")
+            if "/" in r_frame_rate:
+                try:
+                    num, den = r_frame_rate.split("/")
+                    if float(den) > 0:
+                        fps = round(float(num) / float(den), 2)
+                except Exception:
+                    pass
+
+            v_duration = float(s.get("duration", duration))
+            video_info = VideoStreamInfo(
+                width=width,
+                height=height,
+                fps=fps,
+                duration=v_duration,
+                codec_name=s.get("codec_name", "unknown"),
+                bitrate=int(s.get("bit_rate")) if s.get("bit_rate") else None,
+            )
+        elif codec_type == "audio" and audio_info is None:
+            audio_info = AudioStreamInfo(
+                codec_name=s.get("codec_name", "unknown"),
+                sample_rate=int(s.get("sample_rate", 44100)),
+                channels=int(s.get("channels", 2)),
+                duration=float(s.get("duration", duration)),
+                bitrate=int(s.get("bit_rate")) if s.get("bit_rate") else None,
+            )
+
+    if video_info is None:
+        raise RuntimeError("Berkas tidak memiliki stream video yang valid.")
+
+    return VideoMetadata(
+        filename=os.path.basename(file_path),
+        filepath=os.path.abspath(file_path),
+        filesize_bytes=filesize,
+        format_name=format_name,
+        duration=duration,
+        video_stream=video_info,
+        audio_stream=audio_info,
+    )
+
+
+def extract_audio_segment(
+    video_path: str,
+    output_wav_path: str,
+    start_time: float = 0.0,
+    duration: Optional[float] = None,
+) -> str:
+    """
+    Extract a 16kHz mono WAV audio segment [start_time, start_time + duration]
+    using fast input-side seeking (-ss before -i) so long 1-3+ hour videos
+    are processed incrementally without keeping complete audio in RAM or disk.
+    """
+    if not os.path.exists(video_path):
+        raise FileNotFoundError(f"Video file not found: {video_path}")
+
+    os.makedirs(os.path.dirname(os.path.abspath(output_wav_path)), exist_ok=True)
+
+    cmd = [FFMPEG_BIN, "-y"]
+    if start_time > 0:
+        cmd.extend(["-ss", str(round(start_time, 3))])
+    if duration is not None and duration > 0:
+        cmd.extend(["-t", str(round(duration, 3))])
+
+    cmd.extend([
+        "-i", video_path,
+        "-vn",
+        "-acodec", "pcm_s16le",
+        "-ar", "16000",
+        "-ac", "1",
+        output_wav_path,
+    ])
+
+    try:
+        subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=600)
+    except subprocess.CalledProcessError as e:
+        logger.error(f"FFmpeg audio extraction failed: {e.stderr}")
+        raise RuntimeError(f"Gagal mengekstrak audio: {e.stderr}")
+
+    if not os.path.exists(output_wav_path) or os.path.getsize(output_wav_path) == 0:
+        raise RuntimeError("Ekstraksi audio menghasilkan berkas kosong.")
+
+    return output_wav_path
+
+
+def extract_audio(video_path: str, output_wav_path: str) -> str:
+    """
+    Extract 16kHz mono WAV audio from video for accurate speech transcription.
+    """
+    return extract_audio_segment(video_path, output_wav_path, start_time=0.0, duration=None)
+
+
+
+def hex_to_ass_bgr(hex_color: str) -> str:
+    """Convert #RRGGBB hex string into ASS &H00BBGGRR format."""
+    clean = hex_color.strip().lstrip("#")
+    if len(clean) == 6:
+        r, g, b = clean[0:2], clean[2:4], clean[4:6]
+        return f"&H00{b.upper()}{g.upper()}{r.upper()}"
+    return "&H00FFFFFF"
+
+
+def format_ass_time(seconds: float) -> str:
+    """Format seconds into ASS subtitle timestamp format: H:MM:SS.cc"""
+    clamped = max(0.0, float(seconds))
+    total_centis = int(round(clamped * 100))
+    hrs = total_centis // 360000
+    rem = total_centis % 360000
+    mins = rem // 6000
+    rem = rem % 6000
+    secs = rem // 100
+    centis = rem % 100
+    return f"{hrs}:{mins:02d}:{secs:02d}.{centis:02d}"
+
+
+def format_srt_time(seconds: float) -> str:
+    """Format seconds into SRT timestamp format: HH:MM:SS,mmm"""
+    clamped = max(0.0, float(seconds))
+    total_ms = int(round(clamped * 1000))
+    hrs = total_ms // 3600000
+    rem = total_ms % 3600000
+    mins = rem // 60000
+    rem = rem % 60000
+    secs = rem // 1000
+    ms = rem % 1000
+    return f"{hrs:02d}:{mins:02d}:{secs:02d},{ms:03d}"
+
+
+def _sanitize_ass_token(text: str) -> str:
+    return text.replace("{", "").replace("}", "").replace("\\", "").strip()
+
+
+def create_ass_subtitles(
+    subtitles: List[SubtitleSegment],
+    output_ass_path: str,
+    font_name: str = "Plus Jakarta Sans",
+    font_size: int = 48,
+    primary_color_hex: str = "#FFFFFF",
+    highlight_color_hex: str = "#A3E635",
+    position: str = "bottom",
+    all_caps: bool = True,
+    karaoke_enabled: bool = True,
+    max_words_per_line: int = 4,
+    clip_offset: float = 0.0,
+    clip_duration: Optional[float] = None,
+) -> str:
+    """
+    Generate an Advanced SubStation Alpha (.ass) file synchronized to a clip's
+    [clip_offset, clip_offset + clip_duration] window.
+    Supports word-level karaoke timing tags ({\\k<cs>}) and line chunking.
+    """
+    os.makedirs(os.path.dirname(os.path.abspath(output_ass_path)), exist_ok=True)
+
+    primary_bgr = hex_to_ass_bgr(primary_color_hex)
+    highlight_bgr = hex_to_ass_bgr(highlight_color_hex)
+
+    # Alignment: 2 = bottom center, 5 = middle center, 8 = top center
+    if position == "top":
+        alignment = 8
+        margin_v = 180
+    elif position == "middle":
+        alignment = 5
+        margin_v = 0
+    else:
+        alignment = 2
+        margin_v = 300
+
+    # In ASS karaoke, SecondaryColour is the unhighlighted color before sweep,
+    # PrimaryColour is the active/highlighted color (or vice-versa with \kf/\k).
+    style_primary = highlight_bgr if karaoke_enabled else primary_bgr
+    style_secondary = primary_bgr
+
+    header = f"""[Script Info]
+Title: Klipin AI Synchronized Subtitles
+ScriptType: v4.00+
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+PlayResX: 1080
+PlayResY: 1920
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,{font_name},{font_size},{style_primary},{style_secondary},&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,3,2,{alignment},50,50,{margin_v},1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+
+    events: List[str] = []
+    clip_end_abs = (clip_offset + clip_duration) if clip_duration is not None else float("inf")
+    chunk_size = max(1, int(max_words_per_line))
+
+    for seg in subtitles:
+        if seg.end <= clip_offset or seg.start >= clip_end_abs:
+            continue
+
+        # Gather words or synthesize word timings from segment text
+        seg_words: List[SubtitleWord] = list(seg.words or [])
+        if not seg_words:
+            tokens = seg.text.split()
+            if not tokens:
+                continue
+            step = max(0.1, (seg.end - seg.start) / len(tokens))
+            for i, tok in enumerate(tokens):
+                seg_words.append(
+                    SubtitleWord(
+                        word=tok,
+                        start=round(seg.start + i * step, 2),
+                        end=round(seg.start + (i + 1) * step, 2),
+                    )
+                )
+
+        # Filter words overlapping the clip window
+        visible_words = [
+            w for w in seg_words if w.end > clip_offset and w.start < clip_end_abs
+        ]
+        if not visible_words:
+            continue
+
+        # Group into chunks of max_words_per_line so each display line is punchy and synchronized
+        for idx in range(0, len(visible_words), chunk_size):
+            chunk = visible_words[idx : idx + chunk_size]
+            rel_start = max(0.0, chunk[0].start - clip_offset)
+            rel_end = max(rel_start + 0.08, chunk[-1].end - clip_offset)
+            if clip_duration is not None:
+                rel_end = min(clip_duration, rel_end)
+            if rel_end <= rel_start:
+                rel_end = rel_start + 0.08
+
+            start_str = format_ass_time(rel_start)
+            end_str = format_ass_time(rel_end)
+
+            if karaoke_enabled:
+                parts: List[str] = []
+                cursor = rel_start
+                for w in chunk:
+                    w_rel_start = max(cursor, w.start - clip_offset)
+                    w_rel_end = max(w_rel_start + 0.04, w.end - clip_offset)
+                    if clip_duration is not None:
+                        w_rel_end = min(clip_duration, w_rel_end)
+                    dur_cs = max(4, int(round((w_rel_end - w_rel_start) * 100)))
+                    token = _sanitize_ass_token(w.word.upper() if all_caps else w.word)
+                    if token:
+                        parts.append(f"{{\\k{dur_cs}}}{token}")
+                    cursor = w_rel_end
+                line_text = " ".join(parts)
+            else:
+                tokens = [
+                    _sanitize_ass_token(w.word.upper() if all_caps else w.word)
+                    for w in chunk
+                ]
+                line_text = " ".join(t for t in tokens if t)
+
+            if line_text:
+                events.append(
+                    f"Dialogue: 0,{start_str},{end_str},Default,,0,0,0,,{line_text}"
+                )
+
+    content = header + "\n".join(events) + "\n"
+    with open(output_ass_path, "w", encoding="utf-8") as f:
+        f.write(content)
+
+    return output_ass_path
+
+
+def create_srt_subtitles(
+    subtitles: List[SubtitleSegment],
+    output_srt_path: str,
+    all_caps: bool = False,
+    clip_offset: float = 0.0,
+    clip_duration: Optional[float] = None,
+) -> str:
+    """Generate a synchronized .srt subtitle file shifted by clip_offset."""
+    os.makedirs(os.path.dirname(os.path.abspath(output_srt_path)), exist_ok=True)
+    clip_end_abs = (clip_offset + clip_duration) if clip_duration is not None else float("inf")
+
+    blocks: List[str] = []
+    idx = 1
+    for seg in subtitles:
+        if seg.end <= clip_offset or seg.start >= clip_end_abs:
+            continue
+        rel_start = max(0.0, seg.start - clip_offset)
+        rel_end = max(rel_start + 0.1, seg.end - clip_offset)
+        if clip_duration is not None:
+            rel_end = min(clip_duration, rel_end)
+        text = seg.text.upper() if all_caps else seg.text
+        blocks.append(
+            f"{idx}\n{format_srt_time(rel_start)} --> {format_srt_time(rel_end)}\n{text.strip()}\n"
+        )
+        idx += 1
+
+    with open(output_srt_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(blocks))
+    return output_srt_path
+
+
+def render_reframe_clip(
+    source_video: str,
+    output_path: str,
+    start_time: float,
+    end_time: float,
+    aspect_ratio: str = "9:16",
+    crop_mode: str = "blur_background",
+    subtitles_ass_path: Optional[str] = None,
+) -> str:
+    """
+    Renders clip trimmed to [start_time, end_time], reframed to target aspect ratio
+    (default 1080x1920 9:16 vertical), with blurred background filling sides and
+    optional burned-in synchronized ASS subtitles.
+    """
+    if not os.path.exists(source_video):
+        raise FileNotFoundError(f"Source video file not found: {source_video}")
+
+    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+    duration = round(end_time - start_time, 3)
+    if duration <= 0:
+        raise ValueError("End time must be greater than start time")
+
+    if aspect_ratio == "9:16":
+        out_w, out_h = 1080, 1920
+    elif aspect_ratio == "1:1":
+        out_w, out_h = 1080, 1080
+    else:
+        out_w, out_h = 1920, 1080
+
+    if aspect_ratio == "9:16" and crop_mode == "blur_background":
+        filter_str = (
+            f"[0:v]scale={out_w}:{out_h}:force_original_aspect_ratio=increase,"
+            f"crop={out_w}:{out_h},boxblur=24:6[bg];"
+            f"[0:v]scale={out_w}:-2:force_original_aspect_ratio=decrease[fg];"
+            f"[bg][fg]overlay=(W-w)/2:(H-h)/2[vbase]"
+        )
+        last_v = "vbase"
+    elif aspect_ratio == "9:16" and crop_mode == "center_crop":
+        filter_str = (
+            f"[0:v]crop=ih*9/16:ih:(iw-ih*9/16)/2:0,scale={out_w}:{out_h}[vbase]"
+        )
+        last_v = "vbase"
+    else:
+        filter_str = (
+            f"[0:v]scale={out_w}:{out_h}:force_original_aspect_ratio=decrease,"
+            f"pad={out_w}:{out_h}:(ow-iw)/2:(oh-ih)/2:black[vbase]"
+        )
+        last_v = "vbase"
+
+    if subtitles_ass_path and os.path.exists(subtitles_ass_path):
+        escaped_ass = (
+            os.path.abspath(subtitles_ass_path)
+            .replace("\\", "/")
+            .replace(":", "\\:")
+            .replace("'", "\\'")
+        )
+        filter_str += f";[{last_v}]ass='{escaped_ass}'[vfinal]"
+        last_v = "vfinal"
+
+    cmd = [
+        FFMPEG_BIN,
+        "-y",
+        "-ss", str(round(start_time, 3)),
+        "-t", str(duration),
+        "-i", source_video,
+        "-filter_complex", filter_str,
+        "-map", f"[{last_v}]",
+        "-map", "0:a?",
+        "-c:v", "libx264",
+        "-preset", "fast",
+        "-crf", "22",
+        "-c:a", "aac",
+        "-b:a", "192k",
+        "-ar", "44100",
+        "-movflags", "+faststart",
+        output_path,
+    ]
+
+    logger.info(f"Rendering clip: {' '.join(cmd)}")
+    try:
+        subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=180)
+    except subprocess.CalledProcessError as e:
+        logger.error(f"FFmpeg render failed: {e.stderr}")
+        raise RuntimeError(f"Gagal me-render video klip: {e.stderr[-400:]}")
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("Render klip timeout melebihi batas waktu (180 detik)")
+
+    if not os.path.exists(output_path) or os.path.getsize(output_path) == 0:
+        raise RuntimeError("Berkas klip hasil render tidak ditemukan atau kosong")
+
+    return output_path
+
+
+def render_auto_split_segment(
+    source_video: str,
+    output_path: str,
+    start_time: float,
+    end_time: float,
+    preserve_original_format: bool = True,
+    aspect_ratio: str = "9:16",
+    crop_mode: str = "blur_background",
+    subtitles_ass_path: Optional[str] = None,
+) -> str:
+    """
+    Render a single segment for Auto Split mode.
+    By default (preserve_original_format=True, subtitles_ass_path=None), preserves the
+    original video dimensions, aspect ratio, and audio without cropping, titles,
+    transitions, or subtitles, streaming directly via FFmpeg without loading the
+    source video into memory.
+    """
+    if not os.path.exists(source_video):
+        raise FileNotFoundError(f"Source video file not found: {source_video}")
+
+    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+    duration = round(end_time - start_time, 3)
+    if duration <= 0:
+        raise ValueError("End time must be greater than start time")
+
+    if not preserve_original_format:
+        return render_reframe_clip(
+            source_video=source_video,
+            output_path=output_path,
+            start_time=start_time,
+            end_time=end_time,
+            aspect_ratio=aspect_ratio,
+            crop_mode=crop_mode,
+            subtitles_ass_path=subtitles_ass_path,
+        )
+
+    cmd = [
+        FFMPEG_BIN,
+        "-y",
+        "-ss", str(round(start_time, 3)),
+        "-t", str(duration),
+        "-i", source_video,
+    ]
+
+    if subtitles_ass_path and os.path.exists(subtitles_ass_path):
+        escaped_ass = (
+            os.path.abspath(subtitles_ass_path)
+            .replace("\\", "/")
+            .replace(":", "\\:")
+            .replace("'", "\\'")
+        )
+        cmd.extend(["-vf", f"ass='{escaped_ass}'"])
+
+    cmd.extend([
+        "-map", "0:v:0",
+        "-map", "0:a?",
+        "-c:v", "libx264",
+        "-preset", "ultrafast",
+        "-crf", "22",
+        "-pix_fmt", "yuv420p",
+        "-c:a", "aac",
+        "-b:a", "192k",
+        "-movflags", "+faststart",
+        output_path,
+    ])
+
+    logger.info(f"Rendering auto-split segment: {' '.join(cmd)}")
+    try:
+        subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=300)
+    except subprocess.CalledProcessError as e:
+        logger.error(f"FFmpeg auto-split render failed: {e.stderr}")
+        raise RuntimeError(f"Gagal me-render segmen video: {e.stderr[-400:]}")
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("Render segmen timeout melebihi batas waktu (300 detik)")
+
+    if not os.path.exists(output_path) or os.path.getsize(output_path) == 0:
+        raise RuntimeError("Berkas segmen hasil render tidak ditemukan atau kosong")
+
+    return output_path
+

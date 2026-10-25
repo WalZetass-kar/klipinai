@@ -1,0 +1,800 @@
+import React, { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Download,
+  FileText,
+  Copy,
+  Check,
+  Film,
+  ArrowLeft,
+  RefreshCw,
+  AlertCircle,
+  Layers,
+  FolderArchive,
+  BookOpen,
+  FileJson,
+  Scissors,
+  Sparkles,
+  HardDrive,
+  Trash2,
+  Share2,
+} from 'lucide-react';
+import { ClipCandidate, PageRoute, Project, SocialContentMetadata, SocialPlatform } from '../types';
+import { HelpGuide } from '../components/HelpGuide';
+import { AIContentAssistantModal } from '../components/AIContentAssistantModal';
+import { api } from '../services/api';
+
+interface ExportPageProps {
+  project: Project;
+  onRerenderClip: (projectId: string, clipId: string) => Promise<void>;
+  onRetrySegment?: (projectId: string, clipId: string) => Promise<void>;
+  onRenderAllClips: (projectId: string) => Promise<void>;
+  onDownloadZip?: (projectId: string) => Promise<{ blob: Blob; filename: string }>;
+  onDeleteSourceVideo?: (projectId: string) => Promise<void>;
+  onDeleteClipFile?: (projectId: string, clipId: string) => Promise<void>;
+  onNavigate: (route: PageRoute) => void;
+}
+
+export const ExportPage: React.FC<ExportPageProps> = ({
+  project,
+  onRerenderClip,
+  onRetrySegment,
+  onRenderAllClips,
+  onDownloadZip,
+  onDeleteSourceVideo,
+  onDeleteClipFile,
+  onNavigate,
+}) => {
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [renderingClipId, setRenderingClipId] = useState<string | null>(null);
+  const [deletingClipId, setDeletingClipId] = useState<string | null>(null);
+  const [isDeletingSource, setIsDeletingSource] = useState(false);
+  const [isBatchRendering, setIsBatchRendering] = useState(false);
+  const [isZipping, setIsZipping] = useState(false);
+  const [showHelpGuide, setShowHelpGuide] = useState(false);
+  const [showManifestModal, setShowManifestModal] = useState(false);
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [selectedClipForSocial, setSelectedClipForSocial] = useState<ClipCandidate | null>(null);
+
+  const handleApproveAndEnqueue = async (
+    metadata: SocialContentMetadata,
+    targetPlatforms: SocialPlatform[],
+    publishNow: boolean,
+    scheduledAt?: string
+  ) => {
+    if (!selectedClipForSocial) return;
+    try {
+      await api.enqueueSocialPublish({
+        projectId: project.id,
+        clipId: selectedClipForSocial.id,
+        clipTitle: selectedClipForSocial.titleId,
+        clipDuration: selectedClipForSocial.duration,
+        renderedUrl: selectedClipForSocial.renderedUrl || '',
+        downloadUrl: selectedClipForSocial.downloadUrl,
+        platforms: targetPlatforms,
+        metadata,
+        publishNow,
+        scheduledAt,
+      });
+      setSelectedClipForSocial(null);
+      setExportStatus(
+        publishNow
+          ? 'Klip dikirim untuk dipublikasikan sekarang!'
+          : 'Klip berhasil dijadwalkan ke antrean publikasi medsos!'
+      );
+    } catch (err: any) {
+      setExportStatus(`Gagal menambahkan ke antrean: ${err.message || 'Kesalahan'}`);
+    }
+  };
+
+  const isAutoSplit = project.splitMode === 'auto_split';
+
+  const handleRemoveSourceVideo = async () => {
+    if (!onDeleteSourceVideo) return;
+    setIsDeletingSource(true);
+    setExportStatus(null);
+    try {
+      await onDeleteSourceVideo(project.id);
+      setExportStatus(
+        'Berkas video sumber asli telah dihapus dari server untuk menghemat disk. Seluruh klip MP4 yang sudah di-render tetap aman dan dapat diunduh.'
+      );
+    } catch (err: any) {
+      setExportStatus(err.message || 'Gagal menghapus berkas video sumber.');
+    } finally {
+      setIsDeletingSource(false);
+    }
+  };
+
+  const handleRemoveClipMp4 = async (clip: ClipCandidate) => {
+    if (!onDeleteClipFile) return;
+    setDeletingClipId(clip.id);
+    setExportStatus(null);
+    try {
+      await onDeleteClipFile(project.id, clip.id);
+      setExportStatus(`Berkas MP4 untuk "${clip.titleId}" telah dihapus dari disk server.`);
+    } catch (err: any) {
+      setExportStatus(err.message || 'Gagal menghapus berkas MP4 klip.');
+    } finally {
+      setDeletingClipId(null);
+    }
+  };
+
+  const formatSrtTimestamp = (seconds: number) => {
+    const hrs = Math.floor(seconds / 3600);
+    const mins = Math.floor((seconds % 3600) / 60);
+    const secs = Math.floor(seconds % 60);
+    const ms = Math.floor((seconds % 1) * 1000);
+    return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(
+      secs
+    ).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
+  };
+
+  const buildSrtContent = (clip: ClipCandidate) => {
+    const relevantSegs = project.transcript.filter(
+      (s) => s.end >= clip.startTime && s.start <= clip.endTime
+    );
+
+    const srtLines = relevantSegs.map((seg, i) => {
+      const relStart = Math.max(0, seg.start - clip.startTime);
+      const relEnd = Math.min(clip.duration, Math.max(relStart + 0.4, seg.end - clip.startTime));
+      return `${i + 1}\n${formatSrtTimestamp(relStart)} --> ${formatSrtTimestamp(relEnd)}\n${
+        clip.subtitleStyle.allCaps ? seg.text.toUpperCase() : seg.text
+      }\n`;
+    });
+
+    return (
+      srtLines.join('\n') ||
+      `1\n00:00:00,000 --> ${formatSrtTimestamp(clip.duration)}\n${clip.titleId}\n`
+    );
+  };
+
+  const handleDownloadSrt = (clip: ClipCandidate) => {
+    const content = buildSrtContent(clip);
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${clip.id}_indonesia.srt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadManifestJson = () => {
+    if (!project.manifest) return;
+    const blob = new Blob([JSON.stringify(project.manifest, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${project.id}_manifest.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setExportStatus(`Manifest Auto Split (${project.manifest.segments.length} segmen) berhasil diunduh.`);
+  };
+
+  const handleBatchDownloadSrt = () => {
+    project.clips.forEach((clip, idx) => {
+      setTimeout(() => {
+        handleDownloadSrt(clip);
+      }, idx * 250);
+    });
+    setExportStatus(`Mengunduh ${project.clips.length} berkas subtitle .SRT...`);
+  };
+
+  const handleCopyCaption = (clip: ClipCandidate) => {
+    const caption = `${clip.titleId}\n\n"${clip.keyQuote}"\n\n${clip.summaryId}\n\n#klipinai #kreatorindonesia #fypindonesia #reelsindonesia #shortsindonesia`;
+    navigator.clipboard.writeText(caption);
+    setCopiedId(clip.id);
+    setTimeout(() => setCopiedId(null), 2500);
+  };
+
+  const triggerMp4Download = (downloadUrl: string, filename: string) => {
+    const a = document.createElement('a');
+    a.href = downloadUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
+  const handleRenderAndDownload = async (clip: ClipCandidate, isRetry = false) => {
+    if (project.isDemo) {
+      setExportStatus(
+        'Proyek ini adalah Sampel Demo. Untuk mengunduh hasil render MP4 dari FFmpeg, unggah berkas video asli di halaman Proyek Baru.'
+      );
+      return;
+    }
+
+    if (!isRetry && clip.isRendered && clip.downloadUrl) {
+      triggerMp4Download(clip.downloadUrl, `${clip.titleId.replace(/\s+/g, '_')}.mp4`);
+      return;
+    }
+
+    setRenderingClipId(clip.id);
+    setExportStatus(null);
+    try {
+      if (isRetry && onRetrySegment) {
+        await onRetrySegment(project.id, clip.id);
+      } else {
+        await onRerenderClip(project.id, clip.id);
+      }
+      setExportStatus(`Segmen/Klip "${clip.titleId}" selesai di-render dan siap diunduh.`);
+    } catch (err: any) {
+      setExportStatus(err.message || 'Gagal me-render klip.');
+    } finally {
+      setRenderingClipId(null);
+    }
+  };
+
+  const handleBatchRenderAndDownloadAll = async () => {
+    if (project.isDemo) {
+      setExportStatus(
+        'Mode Sampel Demo: Batch render MP4 menggunakan FFmpeg hanya tersedia untuk berkas video yang diunggah.'
+      );
+      return;
+    }
+
+    setIsBatchRendering(true);
+    setExportStatus('Menjalankan batch render FFmpeg untuk seluruh segmen/klip...');
+    try {
+      await onRenderAllClips(project.id);
+      setExportStatus(
+        `Seluruh ${project.clips.length} segmen/klip selesai di-render! Anda kini dapat mengunduh semua berkas MP4 atau bundel .ZIP.`
+      );
+    } catch (err: any) {
+      setExportStatus(err.message || 'Gagal melakukan batch render.');
+    } finally {
+      setIsBatchRendering(false);
+    }
+  };
+
+  const handleDownloadAllRenderedMp4 = () => {
+    const renderedClips = project.clips.filter(
+      (c) => c.isRendered && c.downloadUrl && !project.isDemo
+    );
+    if (renderedClips.length === 0) {
+      setExportStatus(
+        'Belum ada klip MP4 yang selesai di-render. Klik "Render Semua Klip MP4" atau "Unduh Semua Klip (.ZIP)" terlebih dahulu.'
+      );
+      return;
+    }
+    renderedClips.forEach((clip, idx) => {
+      setTimeout(() => {
+        if (clip.downloadUrl) {
+          triggerMp4Download(clip.downloadUrl, `${clip.titleId.replace(/\s+/g, '_')}.mp4`);
+        }
+      }, idx * 350);
+    });
+    setExportStatus(`Mengunduh ${renderedClips.length} berkas MP4 secara berurutan...`);
+  };
+
+  const handleDownloadZipBundle = async () => {
+    if (project.isDemo) {
+      setExportStatus(
+        'Mode Sampel Demo: Unduh bundel .ZIP berisi video MP4 hanya tersedia untuk proyek video asli. Gunakan tombol "Unduh Semua .SRT" untuk sampel demo.'
+      );
+      return;
+    }
+
+    setIsZipping(true);
+    setExportStatus(
+      'Menyiapkan arsip .ZIP di server (me-render segmen yang belum selesai & mengemas seluruh MP4 + Manifest + SRT)...'
+    );
+    try {
+      let blob: Blob;
+      let filename: string;
+      if (onDownloadZip) {
+        const res = await onDownloadZip(project.id);
+        blob = res.blob;
+        filename = res.filename;
+      } else {
+        const response = await fetch(`/api/projects/${encodeURIComponent(project.id)}/export-zip`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ renderMissing: true }),
+        });
+        if (!response.ok) {
+          const errData = await response.json().catch(() => ({}));
+          throw new Error(errData.error || `Gagal mengunduh bundel ZIP (${response.status})`);
+        }
+        const disposition = response.headers.get('content-disposition') || '';
+        const match = disposition.match(/filename="?([^"]+)"?/i);
+        filename = match?.[1] || `${project.id}_klipin_bundle.zip`;
+        blob = await response.blob();
+      }
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      setExportStatus(
+        `Berhasil mengunduh bundel "${filename}" (${(blob.size / (1024 * 1024)).toFixed(2)} MB) berisi seluruh klip MP4${project.manifest ? ', manifest.json,' : ''} & subtitle!`
+      );
+    } catch (err: any) {
+      setExportStatus(err.message || 'Gagal mengunduh arsip .ZIP.');
+    } finally {
+      setIsZipping(false);
+    }
+  };
+
+  const renderedCount = project.clips.filter(
+    (c) => c.isRendered && c.downloadUrl && !project.isDemo
+  ).length;
+
+  return (
+    <div className="max-w-6xl mx-auto px-6 py-8 space-y-6">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-neutral-800 pb-4">
+        <div className="space-y-1">
+          <button
+            type="button"
+            onClick={() => onNavigate('workspace')}
+            className="flex items-center gap-1.5 text-xs text-neutral-400 hover:text-neutral-200 mb-2 cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Kembali ke Workspace Review</span>
+          </button>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-bold text-neutral-100">
+              Hasil Pemotongan Video, Pratinjau &amp; Unduhan .ZIP
+            </h1>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-mono font-semibold bg-neutral-900 border border-lime-400/40 text-lime-400 rounded">
+              {isAutoSplit ? (
+                <>
+                  <Scissors className="w-3.5 h-3.5" />
+                  <span>Mode: Auto Split Utuh</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Mode: AI Highlight</span>
+                </>
+              )}
+            </span>
+          </div>
+
+          <p className="text-xs text-neutral-400 font-mono">
+            Proyek: {project.title} · {project.clips.length}{' '}
+            {isAutoSplit ? 'segmen berurutan' : 'klip highlight'} ·{' '}
+            {project.metadata?.duration > 0
+              ? `Durasi Sumber: ${project.metadata.duration.toFixed(1)}d · `
+              : ''}
+            {project.isDemo
+              ? 'Mode Sampel Demo'
+              : `${renderedCount}/${project.clips.length} MP4 ter-render`}
+          </p>
+        </div>
+
+        {/* Batch Export Controls */}
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowHelpGuide((v) => !v)}
+            className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-lime-400 bg-neutral-900 border border-neutral-800 rounded hover:border-lime-400/50 transition-colors cursor-pointer"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>{showHelpGuide ? 'Tutup Panduan' : 'Panduan Ekspor'}</span>
+          </button>
+
+          {project.manifest && (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowManifestModal((v) => !v)}
+                className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-neutral-200 bg-neutral-900 border border-neutral-800 rounded hover:border-neutral-700 transition-colors cursor-pointer"
+              >
+                <FileJson className="w-3.5 h-3.5 text-lime-400" />
+                <span>{showManifestModal ? 'Sembunyikan Manifest' : 'Lihat Manifest'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadManifestJson}
+                className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-neutral-200 bg-neutral-900 border border-neutral-800 rounded hover:border-neutral-700 transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-lime-400" />
+                <span>Manifest (.JSON)</span>
+              </button>
+            </>
+          )}
+
+          {(!isAutoSplit || project.transcript.length > 0) && (
+            <button
+              type="button"
+              onClick={handleBatchDownloadSrt}
+              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-neutral-200 bg-neutral-900 border border-neutral-800 rounded hover:border-neutral-700 transition-colors cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Unduh Semua .SRT ({project.clips.length})</span>
+            </button>
+          )}
+
+          {!project.isDemo && (
+            <>
+              {!project.sourceVideoDeleted && project.metadata?.filepath && onDeleteSourceVideo && (
+                <button
+                  type="button"
+                  onClick={handleRemoveSourceVideo}
+                  disabled={isDeletingSource || isBatchRendering || isZipping}
+                  className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-neutral-300 bg-neutral-900 border border-neutral-800 rounded hover:text-amber-300 hover:border-amber-500/40 disabled:opacity-50 transition-colors cursor-pointer"
+                  title="Hapus berkas video sumber asli dari server untuk menghemat disk (klip hasil render tetap tersimpan)"
+                >
+                  <HardDrive className="w-3.5 h-3.5" />
+                  <span>{isDeletingSource ? 'Menghapus...' : 'Hapus Video Sumber (Hemat Disk)'}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleBatchRenderAndDownloadAll}
+                disabled={isBatchRendering || isZipping}
+                className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-neutral-100 bg-neutral-800 border border-neutral-700 rounded hover:bg-neutral-700 disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                <Layers className={`w-3.5 h-3.5 ${isBatchRendering ? 'animate-spin' : ''}`} />
+                <span>
+                  {isBatchRendering
+                    ? 'Memproses Batch FFmpeg...'
+                    : `Render Semua MP4 (${project.clips.length})`}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadAllRenderedMp4}
+                disabled={renderedCount === 0 || isZipping}
+                className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-neutral-200 bg-neutral-900 border border-neutral-700 rounded hover:border-lime-400/50 disabled:opacity-40 transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Unduh MP4 ({renderedCount})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadZipBundle}
+                disabled={isZipping || isBatchRendering}
+                className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded hover:bg-lime-300 disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                <FolderArchive className={`w-3.5 h-3.5 ${isZipping ? 'animate-bounce' : ''}`} />
+                <span>
+                  {isZipping ? 'Mengemas Bundel .ZIP...' : 'Unduh Semua Klip (.ZIP)'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('publishing')}
+                className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-neutral-950 bg-gradient-to-r from-lime-400 to-emerald-400 rounded hover:from-lime-300 hover:to-emerald-300 transition-colors cursor-pointer shadow-sm shadow-lime-500/10"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Publishing Studio</span>
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      <AnimatePresence>
+        {showHelpGuide && (
+          <motion.div
+            key="export-help-guide"
+            initial={{ opacity: 0, height: 0, y: -8 }}
+            animate={{ opacity: 1, height: 'auto', y: 0 }}
+            exit={{ opacity: 0, height: 0, y: -8 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
+          >
+            <HelpGuide
+              defaultTab="export"
+              onClose={() => setShowHelpGuide(false)}
+              onNavigate={onNavigate}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Auto Split Manifest Viewer Drawer */}
+      <AnimatePresence>
+        {showManifestModal && project.manifest && (
+          <motion.div
+            key="manifest-drawer"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            className="overflow-hidden"
+          >
+            <div className="bg-neutral-900 border border-neutral-800 rounded-md p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-xs font-bold uppercase font-mono text-lime-400">
+                    Manifest Auto Split ({project.manifest.segments.length} Segmen Kontigu Tanpa Celah)
+                  </h2>
+                  <p className="text-[11px] font-mono text-neutral-400">
+                    Durasi Sumber: {project.manifest.source_duration}d · Target Segmen:{' '}
+                    {project.manifest.target_segment_duration}d · Penyelarasan Kalimat:{' '}
+                    {project.manifest.align_to_sentences ? 'Aktif' : 'Nonaktif'} · Format Asli:{' '}
+                    {project.manifest.preserve_original_format ? 'Ya' : 'Tidak'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDownloadManifestJson}
+                  className="px-3 py-1.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded hover:bg-lime-300 cursor-pointer"
+                >
+                  Unduh berkas manifest.json
+                </button>
+              </div>
+              <div className="max-h-56 overflow-y-auto border border-neutral-800 rounded bg-neutral-950 p-3 font-mono text-[11px] text-neutral-300">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-neutral-800 text-neutral-500">
+                      <th className="py-1 pr-3">#</th>
+                      <th className="py-1 pr-3">Mulai (d)</th>
+                      <th className="py-1 pr-3">Selesai (d)</th>
+                      <th className="py-1 pr-3">Durasi (d)</th>
+                      <th className="py-1 pr-3">Status</th>
+                      <th className="py-1">Output Path</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {project.manifest.segments.map((seg) => (
+                      <tr key={seg.index} className="border-b border-neutral-900">
+                        <td className="py-1 pr-3 text-lime-400 font-bold">#{seg.index}</td>
+                        <td className="py-1 pr-3">{seg.start_time.toFixed(2)}s</td>
+                        <td className="py-1 pr-3">{seg.end_time.toFixed(2)}s</td>
+                        <td className="py-1 pr-3">{seg.duration.toFixed(2)}s</td>
+                        <td className="py-1 pr-3">
+                          <span
+                            className={
+                              seg.status === 'completed'
+                                ? 'text-lime-400'
+                                : seg.status === 'failed'
+                                ? 'text-red-400'
+                                : 'text-amber-400'
+                            }
+                          >
+                            {seg.status}
+                          </span>
+                        </td>
+                        <td className="py-1 truncate max-w-xs text-neutral-400">
+                          {seg.output_path}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {project.isDemo && (
+        <div className="p-4 bg-neutral-900 border border-neutral-800 rounded-md flex items-start gap-3 text-xs text-neutral-300">
+          <AlertCircle className="w-4 h-4 text-lime-400 shrink-0 mt-0.5" />
+          <div>
+            <span className="font-semibold text-neutral-100">Mode Sampel Demo Aktif: </span>
+            <span>
+              Klip di bawah ini menggunakan data sampel transkrip Bahasa Indonesia. Anda dapat mengunduh berkas subtitle `.SRT` (individual maupun batch) atau menyalin caption. Untuk mengunduh video `.MP4` atau bundel `.ZIP` hasil potongan FFmpeg asli, buat proyek baru dengan mengunggah berkas video Anda.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {exportStatus && (
+        <div className="p-3.5 bg-neutral-900 border border-lime-400/50 rounded-md text-xs text-lime-300 font-mono">
+          {exportStatus}
+        </div>
+      )}
+
+      {/* Numbered Clips Grid with Individual Previews, Time Ranges, Downloads & Retries */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        {project.clips.map((clip, idx) => {
+          const isRenderingThis = renderingClipId === clip.id || isBatchRendering;
+          const sizeMb = clip.filesizeBytes
+            ? `${(clip.filesizeBytes / (1024 * 1024)).toFixed(2)} MB`
+            : null;
+          const numberLabel = String(clip.segmentIndex || idx + 1).padStart(2, '0');
+          const previewVideoSrc =
+            clip.isRendered && clip.renderedUrl
+              ? clip.renderedUrl
+              : project.videoUrl
+              ? `${project.videoUrl}#t=${clip.startTime},${clip.endTime}`
+              : '';
+          const isFailedSeg = clip.segmentStatus === 'failed';
+
+          return (
+            <div
+              key={clip.id}
+              className={`bg-neutral-900 border rounded-md p-4 flex flex-col justify-between space-y-4 ${
+                isFailedSeg ? 'border-red-500/60' : 'border-neutral-800'
+              }`}
+            >
+              <div className="space-y-3">
+                {/* Numbered Header & Time Range */}
+                <div className="flex items-center justify-between text-xs font-mono">
+                  <span className="px-2 py-0.5 bg-neutral-950 border border-neutral-800 text-lime-400 font-bold rounded">
+                    #{numberLabel} · {clip.startTime.toFixed(1)}s – {clip.endTime.toFixed(1)}s
+                  </span>
+                  <span className="text-neutral-400">
+                    {clip.duration.toFixed(1)}d {sizeMb ? `· ${sizeMb}` : ''}
+                  </span>
+                </div>
+
+                {/* Individual Inline Video Preview */}
+                {previewVideoSrc && !project.isDemo ? (
+                  <div className="relative w-full bg-neutral-950 border border-neutral-800 rounded overflow-hidden aspect-video">
+                    <video
+                      key={previewVideoSrc}
+                      src={previewVideoSrc}
+                      controls
+                      preload="metadata"
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                ) : (
+                  <div className="w-full bg-neutral-950 border border-neutral-800 rounded p-4 text-center text-xs text-neutral-500 font-mono">
+                    {project.isDemo
+                      ? 'Pratinjau MP4 tersedia untuk video unggahan asli'
+                      : 'Klik Render / Retry untuk membuat pratinjau MP4'}
+                  </div>
+                )}
+
+                <h3 className="text-sm font-bold text-neutral-100 leading-snug">
+                  {clip.titleId}
+                </h3>
+
+                <p className="text-xs text-neutral-400 line-clamp-2">{clip.summaryId}</p>
+
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums text-neutral-400">
+                  <span>
+                    Rasio: {clip.aspectRatio === 'original' ? 'Asli (Tanpa Crop)' : clip.aspectRatio}
+                  </span>
+                  {!isAutoSplit && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>Hook {clip.hookScore}/100</span>
+                    </>
+                  )}
+                  {isFailedSeg && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-red-400">Gagal Render</span>
+                    </>
+                  )}
+                </div>
+
+                {clip.segmentError && (
+                  <p className="text-[11px] font-mono text-red-300 bg-red-950/40 border border-red-800/60 rounded p-2">
+                    {clip.segmentError}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-2 pt-3 border-t border-neutral-800">
+                {clip.isRendered && clip.downloadUrl && !project.isDemo ? (
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={clip.downloadUrl}
+                      download={`${clip.titleId.replace(/\s+/g, '_')}.mp4`}
+                      className="flex-1 flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded hover:bg-lime-300 transition-colors"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Unduh MP4 (#{numberLabel})</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => handleRenderAndDownload(clip, true)}
+                      disabled={isRenderingThis}
+                      title="Render ulang segmen ini"
+                      className="px-2.5 py-2 text-xs font-medium text-neutral-200 bg-neutral-950 border border-neutral-800 rounded hover:border-neutral-700 disabled:opacity-50 cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${isRenderingThis ? 'animate-spin' : ''}`} />
+                    </button>
+                    {onDeleteClipFile && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveClipMp4(clip)}
+                        disabled={deletingClipId === clip.id || isRenderingThis}
+                        title="Hapus berkas MP4 klip ini dari penyimpanan server"
+                        className="px-2.5 py-2 text-xs font-medium text-neutral-400 bg-neutral-950 border border-neutral-800 rounded hover:text-red-400 hover:border-red-500/40 disabled:opacity-50 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleRenderAndDownload(clip, true)}
+                    disabled={isRenderingThis}
+                    className="w-full flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded hover:bg-lime-300 disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    {isRenderingThis ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        <span>Me-render FFmpeg...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Film className="w-3.5 h-3.5" />
+                        <span>
+                          {project.isDemo
+                            ? 'Unduh MP4 (Khusus Video Asli)'
+                            : isFailedSeg
+                            ? `Coba Lagi Segmen #${numberLabel} (Retry)`
+                            : `Render & Unduh MP4 (#${numberLabel})`}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                )}
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadSrt(clip)}
+                      className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-200 bg-neutral-950 border border-neutral-800 rounded hover:border-neutral-700 transition-colors cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Unduh .SRT</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleCopyCaption(clip)}
+                      className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-200 bg-neutral-950 border border-neutral-800 rounded hover:border-neutral-700 transition-colors cursor-pointer"
+                    >
+                      {copiedId === clip.id ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-lime-400" />
+                          <span className="text-lime-400">Tersalin</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Salin Info</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedClipForSocial(clip)}
+                    className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-neutral-950 bg-gradient-to-r from-lime-400 to-emerald-400 rounded hover:from-lime-300 hover:to-emerald-300 transition-colors cursor-pointer shadow-sm shadow-lime-500/10"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-neutral-950" />
+                    <span>AI Social Studio (IG, TikTok, Shorts)</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {selectedClipForSocial && (
+          <AIContentAssistantModal
+            clip={selectedClipForSocial}
+            transcriptText={
+              (project.transcript || [])
+                .filter(
+                  (s) =>
+                    s.end >= selectedClipForSocial.startTime &&
+                    s.start <= selectedClipForSocial.endTime
+                )
+                .map((s) => s.text)
+                .join(' ') || selectedClipForSocial.titleId
+            }
+            isOpen={Boolean(selectedClipForSocial)}
+            onClose={() => setSelectedClipForSocial(null)}
+            onApproveAndEnqueue={handleApproveAndEnqueue}
+          />
+        )}
+      </div>
+    );
+  };

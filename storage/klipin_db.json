@@ -1,0 +1,17 @@
+{
+  "projects": [],
+  "settings": {
+    "pythonBackendUrl": "http://127.0.0.1:8085",
+    "defaultAspectRatio": "9:16",
+    "defaultSubtitlePreset": "electric_lime",
+    "defaultFontFamily": "Plus Jakarta Sans",
+    "defaultPrimaryColor": "#FFFFFF",
+    "defaultHighlightColor": "#A3E635",
+    "defaultLanguage": "id",
+    "outputResolution": "1080p",
+    "demoModeEnabled": true,
+    "chunkSizeMb": 8
+  },
+  "socialAccounts": [],
+  "publishingQueue": []
+}

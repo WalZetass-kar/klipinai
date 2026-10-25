@@ -1,0 +1,324 @@
+/**
+ * Klipin AI - Core TypeScript Definitions & API Contracts
+ */
+
+export type AspectRatio = '9:16' | '1:1' | '16:9' | 'original';
+
+export type SplitMode = 'auto_split' | 'ai_highlight';
+
+export type JobStage =
+  | 'queued'
+  | 'transcribing'
+  | 'analyzing'
+  | 'rendering'
+  | 'completed'
+  | 'failed'
+  | 'cancelled';
+
+export type PageRoute =
+  | 'dashboard'
+  | 'new-project'
+  | 'processing'
+  | 'workspace'
+  | 'export'
+  | 'publishing'
+  | 'settings';
+
+export type SocialPlatform = 'instagram' | 'tiktok' | 'youtube';
+
+export type ContentStyle = 'casual' | 'educational' | 'professional' | 'engaging';
+
+export interface SocialContentMetadata {
+  titles: [string, string, string];
+  selectedTitle: string;
+  instagramCaption: string;
+  tiktokCaption: string;
+  youtubeTitle: string;
+  youtubeDescription: string;
+  youtubeTags: string[];
+  hashtags: string[];
+  callToAction: string;
+  coverText: string;
+  coverTimestamp: number;
+  style: ContentStyle;
+  approvedByUser: boolean;
+  generatedBy?: 'gemini' | 'rule-based';
+}
+
+export interface SocialAccount {
+  id: string;
+  platform: SocialPlatform;
+  accountName: string;
+  accountHandle: string;
+  avatarUrl?: string;
+  connected: boolean;
+  connectedAt?: string;
+  expiresAt?: string;
+  accountType?: string;
+  error?: string;
+  requiredScopes?: string[];
+  grantedScopes?: string[];
+}
+
+export type SocialPublishStatus =
+  | 'queued'
+  | 'scheduled'
+  | 'uploading'
+  | 'processing'
+  | 'published'
+  | 'failed'
+  | 'cancelled';
+
+export interface PublishingJob {
+  id: string;
+  projectId: string;
+  clipId: string;
+  clipTitle: string;
+  clipDuration: number;
+  renderedUrl: string;
+  downloadUrl?: string;
+  platform: SocialPlatform;
+  accountId: string;
+  accountName: string;
+  accountHandle?: string;
+  status: SocialPublishStatus;
+  metadata: SocialContentMetadata;
+  coverTimestamp: number;
+  scheduledAt?: string; // ISO 8601 with timezone (Asia/Jakarta)
+  publishedAt?: string;
+  platformPostId?: string;
+  platformPostUrl?: string;
+  remoteContainerId?: string;
+  retryCount: number;
+  maxRetries: number;
+  errorDetails?: string;
+  idempotencyKey: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlatformSetupChecklist {
+  platform: SocialPlatform;
+  name: string;
+  configured: boolean;
+  connected: boolean;
+  account?: SocialAccount;
+  portalUrl: string;
+  requiredScopes: string[];
+  callbackUrlDev: string;
+  callbackUrlProd: string;
+  missingEnvVars: string[];
+  prerequisites: string[];
+}
+
+export interface TranscriptWord {
+  word: string;
+  start: number;
+  end: number;
+  confidence?: number;
+}
+
+export interface TranscriptSegment {
+  id: number;
+  start: number;
+  end: number;
+  text: string;
+  words: TranscriptWord[];
+}
+
+export interface VideoMetadata {
+  filename: string;
+  filepath: string;
+  filesizeBytes: number;
+  formatName: string;
+  duration: number;
+  width: number;
+  height: number;
+  fps: number;
+  videoCodec: string;
+  audioCodec: string;
+  channels: number;
+  sampleRate: number;
+  sha256?: string;
+}
+
+export type SubtitlePresetId =
+  | 'electric_lime'
+  | 'yellow_bold'
+  | 'classic_white'
+  | 'clean_box'
+  | 'minimal_dark';
+
+export interface SubtitleStyle {
+  presetName: SubtitlePresetId;
+  fontFamily: string;
+  fontSize: number;
+  primaryColor: string;
+  highlightColor: string;
+  bgColor: string;
+  position: 'bottom' | 'middle' | 'top';
+  allCaps: boolean;
+  karaokeEnabled: boolean;
+  maxWordsPerLine: number;
+}
+
+export interface SplitManifestEntry {
+  index: number;
+  start_time: number;
+  end_time: number;
+  duration: number;
+  output_path: string;
+  rendered_url?: string;
+  download_url?: string;
+  status: 'pending' | 'rendering' | 'completed' | 'failed';
+  error?: string;
+  filesize_bytes?: number;
+}
+
+export interface SplitManifest {
+  job_id: string;
+  split_mode: SplitMode;
+  source_duration: number;
+  target_segment_duration: number;
+  align_to_sentences: boolean;
+  preserve_original_format: boolean;
+  estimated_segment_count: number;
+  segments: SplitManifestEntry[];
+}
+
+export interface ClipCandidate {
+  id: string;
+  segmentIndex?: number;
+  startTime: number;
+  endTime: number;
+  duration: number;
+  hookScore: number;
+  relevanceScore: number;
+  completenessScore: number;
+  standaloneScore: number;
+  titleId: string;
+  summaryId: string;
+  keyQuote: string;
+  aspectRatio: AspectRatio;
+  preserveOriginalFormat?: boolean;
+  burnSubtitles?: boolean;
+  subtitleStyle: SubtitleStyle;
+  rankingSource?: 'deterministic' | 'gemini';
+  renderedUrl?: string;
+  downloadUrl?: string;
+  isRendered: boolean;
+  segmentStatus?: 'pending' | 'rendering' | 'completed' | 'failed';
+  segmentError?: string;
+  retryCount?: number;
+  filesizeBytes?: number;
+}
+
+export interface Project {
+  id: string;
+  title: string;
+  isDemo?: boolean;
+  splitMode?: SplitMode;
+  sourceType: 'upload' | 'url' | 'demo';
+  sourceUrl?: string;
+  sourceFilename: string;
+  videoUrl: string;
+  sourceVideoDeleted?: boolean;
+  metadata: VideoMetadata;
+  targetAspectRatio: AspectRatio;
+  targetDurationRange: '15-30' | '30-60' | '60-90';
+  minDurationSeconds?: number;
+  maxDurationSeconds?: number;
+  targetSegmentDuration?: number;
+  alignToSentences?: boolean;
+  preserveOriginalFormat?: boolean;
+  burnSubtitles?: boolean;
+  estimatedSegmentCount?: number;
+  manifest?: SplitManifest;
+  status: JobStage;
+  progress: number;
+  currentStage: string;
+  stageDetail?: string;
+  stageStartedAt?: string;
+  estimatedRemainingSeconds?: number;
+  retryCount?: number;
+  transcriptCached?: boolean;
+  rankingSource?: 'deterministic' | 'gemini';
+  logs: string[];
+  errorMessage?: string;
+  createdAt: string;
+  updatedAt: string;
+  transcript: TranscriptSegment[];
+  clips: ClipCandidate[];
+  activeClipId?: string;
+}
+
+export interface AppSettings {
+  pythonBackendUrl: string;
+  defaultAspectRatio: AspectRatio;
+  defaultSubtitlePreset: SubtitlePresetId;
+  defaultFontFamily: string;
+  defaultPrimaryColor: string;
+  defaultHighlightColor: string;
+  defaultLanguage: 'id';
+  outputResolution: '1080p' | '720p';
+  demoModeEnabled: boolean;
+  youtubeCookiesTxt?: string;
+  youtubeProxyUrl?: string;
+  chunkSizeMb?: number;
+}
+
+export interface StorageConfigInfo {
+  configuredMaxUploadBytes: number;
+  configuredMaxUploadGb: number;
+  effectiveMaxUploadBytes: number;
+  effectiveMaxUploadGb: number;
+  chunkSizeBytes: number;
+  freeDiskBytes: number;
+  freeDiskGb: number;
+  totalDiskBytes: number;
+  totalDiskGb: number;
+  usedStorageBytes: number;
+  uploadsBytes: number;
+  uploadsStorageBytes: number;
+  clipsBytes: number;
+  clipsStorageBytes: number;
+  tempBytes: number;
+  tempStorageBytes: number;
+  activeUploadSessions: number;
+  maxConcurrentJobs: number;
+  activeJobsCount: number;
+  activeJobs: number;
+  queuedJobsCount: number;
+  queuedJobs: number;
+  supportedDurationHours: number;
+}
+
+export interface UploadSessionStatus {
+  uploadId: string;
+  filename: string;
+  totalBytes: number;
+  chunkSizeBytes: number;
+  totalChunks: number;
+  receivedChunks: number[];
+  completedChunks?: number[];
+  missingChunks: number[];
+  accumulatedBytes: number;
+  resumed?: boolean;
+  status: 'uploading' | 'completed' | 'cancelled';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BackendHealth {
+  connected: boolean;
+  pythonServiceReachable: boolean;
+  fasterWhisperAvailable?: boolean;
+  localFfmpegAvailable: boolean;
+  ffprobeAvailable: boolean;
+  ffmpegVersion?: string;
+  pythonBackendUrl: string;
+  geminiConfigured: boolean;
+  tempStorageBytes: number;
+  storageConfig?: StorageConfigInfo;
+  message: string;
+}

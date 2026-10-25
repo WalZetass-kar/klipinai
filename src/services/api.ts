@@ -1,0 +1,937 @@
+/**
+ * Klipin AI - Typed API Client with Resumable Chunked Large File Upload (up to 10 GB)
+ */
+
+import {
+  AppSettings,
+  AspectRatio,
+  BackendHealth,
+  ClipCandidate,
+  ContentStyle,
+  PlatformSetupChecklist,
+  Project,
+  PublishingJob,
+  SocialAccount,
+  SocialContentMetadata,
+  SocialPlatform,
+  SplitManifest,
+  SplitMode,
+  StorageConfigInfo,
+  SubtitlePresetId,
+  TranscriptSegment,
+  UploadSessionStatus,
+} from '../types';
+
+export interface ProjectCreationOptions {
+  splitMode?: SplitMode;
+  targetSegmentDuration?: number;
+  alignToSentences?: boolean;
+  preserveOriginalFormat?: boolean;
+  burnSubtitles?: boolean;
+  minDurationSeconds?: number;
+  maxDurationSeconds?: number;
+}
+
+export interface UploadProgressInfo {
+  percent: number;
+  uploadedBytes: number;
+  totalBytes: number;
+  currentChunk: number;
+  totalChunks: number;
+  chunkSizeMb: number;
+  speedBps: number;
+  etaSeconds: number | null;
+  resumedFromChunk: number;
+  isPaused: boolean;
+  retryAttempt: number;
+  uploadId: string;
+}
+
+export interface UploadControlHandle {
+  pause: () => void;
+  resume: () => void;
+  cancel: () => Promise<void>;
+  isPaused: () => boolean;
+  isCancelled: () => boolean;
+  getUploadId: () => string;
+}
+
+function formatFileReadError(err: any, filename: string): Error {
+  const name = String(err?.name || '');
+  const msg = String(err?.message || '');
+  if (
+    name === 'NotReadableError' ||
+    msg.toLowerCase().includes('could not be read') ||
+    msg.toLowerCase().includes('permission problems')
+  ) {
+    return new Error(
+      `Izin baca berkas "${filename}" telah kedaluwarsa di browser (NotReadableError). Hal ini biasanya terjadi jika berkas dipilih dari penyimpanan Cloud atau aplikasi berpindah tab terlalu lama. Silakan klik "Ganti berkas video" lalu pilih kembali berkas dari penyimpanan lokal perangkat Anda.`
+    );
+  }
+  return err instanceof Error ? err : new Error(msg || 'Gagal membaca berkas video.');
+}
+
+function getFileSessionKey(file: File, chunkSizeBytes: number): string {
+  return `klipin_upload_v2_${file.name}_${file.size}_${file.lastModified}_${chunkSizeBytes}`;
+}
+
+export class ApiClient {
+  private baseUrl: string;
+
+  constructor(baseUrl = '') {
+    this.baseUrl = baseUrl;
+  }
+
+  async checkBackendHealth(): Promise<BackendHealth> {
+    const res = await fetch(`${this.baseUrl}/api/backend-health`);
+    if (!res.ok) {
+      throw new Error(`Gagal memeriksa status backend (${res.status})`);
+    }
+    return res.json();
+  }
+
+  async getStorageStatus(): Promise<StorageConfigInfo> {
+    const res = await fetch(`${this.baseUrl}/api/storage/status`);
+    if (!res.ok) {
+      throw new Error(`Gagal memuat status penyimpanan (${res.status})`);
+    }
+    return res.json();
+  }
+
+  async listProjects(): Promise<Project[]> {
+    const res = await fetch(`${this.baseUrl}/api/projects`);
+    if (!res.ok) {
+      throw new Error('Gagal memuat daftar proyek');
+    }
+    return res.json();
+  }
+
+  async getProject(projectId: string): Promise<Project> {
+    const res = await fetch(`${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'Proyek tidak ditemukan' }));
+      throw new Error(err.error || 'Gagal memuat proyek');
+    }
+    return res.json();
+  }
+
+  async planAutoSplit(params: {
+    sourceDuration: number;
+    targetSegmentDuration: number;
+    alignToSentences?: boolean;
+    preserveOriginalFormat?: boolean;
+    segments?: TranscriptSegment[];
+  }): Promise<SplitManifest> {
+    const res = await fetch(`${this.baseUrl}/api/auto-split/plan`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Gagal menghitung estimasi segmen Auto Split');
+    }
+    return data;
+  }
+
+  async getProjectManifest(projectId: string): Promise<SplitManifest> {
+    const res = await fetch(
+      `${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/manifest`
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Manifest belum tersedia');
+    }
+    return data;
+  }
+
+  async initUploadSession(params: {
+    uploadId?: string;
+    filename: string;
+    totalSizeBytes: number;
+    chunkSizeBytes: number;
+    mimeType?: string;
+  }): Promise<UploadSessionStatus> {
+    const res = await fetch(`${this.baseUrl}/api/uploads/init`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Gagal menginisialisasi sesi unggahan (${res.status})`);
+    }
+    return data;
+  }
+
+  async getUploadSessionStatus(uploadId: string): Promise<UploadSessionStatus> {
+    const res = await fetch(`${this.baseUrl}/api/uploads/${encodeURIComponent(uploadId)}/status`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Sesi unggahan tidak ditemukan (${res.status})`);
+    }
+    return data;
+  }
+
+  async cancelUploadSession(uploadId: string): Promise<{ freedBytes: number }> {
+    const res = await fetch(`${this.baseUrl}/api/uploads/${encodeURIComponent(uploadId)}`, {
+      method: 'DELETE',
+    });
+    const data = await res.json().catch(() => ({ freedBytes: 0 }));
+    return data;
+  }
+
+  async uploadVideoProject(
+    params: {
+      file: File;
+      title: string;
+      targetAspectRatio: AspectRatio;
+      targetDurationRange: '15-30' | '30-60' | '60-90';
+      subtitlePreset: SubtitlePresetId;
+      chunkSizeMb?: number;
+      onControlReady?: (handle: UploadControlHandle) => void;
+      onProgress?: (info: UploadProgressInfo) => void;
+    } & ProjectCreationOptions
+  ): Promise<Project> {
+    const configuredChunkMb = Math.min(16, Math.max(1, params.chunkSizeMb || 8));
+    const CHUNK_SIZE = configuredChunkMb * 1024 * 1024; // Default 8 MB per chunk (configurable 8-16 MB)
+    const totalBytes = params.file.size;
+
+    if (totalBytes <= 0) {
+      throw new Error('Berkas video kosong (0 byte).');
+    }
+
+    // Eagerly verify that the browser holds read permission on the first 64 bytes only (never loads full file in memory)
+    try {
+      await params.file.slice(0, Math.min(64, totalBytes)).arrayBuffer();
+    } catch (readErr: any) {
+      throw formatFileReadError(readErr, params.file.name);
+    }
+
+    const sessionKey = getFileSessionKey(params.file, CHUNK_SIZE);
+    let savedUploadId: string | undefined;
+    try {
+      savedUploadId = sessionStorage.getItem(sessionKey) || undefined;
+    } catch {}
+
+    // Initialize or resume upload session on the backend (also validates disk space & max upload limit)
+    const session = await this.initUploadSession({
+      uploadId: savedUploadId,
+      filename: params.file.name,
+      totalSizeBytes: totalBytes,
+      chunkSizeBytes: CHUNK_SIZE,
+      mimeType: params.file.type || 'video/mp4',
+    });
+
+    const uploadId = session.uploadId;
+    const totalChunks = Math.max(1, session.totalChunks || Math.ceil(totalBytes / CHUNK_SIZE));
+    const completedSet = new Set<number>(session.completedChunks || []);
+    const resumedFromChunk = completedSet.size;
+
+    try {
+      sessionStorage.setItem(sessionKey, uploadId);
+    } catch {}
+
+    let paused = false;
+    let cancelled = false;
+    let activeAbortController: AbortController | null = null;
+    let resumeResolvers: Array<() => void> = [];
+
+    const notifyWaiters = () => {
+      const resolvers = resumeResolvers;
+      resumeResolvers = [];
+      resolvers.forEach((r) => r());
+    };
+
+    const waitIfPaused = async () => {
+      while (paused && !cancelled) {
+        await new Promise<void>((resolve) => {
+          resumeResolvers.push(resolve);
+        });
+      }
+      if (cancelled) {
+        throw new Error('Unggahan dibatalkan oleh pengguna.');
+      }
+    };
+
+    let currentUploadedBytes = 0;
+    for (const doneIdx of completedSet) {
+      const s = doneIdx * CHUNK_SIZE;
+      const e = Math.min(totalBytes, s + CHUNK_SIZE);
+      currentUploadedBytes += Math.max(0, e - s);
+    }
+
+    let currentChunkIndex = resumedFromChunk;
+    let lastSpeedBps = 0;
+    let sessionBytesSent = 0;
+    let sessionActiveMs = 0;
+
+    const emitProgress = (retryAttempt = 0) => {
+      const pct = Math.min(99, Math.round((currentUploadedBytes / totalBytes) * 100));
+      const remainingBytes = Math.max(0, totalBytes - currentUploadedBytes);
+      const etaSeconds =
+        lastSpeedBps > 0 ? Math.max(1, Math.round(remainingBytes / lastSpeedBps)) : null;
+
+      params.onProgress?.({
+        percent: pct,
+        uploadedBytes: currentUploadedBytes,
+        totalBytes,
+        currentChunk: currentChunkIndex,
+        totalChunks,
+        chunkSizeMb: configuredChunkMb,
+        speedBps: lastSpeedBps,
+        etaSeconds,
+        resumedFromChunk,
+        isPaused: paused,
+        retryAttempt,
+        uploadId,
+      });
+    };
+
+    const controlHandle: UploadControlHandle = {
+      pause: () => {
+        if (!paused && !cancelled) {
+          paused = true;
+          if (activeAbortController) {
+            activeAbortController.abort('PAUSED');
+          }
+          emitProgress(0);
+        }
+      },
+      resume: () => {
+        if (paused && !cancelled) {
+          paused = false;
+          notifyWaiters();
+          emitProgress(0);
+        }
+      },
+      cancel: async () => {
+        if (!cancelled) {
+          cancelled = true;
+          paused = false;
+          if (activeAbortController) {
+            activeAbortController.abort('CANCELLED');
+          }
+          notifyWaiters();
+          try {
+            sessionStorage.removeItem(sessionKey);
+          } catch {}
+          await this.cancelUploadSession(uploadId).catch(() => {});
+        }
+      },
+      isPaused: () => paused,
+      isCancelled: () => cancelled,
+      getUploadId: () => uploadId,
+    };
+
+    params.onControlReady?.(controlHandle);
+    emitProgress(0);
+
+    const arrayBufferToBase64 = (buf: ArrayBuffer): string => {
+      const bytes = new Uint8Array(buf);
+      let binary = '';
+      const step = 0x8000;
+      for (let i = 0; i < bytes.length; i += step) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + step));
+      }
+      return btoa(binary);
+    };
+
+    for (let idx = 0; idx < totalChunks; idx++) {
+      if (completedSet.has(idx)) {
+        continue;
+      }
+
+      await waitIfPaused();
+
+      const start = idx * CHUNK_SIZE;
+      const end = Math.min(totalBytes, start + CHUNK_SIZE);
+      const chunkByteLen = end - start;
+
+      // Read ONLY the active chunk slice into memory right before sending (keeps memory footprint <= 8-16 MB)
+      let chunkArrayBuffer: ArrayBuffer;
+      try {
+        chunkArrayBuffer = await params.file.slice(start, end).arrayBuffer();
+      } catch (sliceErr: any) {
+        throw formatFileReadError(sliceErr, params.file.name);
+      }
+
+      const memoryChunkBlob = new Blob([chunkArrayBuffer], {
+        type: params.file.type || 'video/mp4',
+      });
+
+      const query = new URLSearchParams({
+        uploadId,
+        chunkIndex: String(idx),
+        totalChunks: String(totalChunks),
+        chunkSizeBytes: String(CHUNK_SIZE),
+        totalSizeBytes: String(totalBytes),
+        filename: params.file.name,
+      });
+
+      let chunkSuccess = false;
+      let lastChunkError: Error | null = null;
+
+      for (let attempt = 0; attempt < 4; attempt++) {
+        await waitIfPaused();
+
+        if (attempt > 0) {
+          emitProgress(attempt);
+        }
+
+        const chunkStartWall = performance.now();
+        activeAbortController = new AbortController();
+
+        try {
+          let chunkRes: Response;
+          if (attempt < 3) {
+            const chunkForm = new FormData();
+            chunkForm.append('uploadId', uploadId);
+            chunkForm.append('chunkIndex', String(idx));
+            chunkForm.append('totalChunks', String(totalChunks));
+            chunkForm.append('chunkSizeBytes', String(CHUNK_SIZE));
+            chunkForm.append('totalSizeBytes', String(totalBytes));
+            chunkForm.append('filename', params.file.name);
+            chunkForm.append('chunk', memoryChunkBlob, params.file.name);
+
+            chunkRes = await fetch(
+              `${this.baseUrl}/api/projects/upload-chunk?${query.toString()}`,
+              {
+                method: 'POST',
+                body: chunkForm,
+                signal: activeAbortController.signal,
+              }
+            );
+          } else {
+            // Fallback attempt 4: base64 JSON payload if reverse-proxy resets binary multipart streams
+            const chunkBase64 = arrayBufferToBase64(chunkArrayBuffer);
+            chunkRes = await fetch(
+              `${this.baseUrl}/api/projects/upload-chunk?${query.toString()}`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  uploadId,
+                  chunkIndex: idx,
+                  totalChunks,
+                  chunkSizeBytes: CHUNK_SIZE,
+                  totalSizeBytes: totalBytes,
+                  filename: params.file.name,
+                  chunkBase64,
+                }),
+                signal: activeAbortController.signal,
+              }
+            );
+          }
+
+          const chunkData = await chunkRes.json().catch(() => ({}));
+          if (!chunkRes.ok) {
+            throw new Error(
+              chunkData.error ||
+                `Gagal mengunggah bagian ${idx + 1}/${totalChunks} (Status ${chunkRes.status})`
+            );
+          }
+
+          const elapsedMs = Math.max(10, performance.now() - chunkStartWall);
+          sessionBytesSent += chunkByteLen;
+          sessionActiveMs += elapsedMs;
+          lastSpeedBps = Math.round((sessionBytesSent / sessionActiveMs) * 1000);
+
+          chunkSuccess = true;
+          break;
+        } catch (err: any) {
+          if (cancelled) {
+            throw new Error('Unggahan dibatalkan oleh pengguna.');
+          }
+          if (paused || err?.name === 'AbortError') {
+            // User paused mid-chunk; wait until resumed and retry the same chunk without counting as failure
+            await waitIfPaused();
+            attempt--;
+            continue;
+          }
+          lastChunkError = err instanceof Error ? err : new Error(String(err));
+          if (attempt < 3) {
+            await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+          }
+        } finally {
+          activeAbortController = null;
+        }
+      }
+
+      if (!chunkSuccess) {
+        throw new Error(
+          lastChunkError?.message ||
+            `Gagal mengunggah bagian ${idx + 1}/${totalChunks}. Anda dapat menekan tombol Unggah lagi untuk melanjutkan dari bagian terakhir.`
+        );
+      }
+
+      completedSet.add(idx);
+      currentUploadedBytes = Math.min(totalBytes, currentUploadedBytes + chunkByteLen);
+      currentChunkIndex = completedSet.size;
+      emitProgress(0);
+    }
+
+    await waitIfPaused();
+
+    const completeRes = await fetch(`${this.baseUrl}/api/projects/upload-complete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        uploadId,
+        filename: params.file.name,
+        title: params.title,
+        targetAspectRatio: params.targetAspectRatio,
+        targetDurationRange: params.targetDurationRange,
+        subtitlePreset: params.subtitlePreset,
+        splitMode: params.splitMode ?? 'ai_highlight',
+        targetSegmentDuration: params.targetSegmentDuration ?? 30,
+        alignToSentences: params.alignToSentences ?? false,
+        preserveOriginalFormat: params.preserveOriginalFormat ?? true,
+        burnSubtitles: params.burnSubtitles ?? false,
+        minDurationSeconds: params.minDurationSeconds,
+        maxDurationSeconds: params.maxDurationSeconds,
+      }),
+    });
+
+    const completeData = await completeRes.json().catch(() => ({}));
+    if (!completeRes.ok) {
+      throw new Error(
+        completeData.error || `Gagal menyelesaikan penggabungan berkas video (${completeRes.status})`
+      );
+    }
+
+    try {
+      sessionStorage.removeItem(sessionKey);
+    } catch {}
+
+    params.onProgress?.({
+      percent: 100,
+      uploadedBytes: totalBytes,
+      totalBytes,
+      currentChunk: totalChunks,
+      totalChunks,
+      chunkSizeMb: configuredChunkMb,
+      speedBps: lastSpeedBps,
+      etaSeconds: 0,
+      resumedFromChunk,
+      isPaused: false,
+      retryAttempt: 0,
+      uploadId,
+    });
+
+    return completeData;
+  }
+
+  async createUrlProject(
+    params: {
+      sourceUrl: string;
+      title: string;
+      targetAspectRatio: AspectRatio;
+      targetDurationRange: '15-30' | '30-60' | '60-90';
+      subtitlePreset: SubtitlePresetId;
+      cookiesTxt?: string;
+      proxyUrl?: string;
+    } & ProjectCreationOptions
+  ): Promise<Project> {
+    const res = await fetch(`${this.baseUrl}/api/projects/source-url`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Gagal memvalidasi URL sumber video');
+    }
+    return data;
+  }
+
+  async cancelProjectJob(projectId: string): Promise<Project> {
+    const res = await fetch(`${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/cancel`, {
+      method: 'POST',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Gagal membatalkan proses');
+    }
+    return data;
+  }
+
+  async retryProjectJob(projectId: string): Promise<Project> {
+    const res = await fetch(`${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/retry`, {
+      method: 'POST',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Gagal mengulang proses');
+    }
+    return data;
+  }
+
+  async retryProjectSegment(projectId: string, clipIdOrIndex: string | number): Promise<Project> {
+    const res = await fetch(
+      `${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/segments/${encodeURIComponent(
+        String(clipIdOrIndex)
+      )}/retry`,
+      {
+        method: 'POST',
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Gagal mengulang render segmen');
+    }
+    return data;
+  }
+
+  async deleteProject(projectId: string): Promise<void> {
+    const res = await fetch(`${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}`, {
+      method: 'DELETE',
+    });
+    if (!res.ok) {
+      throw new Error('Gagal menghapus proyek');
+    }
+  }
+
+  async deleteProjectSourceVideo(projectId: string): Promise<{
+    freedBytes: number;
+    freedMb: number;
+    project: Project;
+    storageConfig: StorageConfigInfo;
+  }> {
+    const res = await fetch(
+      `${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/source-video`,
+      {
+        method: 'DELETE',
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Gagal menghapus berkas video sumber');
+    }
+    return data;
+  }
+
+  async deleteRenderedClipFile(
+    projectId: string,
+    clipId: string
+  ): Promise<{
+    freedBytes: number;
+    freedMb: number;
+    project: Project;
+    storageConfig: StorageConfigInfo;
+  }> {
+    const res = await fetch(
+      `${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/clips/${encodeURIComponent(
+        clipId
+      )}/file`,
+      {
+        method: 'DELETE',
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Gagal menghapus berkas MP4 klip');
+    }
+    return data;
+  }
+
+  async updateClip(
+    projectId: string,
+    clipId: string,
+    updates: Partial<ClipCandidate> & { transcript?: TranscriptSegment[] }
+  ): Promise<Project> {
+    const res = await fetch(
+      `${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/clips/${encodeURIComponent(clipId)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates),
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Gagal menyimpan perubahan klip');
+    }
+    return data;
+  }
+
+  async rerenderClip(projectId: string, clipId: string): Promise<Project> {
+    const res = await fetch(
+      `${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/clips/${encodeURIComponent(clipId)}/render`,
+      {
+        method: 'POST',
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Gagal me-render ulang klip');
+    }
+    return data;
+  }
+
+  async renderAllClips(projectId: string): Promise<Project> {
+    const res = await fetch(
+      `${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/render-all`,
+      {
+        method: 'POST',
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Gagal melakukan batch render semua klip');
+    }
+    return data;
+  }
+
+  async downloadProjectZip(
+    projectId: string,
+    options?: { renderMissing?: boolean }
+  ): Promise<{ blob: Blob; filename: string }> {
+    const res = await fetch(
+      `${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/export-zip`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ renderMissing: options?.renderMissing ?? true }),
+      }
+    );
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || `Gagal membuat arsip ZIP (${res.status})`);
+    }
+    const disposition = res.headers.get('content-disposition') || '';
+    const match = disposition.match(/filename="?([^"]+)"?/i);
+    const filename = match?.[1] || `${projectId}_klipin_bundle.zip`;
+    const blob = await res.blob();
+    return { blob, filename };
+  }
+
+  async generateIndonesianTitles(transcriptText: string): Promise<{
+    titles: string[];
+    source: 'gemini' | 'rule-based';
+  }> {
+    const res = await fetch(`${this.baseUrl}/api/ai/generate-titles`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transcriptText }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Gagal menghasilkan rekomendasi judul');
+    }
+    return data;
+  }
+
+  async getSettings(): Promise<AppSettings> {
+    const res = await fetch(`${this.baseUrl}/api/settings`);
+    if (!res.ok) {
+      throw new Error('Gagal memuat pengaturan');
+    }
+    return res.json();
+  }
+
+  async updateSettings(settings: Partial<AppSettings>): Promise<AppSettings> {
+    const res = await fetch(`${this.baseUrl}/api/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(settings),
+    });
+    if (!res.ok) {
+      throw new Error('Gagal menyimpan pengaturan');
+    }
+    return res.json();
+  }
+
+  async cleanupTempFiles(
+    olderThanHours = 0,
+    clearTranscriptCache = false
+  ): Promise<{
+    freedBytes: number;
+    freedMb: number;
+    filesRemoved: number;
+    abandonedUploadsRemoved?: number;
+    cacheCleared?: number;
+    storageConfig?: StorageConfigInfo;
+    message: string;
+  }> {
+    const res = await fetch(`${this.baseUrl}/api/cleanup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ olderThanHours, clearTranscriptCache }),
+    });
+    if (!res.ok) {
+      throw new Error('Gagal membersihkan berkas sementara');
+    }
+    return res.json();
+  }
+
+  // ============================================================================
+  // SOCIAL PUBLISHING STUDIO METHODS
+  // ============================================================================
+
+  async getSocialPlatformStatus(): Promise<PlatformSetupChecklist[]> {
+    const res = await fetch(`${this.baseUrl}/api/social/platforms/status`);
+    if (!res.ok) throw new Error('Gagal memeriksa status platform sosial.');
+    return res.json();
+  }
+
+  async getSocialAccounts(): Promise<SocialAccount[]> {
+    const res = await fetch(`${this.baseUrl}/api/social/accounts`);
+    if (!res.ok) throw new Error('Gagal memuat akun sosial terhubung.');
+    return res.json();
+  }
+
+  async getSocialOAuthUrl(
+    platform: SocialPlatform
+  ): Promise<{ url: string; redirectUri: string; state: string }> {
+    const res = await fetch(`${this.baseUrl}/api/social/oauth/${platform}/url`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `Gagal mengambil URL otorisasi ${platform}.`);
+    }
+    return res.json();
+  }
+
+  async disconnectSocialAccount(
+    platform: SocialPlatform
+  ): Promise<{ success: boolean; message: string }> {
+    const res = await fetch(`${this.baseUrl}/api/social/accounts/${platform}/disconnect`, {
+      method: 'POST',
+    });
+    if (!res.ok) throw new Error(`Gagal memutuskan akun ${platform}.`);
+    return res.json();
+  }
+
+  async generateSocialContent(params: {
+    transcriptText: string;
+    style?: ContentStyle;
+    durationSec?: number;
+    clipTitle?: string;
+  }): Promise<SocialContentMetadata> {
+    const res = await fetch(`${this.baseUrl}/api/social/ai/generate-content`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Gagal menghasilkan konten AI untuk media sosial.');
+    }
+    return res.json();
+  }
+
+  async validateSocialPost(params: {
+    platform: SocialPlatform;
+    duration: number;
+    filesizeBytes?: number;
+    title: string;
+    caption?: string;
+    hashtags?: string[];
+  }): Promise<{ valid: boolean; errors: string[]; warnings: string[] }> {
+    const res = await fetch(`${this.baseUrl}/api/social/validate-post`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    if (!res.ok) throw new Error('Gagal memvalidasi spesifikasi post.');
+    return res.json();
+  }
+
+  async getSocialQueue(filters?: {
+    status?: string;
+    platform?: string;
+  }): Promise<PublishingJob[]> {
+    const params = new URLSearchParams();
+    if (filters?.status) params.set('status', filters.status);
+    if (filters?.platform) params.set('platform', filters.platform);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+
+    const res = await fetch(`${this.baseUrl}/api/social/queue${qs}`);
+    if (!res.ok) throw new Error('Gagal memuat antrean publikasi sosial.');
+    return res.json();
+  }
+
+  async enqueueSocialPublish(data: {
+    projectId?: string;
+    clipId: string;
+    clipTitle: string;
+    clipDuration: number;
+    renderedUrl: string;
+    downloadUrl?: string;
+    platforms: SocialPlatform[];
+    metadata: SocialContentMetadata;
+    scheduledAt?: string;
+    publishNow?: boolean;
+  }): Promise<PublishingJob[]> {
+    const res = await fetch(`${this.baseUrl}/api/social/queue`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Gagal menambahkan klip ke antrean publikasi.');
+    }
+    return res.json();
+  }
+
+  async publishSocialJobNow(jobId: string): Promise<PublishingJob> {
+    const res = await fetch(`${this.baseUrl}/api/social/queue/${jobId}/publish-now`, {
+      method: 'POST',
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Gagal mempublikasikan klip sekarang.');
+    }
+    return res.json();
+  }
+
+  async retrySocialJob(jobId: string): Promise<PublishingJob> {
+    const res = await fetch(`${this.baseUrl}/api/social/queue/${jobId}/retry`, {
+      method: 'POST',
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Gagal mengulang publikasi klip.');
+    }
+    return res.json();
+  }
+
+  async updateSocialJob(
+    jobId: string,
+    updates: Partial<PublishingJob>
+  ): Promise<PublishingJob> {
+    const res = await fetch(`${this.baseUrl}/api/social/queue/${jobId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates),
+    });
+    if (!res.ok) throw new Error('Gagal memperbarui tugas publikasi.');
+    return res.json();
+  }
+
+  async deleteSocialJob(jobId: string): Promise<{ success: boolean }> {
+    const res = await fetch(`${this.baseUrl}/api/social/queue/${jobId}`, {
+      method: 'DELETE',
+    });
+    if (!res.ok) throw new Error('Gagal menghapus tugas dari antrean.');
+    return res.json();
+  }
+
+  async batchSocialQueueAction(
+    action: 'publish_now' | 'schedule' | 'delete' | 'approve',
+    jobIds: string[],
+    scheduledAt?: string
+  ): Promise<{ success: boolean; count: number }> {
+    const res = await fetch(`${this.baseUrl}/api/social/queue/batch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, jobIds, scheduledAt }),
+    });
+    if (!res.ok) throw new Error('Gagal menjalankan aksi massal pada antrean.');
+    return res.json();
+  }
+}
+
+export const api = new ApiClient();

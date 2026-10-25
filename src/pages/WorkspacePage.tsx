@@ -1,0 +1,828 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Scissors,
+  Type,
+  FileText,
+  Sparkles,
+  RefreshCw,
+  Download,
+  Check,
+  AlertCircle,
+} from 'lucide-react';
+import {
+  AspectRatio,
+  ClipCandidate,
+  PageRoute,
+  Project,
+  SocialContentMetadata,
+  SocialPlatform,
+  SubtitlePresetId,
+  SubtitleStyle,
+  TranscriptSegment,
+} from '../types';
+import { SUBTITLE_PRESETS } from '../data/demoData';
+import { VideoPreviewPlayer } from '../components/VideoPreviewPlayer';
+import { AIContentAssistantModal } from '../components/AIContentAssistantModal';
+import { api } from '../services/api';
+
+interface WorkspacePageProps {
+  project: Project;
+  onUpdateClip: (
+    projectId: string,
+    clipId: string,
+    updates: Partial<ClipCandidate> & { transcript?: TranscriptSegment[]; activeClipId?: string }
+  ) => Promise<void>;
+  onRerenderClip: (projectId: string, clipId: string) => Promise<void>;
+  onGenerateTitles: (transcriptText: string) => Promise<{
+    titles: string[];
+    source: 'gemini' | 'rule-based';
+  }>;
+  onNavigate: (route: PageRoute) => void;
+}
+
+export const WorkspacePage: React.FC<WorkspacePageProps> = ({
+  project,
+  onUpdateClip,
+  onRerenderClip,
+  onGenerateTitles,
+  onNavigate,
+}) => {
+  const [selectedClipId, setSelectedClipId] = useState<string>(
+    project.activeClipId || project.clips[0]?.id || ''
+  );
+  const [activeTab, setActiveTab] = useState<'moments' | 'trim' | 'subtitles' | 'transcript'>(
+    'moments'
+  );
+
+  const activeClip =
+    project.clips.find((c) => c.id === selectedClipId) || project.clips[0];
+
+  const [currentTime, setCurrentTime] = useState<number>(activeClip?.startTime || 0);
+  const [titleInput, setTitleInput] = useState<string>(activeClip?.titleId || '');
+  const [startTimeInput, setStartTimeInput] = useState<number>(activeClip?.startTime || 0);
+  const [endTimeInput, setEndTimeInput] = useState<number>(activeClip?.endTime || 30);
+  const [aspectRatio, setAspectRatio] = useState<AspectRatio>(activeClip?.aspectRatio || '9:16');
+  const [subtitleStyle, setSubtitleStyle] = useState<SubtitleStyle>(
+    activeClip?.subtitleStyle || SUBTITLE_PRESETS.electric_lime
+  );
+  const [localTranscript, setLocalTranscript] = useState<TranscriptSegment[]>(
+    project.transcript || []
+  );
+
+  const [suggestedTitles, setSuggestedTitles] = useState<string[]>([]);
+  const [titleSource, setTitleSource] = useState<string | null>(null);
+  const [isGeneratingTitles, setIsGeneratingTitles] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isRerendering, setIsRerendering] = useState(false);
+  const [statusToast, setStatusToast] = useState<string | null>(null);
+  const [boundaryError, setBoundaryError] = useState<string | null>(null);
+  const [showSocialModal, setShowSocialModal] = useState<boolean>(false);
+
+  const handleApproveAndEnqueue = async (
+    metadata: SocialContentMetadata,
+    targetPlatforms: SocialPlatform[],
+    publishNow: boolean,
+    scheduledAt?: string
+  ) => {
+    try {
+      await api.enqueueSocialPublish({
+        projectId: project.id,
+        clipId: activeClip.id,
+        clipTitle: activeClip.titleId,
+        clipDuration: activeClip.duration,
+        renderedUrl: activeClip.renderedUrl || '',
+        downloadUrl: activeClip.downloadUrl,
+        platforms: targetPlatforms,
+        metadata,
+        publishNow,
+        scheduledAt,
+      });
+      setShowSocialModal(false);
+      showToast(
+        publishNow
+          ? 'Klip dikirim untuk dipublikasikan sekarang!'
+          : 'Klip berhasil dijadwalkan ke antrean publikasi!'
+      );
+    } catch (err: any) {
+      showToast(`Gagal menambahkan ke antrean: ${err.message || 'Kesalahan'}`);
+    }
+  };
+
+  useEffect(() => {
+    if (activeClip) {
+      setTitleInput(activeClip.titleId);
+      setStartTimeInput(activeClip.startTime);
+      setEndTimeInput(activeClip.endTime);
+      setAspectRatio(activeClip.aspectRatio);
+      setSubtitleStyle(activeClip.subtitleStyle);
+      setCurrentTime(activeClip.startTime);
+      setBoundaryError(null);
+    }
+  }, [selectedClipId, activeClip?.id]);
+
+  useEffect(() => {
+    setLocalTranscript(project.transcript || []);
+  }, [project.transcript]);
+
+  if (!activeClip) {
+    return (
+      <div className="max-w-4xl mx-auto px-6 py-12 text-center space-y-4">
+        <p className="text-sm text-neutral-400">Tidak ada kandidat klip pada proyek ini.</p>
+        <button
+          type="button"
+          onClick={() => onNavigate('dashboard')}
+          className="px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded cursor-pointer"
+        >
+          Kembali ke Dashboard
+        </button>
+      </div>
+    );
+  }
+
+  const maxVideoDuration = project.metadata?.duration > 0 ? project.metadata.duration : 3600;
+
+  const showToast = (msg: string) => {
+    setStatusToast(msg);
+    setTimeout(() => setStatusToast(null), 3500);
+  };
+
+  const validateBoundaries = (start: number, end: number): boolean => {
+    if (isNaN(start) || isNaN(end) || start < 0) {
+      setBoundaryError('Waktu mulai tidak boleh kurang dari 0 detik.');
+      return false;
+    }
+    if (end <= start + 1) {
+      setBoundaryError('Durasi klip minimal 1.5 detik (Waktu Selesai harus > Waktu Mulai).');
+      return false;
+    }
+    if (end > maxVideoDuration + 0.5) {
+      setBoundaryError(
+        `Waktu selesai (${end.toFixed(1)}s) melebihi durasi sumber (${maxVideoDuration.toFixed(1)}s).`
+      );
+      return false;
+    }
+    setBoundaryError(null);
+    return true;
+  };
+
+  const handleSaveChanges = async () => {
+    if (!validateBoundaries(startTimeInput, endTimeInput)) {
+      setActiveTab('trim');
+      return;
+    }
+    setIsSaving(true);
+    try {
+      await onUpdateClip(project.id, activeClip.id, {
+        titleId: titleInput.trim() || activeClip.titleId,
+        startTime: Number(startTimeInput.toFixed(2)),
+        endTime: Number(endTimeInput.toFixed(2)),
+        duration: Number(Math.max(1, endTimeInput - startTimeInput).toFixed(2)),
+        aspectRatio,
+        subtitleStyle,
+        transcript: localTranscript,
+        activeClipId: activeClip.id,
+      });
+      showToast('Perubahan klip & transkrip tersimpan.');
+    } catch (err: any) {
+      showToast(err.message || 'Gagal menyimpan perubahan');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleTriggerRerender = async () => {
+    if (!validateBoundaries(startTimeInput, endTimeInput)) {
+      setActiveTab('trim');
+      return;
+    }
+    if (project.isDemo) {
+      showToast('Mode Sampel Demo: Pratinjau diperbarui secara instan (tanpa FFmpeg).');
+      await handleSaveChanges();
+      return;
+    }
+    setIsRerendering(true);
+    try {
+      await onUpdateClip(project.id, activeClip.id, {
+        titleId: titleInput.trim() || activeClip.titleId,
+        startTime: Number(startTimeInput.toFixed(2)),
+        endTime: Number(endTimeInput.toFixed(2)),
+        duration: Number(Math.max(1, endTimeInput - startTimeInput).toFixed(2)),
+        aspectRatio,
+        subtitleStyle,
+        transcript: localTranscript,
+        activeClipId: activeClip.id,
+      });
+      await onRerenderClip(project.id, activeClip.id);
+      showToast('Klip MP4 berhasil di-render ulang dengan FFmpeg.');
+    } catch (err: any) {
+      showToast(err.message || 'Gagal me-render klip');
+    } finally {
+      setIsRerendering(false);
+    }
+  };
+
+  const handleSuggestTitles = async () => {
+    setIsGeneratingTitles(true);
+    try {
+      const clipSegments = localTranscript.filter(
+        (s) => s.end >= startTimeInput && s.start <= endTimeInput
+      );
+      const text = clipSegments.map((s) => s.text).join(' ');
+      const res = await onGenerateTitles(text || activeClip.summaryId);
+      setSuggestedTitles(res.titles);
+      setTitleSource(res.source === 'gemini' ? 'Gemini AI' : 'Analisis Kalimat Transkrip');
+    } catch (err: any) {
+      showToast(err.message || 'Gagal membuat variasi judul');
+    } finally {
+      setIsGeneratingTitles(false);
+    }
+  };
+
+  const hasUnsavedEdits =
+    titleInput !== activeClip.titleId ||
+    Math.abs(startTimeInput - activeClip.startTime) > 0.05 ||
+    Math.abs(endTimeInput - activeClip.endTime) > 0.05 ||
+    aspectRatio !== activeClip.aspectRatio ||
+    JSON.stringify(subtitleStyle) !== JSON.stringify(activeClip.subtitleStyle);
+
+  return (
+    <div className="max-w-7xl mx-auto px-6 py-6 space-y-6">
+      {/* Top Workspace Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-800">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-neutral-400">
+            <span className="truncate">{project.title}</span>
+            {project.isDemo && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-lime-400">SAMPEL DEMO</span>
+              </>
+            )}
+            <span aria-hidden="true">·</span>
+            <span className={activeClip.isRendered && !hasUnsavedEdits ? 'text-lime-400' : 'text-amber-400'}>
+              {project.isDemo
+                ? 'Pratinjau Live'
+                : activeClip.isRendered && !hasUnsavedEdits
+                ? 'MP4 Ter-render'
+                : 'Perlu Rerender MP4'}
+            </span>
+          </div>
+          <h1 className="text-xl font-bold text-neutral-100 mt-0.5 truncate">{titleInput}</h1>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {statusToast && (
+            <span className="text-xs font-mono text-lime-400 bg-neutral-900 border border-neutral-800 px-3 py-1.5 rounded flex items-center gap-1.5">
+              <Check className="w-3.5 h-3.5" />
+              {statusToast}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={handleSaveChanges}
+            disabled={isSaving}
+            className="px-3.5 py-2 text-xs font-medium text-neutral-200 bg-neutral-900 border border-neutral-700 rounded hover:bg-neutral-800 transition-colors cursor-pointer"
+          >
+            {isSaving ? 'Menyimpan...' : 'Simpan Draft'}
+          </button>
+          <button
+            type="button"
+            onClick={handleTriggerRerender}
+            disabled={isRerendering}
+            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded hover:bg-lime-300 disabled:opacity-50 transition-colors cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isRerendering ? 'animate-spin' : ''}`} />
+            <span>{isRerendering ? 'Me-render MP4...' : 'Rerender Klip'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('export')}
+            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-neutral-100 bg-neutral-800 rounded hover:bg-neutral-700 transition-colors cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Ke Ekspor MP4</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowSocialModal(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-neutral-950 bg-gradient-to-r from-lime-400 to-emerald-400 rounded hover:from-lime-300 hover:to-emerald-300 transition-all cursor-pointer shadow-sm shadow-lime-500/10"
+            title="Buka AI Content Assistant dan Jadwalkan ke Instagram, TikTok, atau YouTube"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-neutral-950" />
+            <span>AI Social Studio</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Main Split Workspace */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left Column: Vertical Video Preview & Aspect Ratio Selector */}
+        <div className="lg:col-span-5 bg-neutral-900 border border-neutral-800 rounded-md p-5 flex flex-col items-center space-y-4">
+          <div className="w-full flex items-center justify-between border-b border-neutral-800 pb-3">
+            <span className="text-xs font-semibold text-neutral-300">Pratinjau Vertikal & Subtitle</span>
+            <div className="flex items-center gap-1 bg-neutral-950 p-1 rounded border border-neutral-800">
+              {(['9:16', '1:1', '16:9'] as AspectRatio[]).map((ratio) => (
+                <button
+                  key={ratio}
+                  type="button"
+                  onClick={() => setAspectRatio(ratio)}
+                  className={`px-2.5 py-1 text-[11px] font-mono rounded transition-colors cursor-pointer ${
+                    aspectRatio === ratio
+                      ? 'bg-lime-400 text-neutral-950 font-bold'
+                      : 'text-neutral-400 hover:text-white'
+                  }`}
+                >
+                  {ratio}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <VideoPreviewPlayer
+            sourceVideoUrl={project.videoUrl}
+            renderedClipUrl={activeClip.renderedUrl}
+            isRendered={Boolean(activeClip.isRendered && !hasUnsavedEdits)}
+            isDemo={project.isDemo}
+            startTime={startTimeInput}
+            endTime={endTimeInput}
+            aspectRatio={aspectRatio}
+            subtitleStyle={subtitleStyle}
+            transcript={localTranscript}
+            clipTitle={titleInput}
+            currentTime={currentTime}
+            onTimeUpdate={setCurrentTime}
+          />
+        </div>
+
+        {/* Right Column: Inspector Tabs */}
+        <div className="lg:col-span-7 bg-neutral-900 border border-neutral-800 rounded-md overflow-hidden">
+          {/* Inspector Navigation Tabs */}
+          <div className="flex items-center border-b border-neutral-800 bg-neutral-950 px-2 pt-2 gap-1 overflow-x-auto">
+            {[
+              { id: 'moments', label: 'Kandidat & Judul', icon: Sparkles },
+              { id: 'trim', label: 'Durasi & Potong', icon: Scissors },
+              { id: 'subtitles', label: 'Gaya Subtitle', icon: Type },
+              { id: 'transcript', label: 'Transkrip Kata', icon: FileText },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id as any)}
+                  className={`flex items-center gap-2 px-4 py-2.5 text-xs font-medium rounded-t border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                    isActive
+                      ? 'bg-neutral-900 text-lime-400 border-lime-400'
+                      : 'text-neutral-400 border-transparent hover:text-neutral-200'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="p-5 space-y-6">
+            {/* TAB 1: MOMENTS & INDONESIAN TITLE */}
+            {activeTab === 'moments' && (
+              <div className="space-y-6">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-medium text-neutral-300">
+                      Judul Klip Bahasa Indonesia
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleSuggestTitles}
+                      disabled={isGeneratingTitles}
+                      className="flex items-center gap-1.5 text-xs text-lime-400 hover:underline cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>
+                        {isGeneratingTitles
+                          ? 'Menganalisis Transkrip...'
+                          : 'Buat Variasi Judul dari Transkrip'}
+                      </span>
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={titleInput}
+                    onChange={(e) => setTitleInput(e.target.value)}
+                    className="w-full px-3.5 py-2 text-sm bg-neutral-950 border border-neutral-800 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+                  />
+
+                  {suggestedTitles.length > 0 && (
+                    <div className="bg-neutral-950 border border-neutral-800 rounded p-3 space-y-2 mt-2">
+                      <p className="text-[11px] font-mono text-neutral-400">
+                        Rekomendasi Judul ({titleSource}) — Klik untuk menerapkan:
+                      </p>
+                      <div className="space-y-1.5">
+                        {suggestedTitles.map((t, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setTitleInput(t)}
+                            className="block w-full text-left px-2.5 py-1.5 text-xs text-neutral-200 bg-neutral-900 hover:bg-neutral-800 rounded transition-colors cursor-pointer"
+                          >
+                            {t}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Candidate Clips List */}
+                <div className="space-y-2.5">
+                  <h3 className="text-xs font-semibold text-neutral-300">
+                    Daftar Kandidat Momen ({project.clips.length} Klip)
+                  </h3>
+                  <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                    {project.clips.map((clip, index) => {
+                      const isSelected = clip.id === activeClip.id;
+                      return (
+                        <div
+                          key={clip.id}
+                          onClick={() => setSelectedClipId(clip.id)}
+                          className={`p-3.5 rounded border cursor-pointer transition-colors ${
+                            isSelected
+                              ? 'bg-neutral-950 border-lime-400'
+                              : 'bg-neutral-950/50 border-neutral-800 hover:border-neutral-700'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-xs font-semibold text-neutral-100">
+                              0{index + 1}. {clip.titleId}
+                            </span>
+                            <span className="text-xs font-mono tabular-nums text-lime-400 shrink-0">
+                              Skor Hook {clip.hookScore}/100
+                            </span>
+                          </div>
+                          <p className="text-xs text-neutral-400 mt-1 line-clamp-2">
+                            {clip.summaryId}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums text-neutral-500 mt-2">
+                            <span>
+                              {clip.startTime.toFixed(1)}s – {clip.endTime.toFixed(1)}s (
+                              {clip.duration.toFixed(1)}s)
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>Relevansi {clip.relevanceScore}%</span>
+                            <span aria-hidden="true">·</span>
+                            <span>Utuh {clip.completenessScore}%</span>
+                            {!project.isDemo && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className={clip.isRendered ? 'text-lime-400' : 'text-neutral-500'}>
+                                  {clip.isRendered ? 'MP4 Siap' : 'Belum Di-render'}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 2: TRIM START/END */}
+            {activeTab === 'trim' && (
+              <div className="space-y-5">
+                <div>
+                  <h3 className="text-sm font-semibold text-neutral-200">
+                    Rentang Waktu Klip (Start & End)
+                  </h3>
+                  <p className="text-xs text-neutral-400 mt-0.5">
+                    Sesuaikan batas awal dan akhir klip agar kalimat pembuka dan penutup tidak terpotong (maksimal {maxVideoDuration.toFixed(1)}s).
+                  </p>
+                </div>
+
+                {boundaryError && (
+                  <div className="p-3 bg-red-950/50 border border-red-800 rounded flex items-center gap-2 text-xs text-red-200">
+                    <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                    <span>{boundaryError}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="bg-neutral-950 border border-neutral-800 rounded p-4 space-y-2">
+                    <label className="block text-xs text-neutral-400">
+                      Waktu Mulai (Detik)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        step="0.5"
+                        min={0}
+                        max={Math.max(0, endTimeInput - 1.5)}
+                        value={startTimeInput}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          setStartTimeInput(val);
+                          validateBoundaries(val, endTimeInput);
+                        }}
+                        className="w-full px-3 py-1.5 text-sm font-mono tabular-nums bg-neutral-900 border border-neutral-800 rounded text-neutral-100"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = Number(Math.max(0, startTimeInput - 0.5).toFixed(2));
+                          setStartTimeInput(next);
+                          validateBoundaries(next, endTimeInput);
+                        }}
+                        className="px-2.5 py-1.5 text-xs font-mono bg-neutral-800 rounded hover:bg-neutral-700 cursor-pointer"
+                      >
+                        -0.5s
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = Number(Math.min(endTimeInput - 1.5, startTimeInput + 0.5).toFixed(2));
+                          setStartTimeInput(next);
+                          validateBoundaries(next, endTimeInput);
+                        }}
+                        className="px-2.5 py-1.5 text-xs font-mono bg-neutral-800 rounded hover:bg-neutral-700 cursor-pointer"
+                      >
+                        +0.5s
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="bg-neutral-950 border border-neutral-800 rounded p-4 space-y-2">
+                    <label className="block text-xs text-neutral-400">
+                      Waktu Selesai (Detik)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        step="0.5"
+                        min={startTimeInput + 1.5}
+                        max={maxVideoDuration}
+                        value={endTimeInput}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          setEndTimeInput(val);
+                          validateBoundaries(startTimeInput, val);
+                        }}
+                        className="w-full px-3 py-1.5 text-sm font-mono tabular-nums bg-neutral-900 border border-neutral-800 rounded text-neutral-100"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = Number(Math.max(startTimeInput + 1.5, endTimeInput - 0.5).toFixed(2));
+                          setEndTimeInput(next);
+                          validateBoundaries(startTimeInput, next);
+                        }}
+                        className="px-2.5 py-1.5 text-xs font-mono bg-neutral-800 rounded hover:bg-neutral-700 cursor-pointer"
+                      >
+                        -0.5s
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = Number(Math.min(maxVideoDuration, endTimeInput + 0.5).toFixed(2));
+                          setEndTimeInput(next);
+                          validateBoundaries(startTimeInput, next);
+                        }}
+                        className="px-2.5 py-1.5 text-xs font-mono bg-neutral-800 rounded hover:bg-neutral-700 cursor-pointer"
+                      >
+                        +0.5s
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-neutral-950 border border-neutral-800 rounded p-4 flex items-center justify-between text-xs font-mono">
+                  <span className="text-neutral-400">Total Durasi Klip:</span>
+                  <span className="text-lime-400 font-bold tabular-nums">
+                    {Math.max(0, endTimeInput - startTimeInput).toFixed(2)} detik
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 3: SUBTITLE STYLING */}
+            {activeTab === 'subtitles' && (
+              <div className="space-y-5">
+                <div>
+                  <label className="block text-xs font-medium text-neutral-300 mb-2">
+                    Preset Tema Subtitle
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    {(Object.keys(SUBTITLE_PRESETS) as SubtitlePresetId[]).map((presetKey) => {
+                      const preset = SUBTITLE_PRESETS[presetKey];
+                      const isSelected = subtitleStyle.presetName === presetKey;
+                      return (
+                        <button
+                          key={presetKey}
+                          type="button"
+                          onClick={() => setSubtitleStyle({ ...preset })}
+                          className={`p-3 rounded border text-left transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'bg-neutral-950 border-lime-400 text-lime-400'
+                              : 'bg-neutral-950/50 border-neutral-800 text-neutral-300 hover:border-neutral-700'
+                          }`}
+                        >
+                          <div className="text-xs font-bold uppercase">
+                            {presetKey.replace('_', ' ')}
+                          </div>
+                          <div className="text-[11px] text-neutral-500 mt-1 font-mono">
+                            {preset.fontFamily} · {preset.fontSize}px
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                  <div>
+                    <label className="block text-xs text-neutral-400 mb-1">
+                      Ukuran Huruf ({subtitleStyle.fontSize}px)
+                    </label>
+                    <input
+                      type="range"
+                      min={14}
+                      max={30}
+                      value={subtitleStyle.fontSize}
+                      onChange={(e) =>
+                        setSubtitleStyle({
+                          ...subtitleStyle,
+                          fontSize: Number(e.target.value),
+                        })
+                      }
+                      className="w-full accent-lime-400"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-neutral-400 mb-1">
+                      Posisi Vertikal
+                    </label>
+                    <select
+                      value={subtitleStyle.position}
+                      onChange={(e) =>
+                        setSubtitleStyle({
+                          ...subtitleStyle,
+                          position: e.target.value as 'bottom' | 'middle' | 'top',
+                        })
+                      }
+                      className="w-full px-3 py-1.5 text-xs bg-neutral-950 border border-neutral-800 rounded text-neutral-100"
+                    >
+                      <option value="bottom">Bawah (Safe Zone TikTok/Reels)</option>
+                      <option value="middle">Tengah Layar</option>
+                      <option value="top">Atas</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-neutral-400 mb-1">
+                      Warna Teks Utama
+                    </label>
+                    <input
+                      type="color"
+                      value={subtitleStyle.primaryColor}
+                      onChange={(e) =>
+                        setSubtitleStyle({ ...subtitleStyle, primaryColor: e.target.value })
+                      }
+                      className="w-full h-9 bg-neutral-950 border border-neutral-800 rounded p-1 cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-neutral-400 mb-1">
+                      Warna Highlight Karaoke
+                    </label>
+                    <input
+                      type="color"
+                      value={subtitleStyle.highlightColor}
+                      onChange={(e) =>
+                        setSubtitleStyle({ ...subtitleStyle, highlightColor: e.target.value })
+                      }
+                      className="w-full h-9 bg-neutral-950 border border-neutral-800 rounded p-1 cursor-pointer"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-6 pt-2">
+                  <label className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={subtitleStyle.karaokeEnabled}
+                      onChange={(e) =>
+                        setSubtitleStyle({
+                          ...subtitleStyle,
+                          karaokeEnabled: e.target.checked,
+                        })
+                      }
+                      className="accent-lime-400"
+                    />
+                    <span>Highlight Kata demi Kata (Karaoke)</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={subtitleStyle.allCaps}
+                      onChange={(e) =>
+                        setSubtitleStyle({
+                          ...subtitleStyle,
+                          allCaps: e.target.checked,
+                        })
+                      }
+                      className="accent-lime-400"
+                    />
+                    <span>Huruf Kapital Semua (ALL CAPS)</span>
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 4: EDITABLE TRANSCRIPT */}
+            {activeTab === 'transcript' && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-neutral-400">
+                    Klik waktu untuk melompat ke detik tersebut, atau sunting ejaan Bahasa Indonesia secara langsung.
+                  </p>
+                </div>
+
+                <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
+                  {localTranscript.map((seg, idx) => {
+                    const isWithinClip =
+                      seg.end >= startTimeInput && seg.start <= endTimeInput;
+                    return (
+                      <div
+                        key={seg.id}
+                        className={`p-3 rounded border space-y-1.5 ${
+                          isWithinClip
+                            ? 'bg-neutral-950 border-neutral-800'
+                            : 'bg-neutral-950/30 border-neutral-900 opacity-50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[11px] font-mono">
+                          <button
+                            type="button"
+                            onClick={() => setCurrentTime(seg.start)}
+                            className="text-lime-400 hover:underline cursor-pointer tabular-nums"
+                          >
+                            [{seg.start.toFixed(1)}s – {seg.end.toFixed(1)}s]
+                          </button>
+                          <span className="text-neutral-500">
+                            {isWithinClip ? 'Aktif di Klip' : 'Di Luar Rentang Klip'}
+                          </span>
+                        </div>
+                        <input
+                          type="text"
+                          value={seg.text}
+                          onChange={(e) => {
+                            const newText = e.target.value;
+                            const updated = [...localTranscript];
+                            const rawWords = newText.trim().split(/\s+/).filter(Boolean);
+                            const step =
+                              Math.max(0.2, seg.end - seg.start) / Math.max(1, rawWords.length);
+                            updated[idx] = {
+                              ...seg,
+                              text: newText,
+                              words: rawWords.map((w, wIdx) => ({
+                                word: w,
+                                start: Number((seg.start + wIdx * step).toFixed(2)),
+                                end: Number((seg.start + (wIdx + 1) * step).toFixed(2)),
+                              })),
+                            };
+                            setLocalTranscript(updated);
+                          }}
+                          className="w-full px-2.5 py-1.5 text-xs bg-neutral-900 border border-neutral-800 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {showSocialModal && activeClip && (
+        <AIContentAssistantModal
+          clip={activeClip}
+          transcriptText={
+            (project.transcript || [])
+              .filter((s) => s.end >= activeClip.startTime && s.start <= activeClip.endTime)
+              .map((s) => s.text)
+              .join(' ') || activeClip.titleId
+          }
+          isOpen={showSocialModal}
+          onClose={() => setShowSocialModal(false)}
+          onApproveAndEnqueue={handleApproveAndEnqueue}
+        />
+      )}
+    </div>
+  );
+};
