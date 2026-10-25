@@ -1,15 +1,15 @@
 {
   "projects": [
     {
-      "id": "proj-mvo52vxg",
+      "id": "proj-mvoeajok",
       "title": "Rekomendasi HP TERBAIK buat OKTOBER 2026",
       "isDemo": false,
       "sourceType": "upload",
       "sourceFilename": "Rekomendasi HP TERBAIK buat OKTOBER 2026.mp4",
-      "videoUrl": "/storage/uploads/1792951583432_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4",
+      "videoUrl": "/storage/uploads/1792967057375_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4",
       "metadata": {
-        "filename": "1792951583432_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4",
-        "filepath": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/uploads/1792951583432_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4",
+        "filename": "1792967057375_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4",
+        "filepath": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/uploads/1792967057375_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4",
         "filesizeBytes": 227613845,
         "formatName": "mov,mp4,m4a,3gp,3g2,mj2",
         "duration": 1349.537324,
@@ -34,9 +34,9 @@
       "cropMode": "blur_background",
       "hookConfig": {
         "style": "default",
-        "scale": 0.9,
+        "scale": 1,
         "primaryColorHex": "#EF4444",
-        "positionOffsetY": 0.35,
+        "positionOffsetY": 0.67,
         "customText": {
           "line1": "BONGKAR RAHASIA",
           "line2": "POTENSI BESAR INI",
@@ -52,20 +52,15 @@
       "retryCount": 0,
       "logs": [
         "[INFO] Berkas Rekomendasi HP TERBAIK buat OKTOBER 2026.mp4 berhasil diunggah via Resumable Chunked Upload (217.07 MB, Durasi: 1349.5s, SHA-256: 9aa0c84011d5) — Mode: AI Highlight (30-60d).",
-        "[14.06.23] Menjalankan ffprobe pada berkas 1792951583432_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4 (Mode: AI Highlight)...",
-        "[14.06.24] Metadata terdeteksi: 1920x960 @ 25fps, durasi 1349.5s. Memulai ekstraksi & transkripsi audio...",
-        "[14.06.25] Mentranskripsi jendela audio 1/3 (0.0s - 600.0s)...",
-        "[14.06.46] Mentranskripsi jendela audio 2/3 (600.0s - 1200.0s)...",
-        "[14.06.59] Mentranskripsi jendela audio 3/3 (1200.0s - 1349.5s)...",
-        "[14.07.02] Transkripsi selesai (432 segmen). Menganalisis batas kalimat...",
-        "[14.07.03] Ditemukan 5 kandidat (deterministic). Me-render klip utama \"Kalau Punya Budget Lebih, Nambah Rp200.000 Buat Dapetin...\" (266.11s - 302.17s)...",
-        "[14.07.20] Render FFmpeg dengan subtitle tersinkronisasi selesai (9.89 MB).",
-        "[14.15.44] Render segmen/klip \"Dari Pantauan Kelas Harga Segini Ternyata Masih Kebanjiran...\" (9:16, 422.14s-452.97s) selesai (9.71 MB).",
-        "[14.21.26] Render segmen/klip \"Kalau Punya Budget Lebih, Nambah Rp200.000 Buat Dapetin...\" (9:16, 266.11s-302.17s) selesai (9.88 MB).",
-        "[14.21.46] Render segmen/klip \"Dari Pantauan Kelas Harga Segini Ternyata Masih Kebanjiran...\" (9:16, 422.14s-452.97s) selesai (9.71 MB)."
+        "[18.24.17] Menjalankan ffprobe pada berkas 1792967057375_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4 (Mode: AI Highlight)...",
+        "[18.24.17] Metadata terdeteksi: 1920x960 @ 25fps, durasi 1349.5s. Memulai ekstraksi & transkripsi audio...",
+        "[18.24.18] Transkripsi selesai (432 segmen, dari cache SHA-256). Menganalisis batas kalimat...",
+        "[18.24.19] Ditemukan 5 kandidat (deterministic). Me-render klip utama \"Kalau Punya Budget Lebih, Nambah Rp200.000 Buat Dapetin...\" (266.11s - 302.17s)...",
+        "[18.24.36] Render FFmpeg dengan subtitle tersinkronisasi selesai (9.74 MB).",
+        "[18.32.56] Batch render selesai untuk 5 klip."
       ],
-      "createdAt": "2026-10-25T18:06:23.524Z",
-      "updatedAt": "2026-10-25T18:21:46.433Z",
+      "createdAt": "2026-10-25T22:24:17.445Z",
+      "updatedAt": "2026-10-25T22:32:56.975Z",
       "transcript": [
         {
           "id": 1,
@@ -20647,22 +20642,22 @@
           "rankingSource": "deterministic",
           "aspectRatio": "9:16",
           "subtitleStyle": {
-            "presetName": "yellow_bold",
+            "presetName": "clean_box",
             "fontFamily": "Plus Jakarta Sans",
-            "fontSize": 24,
-            "primaryColor": "#FFFFFF",
-            "highlightColor": "#FACC15",
-            "bgColor": "rgba(0, 0, 0, 0.85)",
+            "fontSize": 21,
+            "primaryColor": "#0A0A0A",
+            "highlightColor": "#FFA500",
+            "bgColor": "rgba(255, 255, 255, 0.95)",
             "position": "bottom",
             "allCaps": true,
-            "karaokeEnabled": true,
-            "maxWordsPerLine": 3
+            "karaokeEnabled": false,
+            "maxWordsPerLine": 4
           },
           "isRendered": true,
           "segmentStatus": "completed",
-          "renderedUrl": "/storage/clips/proj-mvo52vxg_clip-10_mvo5lwnn.mp4",
-          "downloadUrl": "/api/clips/download/proj-mvo52vxg_clip-10_mvo5lwnn.mp4",
-          "filesizeBytes": 10360064
+          "renderedUrl": "/storage/clips/proj-mvoeajok_clip-10.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoeajok_clip-10.mp4",
+          "filesizeBytes": 10213498
         },
         {
           "id": "clip-16",
@@ -20680,22 +20675,22 @@
           "rankingSource": "deterministic",
           "aspectRatio": "9:16",
           "subtitleStyle": {
-            "presetName": "yellow_bold",
+            "presetName": "clean_box",
             "fontFamily": "Plus Jakarta Sans",
-            "fontSize": 24,
-            "primaryColor": "#FFFFFF",
-            "highlightColor": "#FACC15",
-            "bgColor": "rgba(0, 0, 0, 0.85)",
+            "fontSize": 21,
+            "primaryColor": "#0A0A0A",
+            "highlightColor": "#FFA500",
+            "bgColor": "rgba(255, 255, 255, 0.95)",
             "position": "bottom",
             "allCaps": true,
-            "karaokeEnabled": true,
-            "maxWordsPerLine": 3
+            "karaokeEnabled": false,
+            "maxWordsPerLine": 4
           },
           "isRendered": true,
           "segmentStatus": "completed",
-          "renderedUrl": "/storage/clips/proj-mvo52vxg_clip-16_mvo5mec0.mp4",
-          "downloadUrl": "/api/clips/download/proj-mvo52vxg_clip-16_mvo5mec0.mp4",
-          "filesizeBytes": 10178296
+          "renderedUrl": "/storage/clips/proj-mvoeajok_clip-16_mvoek49j.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoeajok_clip-16_mvoek49j.mp4",
+          "filesizeBytes": 10173547
         },
         {
           "id": "clip-30",
@@ -20713,19 +20708,22 @@
           "rankingSource": "deterministic",
           "aspectRatio": "9:16",
           "subtitleStyle": {
-            "presetName": "yellow_bold",
+            "presetName": "clean_box",
             "fontFamily": "Plus Jakarta Sans",
-            "fontSize": 24,
-            "primaryColor": "#FFFFFF",
-            "highlightColor": "#FACC15",
-            "bgColor": "rgba(0, 0, 0, 0.85)",
+            "fontSize": 21,
+            "primaryColor": "#0A0A0A",
+            "highlightColor": "#FFA500",
+            "bgColor": "rgba(255, 255, 255, 0.95)",
             "position": "bottom",
             "allCaps": true,
-            "karaokeEnabled": true,
-            "maxWordsPerLine": 3
+            "karaokeEnabled": false,
+            "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "segmentStatus": "completed",
+          "renderedUrl": "/storage/clips/proj-mvoeajok_clip-30_mvoekg52.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoeajok_clip-30_mvoekg52.mp4",
+          "filesizeBytes": 15839453
         },
         {
           "id": "clip-31",
@@ -20743,19 +20741,22 @@
           "rankingSource": "deterministic",
           "aspectRatio": "9:16",
           "subtitleStyle": {
-            "presetName": "yellow_bold",
+            "presetName": "clean_box",
             "fontFamily": "Plus Jakarta Sans",
-            "fontSize": 24,
-            "primaryColor": "#FFFFFF",
-            "highlightColor": "#FACC15",
-            "bgColor": "rgba(0, 0, 0, 0.85)",
+            "fontSize": 21,
+            "primaryColor": "#0A0A0A",
+            "highlightColor": "#FFA500",
+            "bgColor": "rgba(255, 255, 255, 0.95)",
             "position": "bottom",
             "allCaps": true,
-            "karaokeEnabled": true,
-            "maxWordsPerLine": 3
+            "karaokeEnabled": false,
+            "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "segmentStatus": "completed",
+          "renderedUrl": "/storage/clips/proj-mvoeajok_clip-31_mvoekxw1.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoeajok_clip-31_mvoekxw1.mp4",
+          "filesizeBytes": 11084729
         },
         {
           "id": "clip-53",
@@ -20768,30 +20769,33 @@
           "completenessScore": 96,
           "standaloneScore": 81.4,
           "titleId": "Itu Seri Flagship Beneran Loh, Yang Jangan Sampai...",
-          "summaryId": "Itu seri * Connection #0 to host localhost:3000 left intact\nflagship beneran loh, yang jangan sampai Soalnya harga flagship baru beh. Lanjut rentang 15-20 Ini pilihannya mudah Samsung S25 Mantep Harganya 16 j...",
+          "summaryId": "Itu seri flagship beneran loh, yang jangan sampai Soalnya harga flagship baru beh. Lanjut rentang 15-20 Ini pilihannya mudah Samsung S25 Mantep Harganya 16 j...",
           "keyQuote": "Itu seri flagship beneran loh, yang jangan sampai Soalnya harga flagship baru beh.",
           "rankingSource": "deterministic",
           "aspectRatio": "9:16",
           "subtitleStyle": {
-            "presetName": "yellow_bold",
+            "presetName": "clean_box",
             "fontFamily": "Plus Jakarta Sans",
-            "fontSize": 24,
-            "primaryColor": "#FFFFFF",
-            "highlightColor": "#FACC15",
-            "bgColor": "rgba(0, 0, 0, 0.85)",
+            "fontSize": 21,
+            "primaryColor": "#0A0A0A",
+            "highlightColor": "#FFA500",
+            "bgColor": "rgba(255, 255, 255, 0.95)",
             "position": "bottom",
             "allCaps": true,
-            "karaokeEnabled": true,
-            "maxWordsPerLine": 3
+            "karaokeEnabled": false,
+            "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "segmentStatus": "completed",
+          "renderedUrl": "/storage/clips/proj-mvoeajok_clip-53_mvoelb3x.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoeajok_clip-53_mvoelb3x.mp4",
+          "filesizeBytes": 9098171
         }
       ],
-      "stageStartedAt": "2026-10-25T18:07:03.217Z",
-      "transcriptCached": false,
+      "stageStartedAt": "2026-10-25T22:24:19.556Z",
+      "transcriptCached": true,
       "rankingSource": "deterministic",
-      "activeClipId": "clip-16"
+      "activeClipId": "clip-10"
     }
   ],
   "settings": {

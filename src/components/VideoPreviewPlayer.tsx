@@ -214,6 +214,10 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
   };
 
   const togglePlay = () => {
+    if (hasVideoError && videoRef.current) {
+      setHasVideoError(false);
+      videoRef.current.load();
+    }
     if (activeVideoUrl && videoRef.current && !isDemo) {
       if (isPlaying) {
         videoRef.current.pause();
@@ -324,7 +328,7 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
   );
 
   return (
-    <div className="flex flex-col items-center w-full">
+    <div className="flex flex-col items-center w-full min-w-0">
       {/* Mode Switcher when Rendered File is Available, or Live Badge with One-Click Render */}
       {!isDemo && renderedClipUrl ? (
         <div className="w-full max-w-[380px] mb-2.5 flex items-center justify-between bg-neutral-950 border border-neutral-800 rounded-lg p-1 text-[11px] font-mono">
@@ -334,6 +338,7 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
               setIsPlaying(false);
               setPreviewMode('rendered');
             }}
+            aria-pressed={previewMode === 'rendered'}
             className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded transition-colors cursor-pointer ${
               previewMode === 'rendered'
                 ? 'bg-neutral-800 text-lime-400 font-semibold shadow-xs'
@@ -349,6 +354,7 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
               setIsPlaying(false);
               setPreviewMode('live');
             }}
+            aria-pressed={previewMode === 'live'}
             className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded transition-colors cursor-pointer ${
               previewMode === 'live'
                 ? 'bg-neutral-800 text-lime-400 font-semibold shadow-xs'
@@ -399,11 +405,15 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
                 videoRef.current.currentTime = targetTime;
               }
             }}
-            onCanPlay={() => setIsBuffering(false)}
+            onCanPlay={() => {
+              setIsBuffering(false);
+              setHasVideoError(false);
+            }}
             onWaiting={() => setIsBuffering(true)}
             onPlaying={() => {
               setIsBuffering(false);
               setIsPlaying(true);
+              setHasVideoError(false);
             }}
             onPause={() => setIsPlaying(false)}
             onError={() => {
@@ -411,11 +421,12 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
               console.warn('[Video Element Error]:', mediaErr);
               setIsPlaying(false);
               setIsBuffering(false);
-              if (mediaErr && (mediaErr.code === 4 || mediaErr.code === 2)) {
+              // Only trigger error state on fatal format rejection (code 4)
+              if (mediaErr && mediaErr.code === 4) {
                 setHasVideoError(true);
               }
             }}
-            className="w-full h-full object-cover"
+            className="w-full h-full object-contain"
           />
         ) : (
           <canvas
@@ -522,7 +533,9 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
       {/* Transport Controls */}
       <div className="w-full max-w-[380px] mt-3 bg-neutral-900 border border-neutral-800 rounded-md p-2.5">
         {/* Scrubbing Bar */}
-        <div
+        <button
+          type="button"
+          aria-label="Geser posisi video"
           onClick={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
             const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
@@ -534,19 +547,20 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
                 : target;
             }
           }}
-          className="w-full h-2 bg-neutral-800 rounded-sm overflow-hidden cursor-pointer mb-2.5 relative"
+          className="w-full h-3 bg-neutral-800 rounded-sm overflow-hidden cursor-pointer mb-2.5 relative"
         >
           <div
             style={{ width: `${clipProgress}%` }}
             className="h-full bg-lime-400 transition-all duration-75"
           />
-        </div>
+        </button>
 
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={togglePlay}
+              aria-label={isPlaying ? 'Jeda video' : 'Putar video'}
               className="p-1.5 rounded bg-lime-400 text-neutral-950 hover:bg-lime-300 transition-colors cursor-pointer"
               title={isPlaying ? 'Jeda' : 'Putar'}
             >
@@ -555,6 +569,7 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
             <button
               type="button"
               onClick={handleRestart}
+              aria-label="Ulangi dari awal klip"
               className="p-1.5 rounded bg-neutral-800 text-neutral-300 hover:text-white hover:bg-neutral-700 transition-colors cursor-pointer"
               title="Ulang dari awal klip"
             >
@@ -563,6 +578,7 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
             <button
               type="button"
               onClick={() => setIsMuted(!isMuted)}
+              aria-label={isMuted ? 'Suarakan video' : 'Bisukan video'}
               className="p-1.5 rounded bg-neutral-800 text-neutral-300 hover:text-white hover:bg-neutral-700 transition-colors cursor-pointer"
               title={isMuted ? 'Suarakan' : 'Bisukan'}
             >

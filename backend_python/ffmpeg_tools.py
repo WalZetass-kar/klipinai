@@ -333,9 +333,23 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         if not visible_words:
             continue
 
-        # Group into chunks of max_words_per_line so each display line is punchy and synchronized
-        for idx in range(0, len(visible_words), chunk_size):
-            chunk = visible_words[idx : idx + chunk_size]
+        # Break at audible pauses before applying the line-size limit. Keeping a
+        # long pause inside one ASS dialogue makes karaoke advance immediately
+        # over the gap because ASS has no implicit timing between words.
+        chunks: List[List[SubtitleWord]] = []
+        current_chunk: List[SubtitleWord] = []
+        for word in visible_words:
+            if current_chunk and word.start - current_chunk[-1].end >= 0.35:
+                chunks.append(current_chunk)
+                current_chunk = []
+            current_chunk.append(word)
+            if len(current_chunk) == chunk_size:
+                chunks.append(current_chunk)
+                current_chunk = []
+        if current_chunk:
+            chunks.append(current_chunk)
+
+        for chunk in chunks:
             rel_start = max(0.0, chunk[0].start - clip_offset)
             rel_end = max(rel_start + 0.08, chunk[-1].end - clip_offset)
             if clip_duration is not None:
@@ -477,14 +491,16 @@ def render_reframe_clip(
         "-i", source_video,
         "-filter_complex", filter_str,
         "-map", f"[{last_v}]",
-        "-map", "0:a?",
+        "-map", "0:a:0?",
+        "-sn",
+        "-dn",
+        "-map_chapters", "-1",
         "-c:v", "libx264",
         "-preset", "fast",
         "-crf", "22",
         "-pix_fmt", "yuv420p",
         "-c:a", "aac",
         "-b:a", "192k",
-        "-ar", "44100",
         "-movflags", "+faststart",
         output_path,
     ]
@@ -502,6 +518,8 @@ def render_reframe_clip(
         raise RuntimeError("Berkas klip hasil render tidak ditemukan atau kosong")
 
     return output_path
+
+
 
 
 def render_auto_split_segment(
@@ -583,4 +601,3 @@ def render_auto_split_segment(
         raise RuntimeError("Berkas segmen hasil render tidak ditemukan atau kosong")
 
     return output_path
-
