@@ -472,38 +472,38 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
   };
 
   return (
-    <div className="min-h-[calc(100vh-65px)] bg-[#090a0f] text-neutral-100 p-6 sm:p-8 md:p-10 space-y-8 max-w-7xl mx-auto font-sans">
+    <div className="min-h-[calc(100vh-65px)] bg-[#090a0f] text-neutral-100 p-4 sm:p-6 md:p-8 space-y-6 sm:space-y-8 max-w-7xl mx-auto font-sans">
       {/* Header Banner - Obsidian Linear style */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-6 border-b border-neutral-800/80">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-lime-400/10 border border-lime-400/20 rounded-xl text-lime-400 shadow-sm shadow-lime-400/5">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6 pb-5 sm:pb-6 border-b border-neutral-800/80">
+        <div className="space-y-1.5 min-w-0">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="p-2.5 bg-lime-400/10 border border-lime-400/20 rounded-xl text-lime-400 shadow-sm shadow-lime-400/5 shrink-0">
               <Share2 className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2.5">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
                   AI Social Publishing Studio
                 </h1>
-                <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-lime-400/10 text-lime-400 border border-lime-400/20">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-lime-400/10 text-lime-400 border border-lime-400/20 whitespace-nowrap">
                   <Zap className="w-3 h-3" /> Auto Post (WIB)
                 </span>
               </div>
-              <p className="text-xs sm:text-sm text-neutral-400 leading-relaxed mt-0.5">
+              <p className="text-xs sm:text-sm text-neutral-400 leading-relaxed mt-1">
                 Publikasikan klip langsung ke YouTube Shorts, TikTok, dan Instagram Reels dengan
-                jadwal otomatis zona waktu Indonesia (WIB) & enkripsi AES-256.
+                jadwal otomatis zona waktu Indonesia (WIB) &amp; enkripsi AES-256.
               </p>
             </div>
           </div>
         </div>
 
-        <div className="w-full lg:w-auto flex flex-col sm:flex-row sm:items-center gap-2.5">
-          <div className="grid grid-cols-1 sm:flex items-center gap-2 w-full sm:w-auto">
+        <div className="w-full lg:w-auto flex flex-col sm:flex-row sm:items-center gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={handleAutoDripSchedule}
               disabled={actionLoading}
-              className="flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-semibold text-lime-300 bg-lime-950/40 border border-lime-800/50 rounded-xl hover:bg-lime-900/50 hover:text-white transition-all cursor-pointer shadow-sm"
+              className="flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-semibold text-lime-300 bg-lime-950/40 border border-lime-800/50 rounded-xl hover:bg-lime-900/50 hover:text-white transition-all cursor-pointer shadow-sm text-center"
               title="Sebar otomatis seluruh klip sepanjang 7 hari di jam prime time Indonesia (12.00 dan 19.30 WIB)"
             >
               <Sparkles className="w-4 h-4 text-lime-400 shrink-0" />
@@ -513,7 +513,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
             <button
               type="button"
               onClick={() => setShowCredentialsModal(true)}
-              className="flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-semibold text-neutral-200 bg-neutral-900/90 border border-neutral-800 rounded-xl hover:border-lime-400/40 hover:text-white transition-all cursor-pointer shadow-sm"
+              className="flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-semibold text-neutral-200 bg-neutral-900/90 border border-neutral-800 rounded-xl hover:border-lime-400/40 hover:text-white transition-all cursor-pointer shadow-sm text-center"
             >
               <KeyRound className="w-4 h-4 text-lime-400 shrink-0" />
               <span>Kunci API &amp; OAuth (BYOK)</span>
@@ -529,7 +529,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
             <button
               type="button"
               onClick={onNavigateToWorkspace}
-              className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 rounded-xl transition-all cursor-pointer shadow-md shadow-lime-400/10"
+              className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 rounded-xl transition-all cursor-pointer shadow-md shadow-lime-400/10 text-center"
             >
               <Film className="w-4 h-4 shrink-0" />
               <span>Pilih Klip dari Workspace</span>
@@ -748,68 +748,68 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
       </div>
 
       {/* Zone 2: Navigation Tabs & Filters */}
-      <div className="border-b border-neutral-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
-        <div className="flex items-center gap-4 sm:gap-6 overflow-x-auto pb-1 sm:pb-0">
+      <div className="border-b border-neutral-800/80 flex flex-col md:flex-row md:items-center justify-between gap-3.5 pb-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-1">
           <button
             type="button"
             onClick={() => setActiveTab('queue')}
-            className={`py-3 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
+            className={`shrink-0 py-2 px-3 sm:px-3.5 text-xs font-semibold rounded-xl transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
               activeTab === 'queue'
-                ? 'border-lime-400 text-lime-400'
-                : 'border-transparent text-neutral-400 hover:text-white'
+                ? 'bg-neutral-800 text-lime-400 border border-neutral-700/80 shadow-sm'
+                : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900/60'
             }`}
           >
-            <span>Antrean & Jadwal</span>
-            <span className="px-2 py-0.5 rounded-full bg-neutral-800 text-[10px] text-neutral-300 font-mono">
+            <span>Antrean &amp; Jadwal</span>
+            <span className="px-1.5 py-0.5 rounded-full bg-neutral-900 text-[10px] text-neutral-300 font-mono font-bold">
               {jobs.filter((j) => j.status !== 'published').length}
             </span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('calendar')}
-            className={`py-3 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
+            className={`shrink-0 py-2 px-3 sm:px-3.5 text-xs font-semibold rounded-xl transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === 'calendar'
-                ? 'border-lime-400 text-lime-400'
-                : 'border-transparent text-neutral-400 hover:text-white'
+                ? 'bg-neutral-800 text-lime-400 border border-neutral-700/80 shadow-sm'
+                : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900/60'
             }`}
           >
-            <Calendar className="w-3.5 h-3.5" />
-            <span>Kalender Publikasi (WIB)</span>
+            <Calendar className="w-3.5 h-3.5 shrink-0" />
+            <span>Kalender (WIB)</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('history')}
-            className={`py-3 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
+            className={`shrink-0 py-2 px-3 sm:px-3.5 text-xs font-semibold rounded-xl transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
               activeTab === 'history'
-                ? 'border-lime-400 text-lime-400'
-                : 'border-transparent text-neutral-400 hover:text-white'
+                ? 'bg-neutral-800 text-lime-400 border border-neutral-700/80 shadow-sm'
+                : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900/60'
             }`}
           >
             <span>Riwayat Terbit</span>
-            <span className="px-2 py-0.5 rounded-full bg-neutral-800 text-[10px] text-neutral-300 font-mono">
+            <span className="px-1.5 py-0.5 rounded-full bg-neutral-900 text-[10px] text-neutral-300 font-mono font-bold">
               {jobs.filter((j) => j.status === 'published').length}
             </span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('analytics')}
-            className={`py-3 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
+            className={`shrink-0 py-2 px-3 sm:px-3.5 text-xs font-semibold rounded-xl transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === 'analytics'
-                ? 'border-lime-400 text-lime-400'
-                : 'border-transparent text-neutral-400 hover:text-white'
+                ? 'bg-neutral-800 text-lime-400 border border-neutral-700/80 shadow-sm'
+                : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900/60'
             }`}
           >
-            <BarChart3 className="w-3.5 h-3.5" />
-            <span>Performa &amp; Analitik</span>
+            <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+            <span>Analitik</span>
           </button>
         </div>
 
         {/* Filters */}
-        <div className="flex items-center gap-2.5 pb-2 sm:pb-0">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full md:w-auto">
           <select
             value={platformFilter}
             onChange={(e) => setPlatformFilter(e.target.value)}
-            className="px-3 py-1.5 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-300 focus:outline-none focus:border-lime-400"
+            className="w-full sm:w-auto px-3 py-2 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-300 focus:outline-none focus:border-lime-400 cursor-pointer"
           >
             <option value="all">Semua Platform</option>
             <option value="youtube">YouTube Shorts</option>
@@ -819,7 +819,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-1.5 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-300 focus:outline-none focus:border-lime-400"
+            className="w-full sm:w-auto px-3 py-2 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-300 focus:outline-none focus:border-lime-400 cursor-pointer"
           >
             <option value="all">Semua Status</option>
             <option value="queued">Dalam Antrean</option>
@@ -1158,50 +1158,72 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
               return (
                 <div
                   key={job.id}
-                  className={`p-5 rounded-2xl border transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-5 ${
+                  className={`p-4 sm:p-5 rounded-2xl border transition-all flex flex-col md:flex-row md:items-start justify-between gap-4 ${
                     isSelected
-                      ? 'bg-neutral-900/90 border-lime-400/50 shadow-lg shadow-lime-950/20'
-                      : 'bg-neutral-900/40 border-neutral-800/80 hover:border-neutral-700/90'
+                      ? 'bg-neutral-900/90 border-lime-400 ring-1 ring-lime-400/20 shadow-lg'
+                      : 'bg-neutral-900/40 border-neutral-800/80 hover:border-neutral-700'
                   }`}
                 >
-                  <div className="flex items-start gap-4 flex-1 min-w-0">
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={() => toggleSelectJob(job.id)}
-                      className="mt-1.5 accent-lime-400 cursor-pointer rounded w-4 h-4"
-                    />
-
-                    {/* Clip preview thumbnail */}
-                    <div className="relative w-20 sm:w-24 h-28 sm:h-32 bg-neutral-950 border border-neutral-800 rounded-xl overflow-hidden shrink-0 flex items-center justify-center shadow-inner">
-                      {job.renderedUrl ? (
-                        <video
-                          src={job.renderedUrl}
-                          className="w-full h-full object-cover"
-                          preload="metadata"
+                  <div className="flex flex-col sm:flex-row items-start gap-3.5 flex-1 min-w-0 w-full">
+                    {/* Top Row for Mobile / Left Side for Tablet+ */}
+                    <div className="flex items-center gap-3 w-full sm:w-auto shrink-0 justify-between sm:justify-start">
+                      <div className="flex items-center gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectJob(job.id)}
+                          className="accent-lime-400 cursor-pointer rounded w-4 h-4 shrink-0"
+                          title="Pilih klip"
                         />
-                      ) : (
-                        <Film className="w-6 h-6 text-neutral-700" />
-                      )}
-                      <div className="absolute top-1.5 left-1.5 p-1 bg-black/70 backdrop-blur-sm rounded-lg">
-                        {getPlatformIcon(job.platform)}
-                      </div>
-                      {job.metadata?.coverText && (
-                        <div className="absolute bottom-1.5 inset-x-1.5 bg-black/85 text-[8px] font-bold text-lime-400 text-center truncate px-1 py-0.5 rounded-md">
-                          {job.metadata.coverText}
+                        {/* Clip preview thumbnail */}
+                        <div className="relative w-16 sm:w-24 h-24 sm:h-32 bg-neutral-950 border border-neutral-800 rounded-xl overflow-hidden shrink-0 flex items-center justify-center shadow-inner">
+                          {job.renderedUrl ? (
+                            <video
+                              src={job.renderedUrl}
+                              className="w-full h-full object-cover"
+                              preload="metadata"
+                            />
+                          ) : (
+                            <Film className="w-5 sm:w-6 h-5 sm:h-6 text-neutral-700" />
+                          )}
+                          <div className="absolute top-1.5 left-1.5 p-1 bg-black/70 backdrop-blur-sm rounded-lg">
+                            {getPlatformIcon(job.platform)}
+                          </div>
+                          {job.metadata?.coverText && (
+                            <div className="absolute bottom-1.5 inset-x-1 bg-black/85 text-[7px] sm:text-[8px] font-bold text-lime-400 text-center truncate px-1 py-0.5 rounded-md">
+                              {job.metadata.coverText}
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
+                      </div>
 
-                    <div className="space-y-2 flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="text-sm font-bold text-white truncate max-w-md">
-                          {job.metadata.selectedTitle || job.clipTitle}
-                        </span>
+                      {/* On mobile only: status and countdown next to thumbnail */}
+                      <div className="sm:hidden flex flex-col items-end gap-1.5">
                         {getStatusBadge(job.status)}
                         {countdown && (
                           <span
-                            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${
+                              countdown.urgent
+                                ? 'bg-amber-400/10 text-amber-300 border border-amber-400/25'
+                                : 'bg-neutral-800 text-neutral-300 border border-neutral-700'
+                            }`}
+                          >
+                            ⏳ {countdown.text}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 flex-1 min-w-0 w-full">
+                      {/* Desktop Title & Status */}
+                      <div className="hidden sm:flex flex-wrap items-center gap-2">
+                        <h3 className="text-sm font-bold text-white truncate max-w-md">
+                          {job.metadata.selectedTitle || job.clipTitle}
+                        </h3>
+                        {getStatusBadge(job.status)}
+                        {countdown && (
+                          <span
+                            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${
                               countdown.urgent
                                 ? 'bg-amber-400/10 text-amber-300 border border-amber-400/25'
                                 : 'bg-neutral-800 text-neutral-300 border border-neutral-700'
@@ -1212,7 +1234,12 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                         )}
                       </div>
 
-                      <p className="text-xs sm:text-sm text-neutral-300 line-clamp-2 leading-relaxed">
+                      {/* Mobile Title */}
+                      <h3 className="sm:hidden text-sm font-bold text-white break-words">
+                        {job.metadata.selectedTitle || job.clipTitle}
+                      </h3>
+
+                      <p className="text-xs sm:text-sm text-neutral-300 line-clamp-2 leading-relaxed break-words">
                         {job.platform === 'instagram'
                           ? job.metadata.instagramCaption
                           : job.platform === 'tiktok'
@@ -1220,7 +1247,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                           : job.metadata.youtubeDescription}
                       </p>
 
-                      <div className="flex flex-wrap items-center gap-3.5 text-xs text-neutral-400 pt-1">
+                      <div className="flex flex-wrap items-center gap-2 sm:gap-3.5 text-xs text-neutral-400 pt-1">
                         <span className="flex items-center gap-1.5 text-neutral-300 font-medium">
                           {getPlatformIcon(job.platform)}
                           <span className="capitalize">{job.platform}</span>
@@ -1229,7 +1256,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
 
                         {job.scheduledAt && (
                           <span className="flex items-center gap-1 text-sky-400 font-medium">
-                            <Clock className="w-3.5 h-3.5" />
+                            <Clock className="w-3.5 h-3.5 shrink-0" />
                             <span>
                               Jadwal:{' '}
                               {new Date(job.scheduledAt).toLocaleString('id-ID', {
@@ -1246,7 +1273,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
 
                         {job.publishedAt && (
                           <span className="flex items-center gap-1 text-lime-400 font-medium">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                             <span>
                               Terbit:{' '}
                               {new Date(job.publishedAt).toLocaleString('id-ID', {
@@ -1266,18 +1293,20 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
 
                       {/* Error details callout if failed */}
                       {job.errorDetails && (
-                        <div className="p-3 bg-rose-950/30 border border-rose-900/60 rounded-xl text-xs text-rose-300 flex items-start gap-2.5 mt-2">
-                          <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                          <div className="flex-1 min-w-0">
-                            <p className="font-semibold">Gagal Mempublikasikan:</p>
-                            <p className="text-[11px] text-rose-300 leading-relaxed mt-0.5">
-                              {job.errorDetails}
-                            </p>
+                        <div className="p-3 bg-rose-950/30 border border-rose-900/60 rounded-xl text-xs text-rose-300 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 mt-2">
+                          <div className="flex items-start gap-2 min-w-0">
+                            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                            <div className="min-w-0 break-words">
+                              <p className="font-semibold text-rose-200">Gagal Mempublikasikan:</p>
+                              <p className="text-[11px] text-rose-300/90 leading-relaxed mt-0.5 break-words">
+                                {job.errorDetails}
+                              </p>
+                            </div>
                           </div>
                           <button
                             type="button"
                             onClick={() => handleRetryJob(job.id)}
-                            className="px-3 py-1 text-xs font-bold text-neutral-950 bg-rose-400 hover:bg-rose-300 rounded-lg shrink-0 cursor-pointer"
+                            className="w-full sm:w-auto px-3 py-1.5 text-xs font-bold text-neutral-950 bg-rose-400 hover:bg-rose-300 rounded-lg shrink-0 cursor-pointer text-center"
                           >
                             Coba Lagi
                           </button>
@@ -1287,13 +1316,13 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                   </div>
 
                   {/* Actions */}
-                  <div className="flex items-center gap-2 self-end md:self-center shrink-0">
+                  <div className="flex items-center gap-2 w-full md:w-auto justify-end pt-2.5 md:pt-0 border-t border-neutral-800/60 md:border-t-0 shrink-0">
                     {job.platformPostUrl && (
                       <a
                         href={job.platformPostUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-lime-400 hover:text-lime-300 bg-lime-950/20 border border-lime-800/40 rounded-xl transition-all cursor-pointer"
+                        className="flex-1 md:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-lime-400 hover:text-lime-300 bg-lime-950/20 border border-lime-800/40 rounded-xl transition-all cursor-pointer"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                         <span>Lihat Post</span>
@@ -1314,7 +1343,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                         type="button"
                         onClick={() => handlePublishNow(job.id)}
                         disabled={actionLoading}
-                        className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 rounded-xl transition-all cursor-pointer shadow-md shadow-lime-400/10"
+                        className="flex-1 md:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 rounded-xl transition-all cursor-pointer shadow-md shadow-lime-400/10"
                       >
                         <Send className="w-3.5 h-3.5" />
                         <span>Terbitkan</span>
@@ -1370,47 +1399,47 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
             </div>
 
             {/* Platform Selector in BYOK modal */}
-            <div className="grid grid-cols-3 gap-2 p-1.5 bg-neutral-950 border border-neutral-800 rounded-xl">
+            <div className="grid grid-cols-3 gap-1.5 p-1 bg-neutral-950 border border-neutral-800 rounded-xl">
               <button
                 type="button"
                 onClick={() => setCredentialsTab('youtube')}
-                className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                className={`py-2 px-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 sm:gap-2 transition-all cursor-pointer whitespace-nowrap ${
                   credentialsTab === 'youtube'
                     ? 'bg-neutral-900 text-white shadow-sm border border-neutral-700'
                     : 'text-neutral-400 hover:text-neutral-200'
                 }`}
               >
-                <Youtube className="w-4 h-4 text-red-500" />
-                <span>YouTube</span>
+                <Youtube className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                <span className="truncate">YouTube</span>
                 {credentialsStatus?.youtubeConfigured && (
-                  <Check className="w-3 h-3 text-lime-400" />
+                  <Check className="w-3 h-3 text-lime-400 shrink-0" />
                 )}
               </button>
               <button
                 type="button"
                 onClick={() => setCredentialsTab('tiktok')}
-                className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                className={`py-2 px-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 sm:gap-2 transition-all cursor-pointer whitespace-nowrap ${
                   credentialsTab === 'tiktok'
                     ? 'bg-neutral-900 text-white shadow-sm border border-neutral-700'
                     : 'text-neutral-400 hover:text-neutral-200'
                 }`}
               >
-                <span className="font-mono text-xs text-cyan-400 font-bold">♪</span>
-                <span>TikTok</span>
-                {credentialsStatus?.tiktokConfigured && <Check className="w-3 h-3 text-lime-400" />}
+                <span className="font-mono text-xs text-cyan-400 font-bold shrink-0">♪</span>
+                <span className="truncate">TikTok</span>
+                {credentialsStatus?.tiktokConfigured && <Check className="w-3 h-3 text-lime-400 shrink-0" />}
               </button>
               <button
                 type="button"
                 onClick={() => setCredentialsTab('instagram')}
-                className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                className={`py-2 px-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 sm:gap-2 transition-all cursor-pointer whitespace-nowrap ${
                   credentialsTab === 'instagram'
                     ? 'bg-neutral-900 text-white shadow-sm border border-neutral-700'
                     : 'text-neutral-400 hover:text-neutral-200'
                 }`}
               >
-                <Instagram className="w-4 h-4 text-pink-400" />
-                <span>Instagram</span>
-                {credentialsStatus?.metaConfigured && <Check className="w-3 h-3 text-lime-400" />}
+                <Instagram className="w-3.5 h-3.5 text-pink-400 shrink-0" />
+                <span className="truncate">Instagram</span>
+                {credentialsStatus?.metaConfigured && <Check className="w-3 h-3 text-lime-400 shrink-0" />}
               </button>
             </div>
 
@@ -1621,12 +1650,12 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                 </div>
               )}
 
-              <div className="flex items-center justify-between pt-4 border-t border-neutral-800/80">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-neutral-800/80">
                 <span className="text-[11px] text-neutral-400 flex items-center gap-1.5">
-                  <Lock className="w-3.5 h-3.5 text-lime-400" />
-                  AES-256-GCM Server Encryption
+                  <Lock className="w-3.5 h-3.5 text-lime-400 shrink-0" />
+                  <span>AES-256-GCM Server Encryption</span>
                 </span>
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center justify-end gap-2.5">
                   <button
                     type="button"
                     onClick={() => setShowCredentialsModal(false)}
@@ -1637,7 +1666,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                   <button
                     type="submit"
                     disabled={savingCredentials}
-                    className="px-5 py-2 text-xs font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 disabled:opacity-40 rounded-xl transition-all cursor-pointer shadow-md"
+                    className="px-5 py-2 text-xs font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 disabled:opacity-40 rounded-xl transition-all cursor-pointer shadow-md text-center shrink-0"
                   >
                     {savingCredentials ? 'Menyimpan...' : 'Simpan Kredensial'}
                   </button>
