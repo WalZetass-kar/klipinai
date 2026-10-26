@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Play, Pause, RotateCcw, Volume2, VolumeX, Film, Layers, AlertCircle, Copy, Check } from 'lucide-react';
 import { AspectRatio, HookConfig, SubtitleStyle, TranscriptSegment, WatermarkConfig } from '../types';
+import { resolveMediaUrl } from '../services/api';
 
 interface VideoPreviewPlayerProps {
   sourceVideoUrl?: string;
@@ -120,8 +121,9 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
     }
   }, [isRendered, renderedClipUrl, isDemo]);
 
-  const activeVideoUrl =
+  const rawVideoUrl =
     previewMode === 'rendered' && renderedClipUrl ? renderedClipUrl : sourceVideoUrl;
+  const activeVideoUrl = resolveMediaUrl(rawVideoUrl);
   const activeWebmUrl = activeVideoUrl?.endsWith('.mp4')
     ? activeVideoUrl.replace(/\.mp4$/i, '.webm')
     : undefined;

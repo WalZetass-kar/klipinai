@@ -1075,3 +1075,20 @@ export class ApiClient {
 }
 
 export const api = new ApiClient();
+
+export function resolveMediaUrl(url?: string): string {
+  if (!url) return '';
+  if (
+    url.startsWith('http://') ||
+    url.startsWith('https://') ||
+    url.startsWith('blob:') ||
+    url.startsWith('data:')
+  ) {
+    return url;
+  }
+  const base = api.getBaseUrl();
+  if (base) {
+    return `${base}${url.startsWith('/') ? '' : '/'}${url}`;
+  }
+  return url;
+}

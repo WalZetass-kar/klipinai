@@ -23,7 +23,7 @@ import { ClipCandidate, PageRoute, Project, SocialContentMetadata, SocialPlatfor
 import { HelpGuide } from '../components/HelpGuide';
 import { AIContentAssistantModal } from '../components/AIContentAssistantModal';
 import { useConfirm } from '../components/ConfirmModal';
-import { api } from '../services/api';
+import { api, resolveMediaUrl } from '../services/api';
 
 interface ExportPageProps {
   project: Project;
@@ -214,7 +214,7 @@ export const ExportPage: React.FC<ExportPageProps> = ({
 
   const triggerMp4Download = (downloadUrl: string, filename: string) => {
     const a = document.createElement('a');
-    a.href = downloadUrl;
+    a.href = resolveMediaUrl(downloadUrl);
     a.download = filename;
     document.body.appendChild(a);
     a.click();
@@ -641,12 +641,13 @@ export const ExportPage: React.FC<ExportPageProps> = ({
             ? `${(clip.filesizeBytes / (1024 * 1024)).toFixed(2)} MB`
             : null;
           const numberLabel = String(clip.segmentIndex || idx + 1).padStart(2, '0');
-          const previewVideoSrc =
+          const previewVideoSrc = resolveMediaUrl(
             clip.isRendered && clip.renderedUrl
               ? clip.renderedUrl
               : project.videoUrl
               ? `${project.videoUrl}#t=${clip.startTime},${clip.endTime}`
-              : '';
+              : ''
+          );
           const isFailedSeg = clip.segmentStatus === 'failed';
 
           return (
@@ -721,7 +722,7 @@ export const ExportPage: React.FC<ExportPageProps> = ({
                 {clip.isRendered && clip.downloadUrl && !project.isDemo ? (
                   <div className="flex items-center gap-2">
                     <a
-                      href={clip.downloadUrl}
+                      href={resolveMediaUrl(clip.downloadUrl)}
                       download={`${clip.titleId.replace(/\s+/g, '_')}.mp4`}
                       className="flex-1 min-w-0 flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-xl hover:bg-lime-300 transition-all shadow-sm shadow-lime-400/20 truncate"
                     >

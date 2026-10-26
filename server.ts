@@ -2780,6 +2780,25 @@ export function cleanupAbandonedUploads(ttlMs = ABANDONED_UPLOAD_TTL_MS): {
 
 export async function createAppServer(attachVite = true) {
   const app = express();
+
+  // Cross-Origin Resource Sharing (CORS) for external frontend clients (e.g. Vercel deployment)
+  app.use((req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS, PATCH');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Authorization, Range, X-Requested-With, Cache-Control'
+    );
+    res.setHeader(
+      'Access-Control-Expose-Headers',
+      'Content-Range, Accept-Ranges, Content-Length, Content-Disposition'
+    );
+    if (req.method === 'OPTIONS') {
+      return res.sendStatus(204);
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '50mb' }));
   app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
