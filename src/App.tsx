@@ -457,42 +457,6 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Mobile Secondary Navigation Strip with Smooth Motion Indicator */}
-      <nav aria-label="Navigasi halaman" className="flex xl:hidden items-center gap-1 px-3 py-2 bg-neutral-900 border-b border-neutral-800 overflow-x-auto no-scrollbar">
-        {(
-          [
-            { id: 'dashboard', label: 'Dashboard' },
-            { id: 'new-project', label: 'Proyek Baru' },
-            { id: 'workspace', label: 'Workspace' },
-            { id: 'export', label: 'Ekspor' },
-            { id: 'publishing', label: 'Publishing Studio' },
-            { id: 'settings', label: 'Pengaturan' },
-          ] as { id: PageRoute; label: string }[]
-        ).map((item) => {
-          const isActive = currentRoute === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => navigate(item.id)}
-              aria-current={isActive ? 'page' : undefined}
-              className={`relative px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                isActive ? 'text-lime-400' : 'text-neutral-400 hover:text-neutral-200'
-              }`}
-            >
-              {isActive && (
-                <motion.div
-                  layoutId="mobileNavActiveBg"
-                  className="absolute inset-0 bg-neutral-800 rounded border border-lime-400/30"
-                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                />
-              )}
-              <span className="relative z-10">{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
       <main id="main-content" tabIndex={-1} className="flex-1 min-w-0">
         {projectsError && (
           <div role="alert" className="max-w-6xl mx-auto m-4 p-3 bg-red-950/40 border border-red-800 rounded text-sm text-red-200">

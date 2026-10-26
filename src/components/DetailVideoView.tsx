@@ -138,30 +138,30 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
 
   return (
     <div className="min-h-screen bg-[#0E1013] text-neutral-100 flex flex-col">
-      {/* Top Header Bar */}
-      <header className="sticky top-0 z-30 bg-[#0E1013]/90 backdrop-blur-md border-b border-neutral-800/80 px-4 py-3 flex items-center justify-between">
+      {/* Sub-header Bar */}
+      <div className="bg-neutral-900/60 border-b border-neutral-800/80 px-4 py-3 flex items-center justify-between">
         <button
           type="button"
           onClick={onBack}
           disabled={isSubmitting}
-          className="inline-flex items-center gap-2 text-sm font-medium text-neutral-300 hover:text-white transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-300 hover:text-white transition-colors cursor-pointer"
         >
-          <ArrowLeft className="w-5 h-5" />
+          <ArrowLeft className="w-4 h-4" />
           <span>Kembali</span>
         </button>
 
-        <h1 className="text-base font-semibold tracking-wide text-neutral-100">Detail Video</h1>
+        <span className="text-xs font-bold tracking-wide text-neutral-200">Konfigurasi Pratinjau Klip</span>
 
         <button
           type="button"
           onClick={onChangeVideo}
           disabled={isSubmitting}
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-orange-400 hover:text-orange-300 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-lime-400 hover:text-lime-300 transition-colors cursor-pointer"
         >
-          <RefreshCw className="w-4 h-4" />
-          <span>Ganti</span>
+          <RefreshCw className="w-3.5 h-3.5" />
+          <span>Ganti Sumber</span>
         </button>
-      </header>
+      </div>
 
       {/* Main Content Area */}
       <div className="flex-1 max-w-4xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
@@ -359,15 +359,15 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
             )}
           </div>
 
-          {/* Primary Action Button (The Large Orange CTA) */}
+          {/* Primary Action Button */}
           <button
             type="button"
             onClick={onSubmit}
             disabled={isSubmitting}
-            className="w-full h-14 rounded-xl bg-gradient-to-r from-[#FF5500] to-[#FF3700] hover:from-[#FF6611] hover:to-[#FF4400] text-white text-base font-bold shadow-lg shadow-orange-950/40 flex items-center justify-center gap-2 transition-all transform active:scale-[0.99] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full h-12 sm:h-14 rounded-xl bg-lime-400 hover:bg-lime-300 text-neutral-950 text-sm sm:text-base font-bold shadow-lg shadow-lime-500/20 flex items-center justify-center gap-2 transition-all transform active:scale-[0.99] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Sparkles className="w-5 h-5 fill-white" />
-            <span>{isSubmitting ? 'Sedang Memproses...' : 'Buat Klip Sekali Klik (Get Clips in 1 Click)'}</span>
+            <Sparkles className="w-5 h-5 fill-neutral-950 text-neutral-950" />
+            <span>{isSubmitting ? 'Sedang Memproses...' : 'Buat Klip Sekali Klik (Proses AI)'}</span>
           </button>
 
           {errorMessage && <div role="alert" className="p-3 rounded-lg border border-red-800 bg-red-950/40 text-xs text-red-200">{errorMessage}</div>}

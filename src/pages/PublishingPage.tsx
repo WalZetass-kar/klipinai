@@ -497,39 +497,41 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 self-start lg:self-auto">
-          <button
-            type="button"
-            onClick={handleAutoDripSchedule}
-            disabled={actionLoading}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-lime-300 bg-lime-950/40 border border-lime-800/50 rounded-xl hover:bg-lime-900/50 hover:text-white transition-all cursor-pointer shadow-sm"
-            title="Sebar otomatis seluruh klip sepanjang 7 hari di jam prime time Indonesia (12.00 dan 19.30 WIB)"
-          >
-            <Sparkles className="w-4 h-4 text-lime-400" />
-            <span>Smart Drip Feed (7 Hari)</span>
-          </button>
+        <div className="w-full lg:w-auto flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <div className="grid grid-cols-1 sm:flex items-center gap-2 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={handleAutoDripSchedule}
+              disabled={actionLoading}
+              className="flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-semibold text-lime-300 bg-lime-950/40 border border-lime-800/50 rounded-xl hover:bg-lime-900/50 hover:text-white transition-all cursor-pointer shadow-sm"
+              title="Sebar otomatis seluruh klip sepanjang 7 hari di jam prime time Indonesia (12.00 dan 19.30 WIB)"
+            >
+              <Sparkles className="w-4 h-4 text-lime-400 shrink-0" />
+              <span>Smart Drip Feed (7 Hari)</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setShowCredentialsModal(true)}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-neutral-200 bg-neutral-900/90 border border-neutral-800 rounded-xl hover:border-lime-400/40 hover:text-white transition-all cursor-pointer shadow-sm"
-          >
-            <KeyRound className="w-4 h-4 text-lime-400" />
-            <span>Kunci API & OAuth (BYOK)</span>
-            {(credentialsStatus?.youtubeConfigured ||
-              credentialsStatus?.metaConfigured ||
-              credentialsStatus?.tiktokConfigured) && (
-              <span className="w-2 h-2 rounded-full bg-lime-400 inline-block ml-0.5" />
-            )}
-          </button>
+            <button
+              type="button"
+              onClick={() => setShowCredentialsModal(true)}
+              className="flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-semibold text-neutral-200 bg-neutral-900/90 border border-neutral-800 rounded-xl hover:border-lime-400/40 hover:text-white transition-all cursor-pointer shadow-sm"
+            >
+              <KeyRound className="w-4 h-4 text-lime-400 shrink-0" />
+              <span>Kunci API &amp; OAuth (BYOK)</span>
+              {(credentialsStatus?.youtubeConfigured ||
+                credentialsStatus?.metaConfigured ||
+                credentialsStatus?.tiktokConfigured) && (
+                <span className="w-2 h-2 rounded-full bg-lime-400 inline-block ml-0.5 shrink-0" />
+              )}
+            </button>
+          </div>
 
           {onNavigateToWorkspace && (
             <button
               type="button"
               onClick={onNavigateToWorkspace}
-              className="flex items-center gap-2 px-4 py-2 text-xs font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 rounded-xl transition-all cursor-pointer shadow-md shadow-lime-400/10"
+              className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 rounded-xl transition-all cursor-pointer shadow-md shadow-lime-400/10"
             >
-              <Film className="w-4 h-4" />
+              <Film className="w-4 h-4 shrink-0" />
               <span>Pilih Klip dari Workspace</span>
             </button>
           )}

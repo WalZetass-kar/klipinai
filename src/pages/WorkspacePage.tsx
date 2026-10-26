@@ -309,7 +309,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
+        <div className="w-full sm:w-auto flex flex-col sm:flex-row sm:items-center gap-2.5 shrink-0">
           {actionError && (
             <span role="alert" className="w-full text-xs text-red-200 bg-red-950/60 border border-red-800 px-3.5 py-2 rounded-xl">
               {actionError}
@@ -321,65 +321,73 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
               {statusToast}
             </span>
           )}
-          <button
-            type="button"
-            onClick={handleSaveChanges}
-            disabled={isSaving}
-            className="px-4 py-2.5 text-xs font-semibold text-neutral-200 bg-neutral-900 border border-neutral-800 rounded-xl hover:bg-neutral-800 hover:text-white transition-all cursor-pointer shadow-sm"
-          >
-            {isSaving ? 'Menyimpan...' : 'Simpan Klip'}
-          </button>
-          {onRenderAllClips && (
+
+          {/* Primary Action Row on Mobile */}
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
-              onClick={handleRenderAll}
-              disabled={isBatchRendering || project.clips.every((c) => c.isRendered)}
-              className="flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-neutral-200 bg-neutral-900 border border-neutral-800 rounded-xl hover:border-lime-400/50 hover:text-white disabled:opacity-40 transition-all cursor-pointer shadow-sm"
-              title="Render seluruh klip kandidat sekaligus secara otomatis"
+              onClick={handleTriggerRerender}
+              disabled={isRerendering}
+              className="flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-xl hover:bg-lime-300 disabled:opacity-50 transition-all cursor-pointer shadow-sm shadow-lime-400/20"
             >
-              <Layers className={`w-3.5 h-3.5 text-lime-400 ${isBatchRendering ? 'animate-spin' : ''}`} />
-              <span>
-                {isBatchRendering
-                  ? 'Merender Semua...'
-                  : project.clips.every((c) => c.isRendered)
-                  ? 'Semua Klip Siap'
-                  : `Render Semua Klip (${project.clips.filter((c) => !c.isRendered).length})`}
+              <RefreshCw className={`w-3.5 h-3.5 ${isRerendering ? 'animate-spin' : ''}`} />
+              <span className="truncate">
+                {isRerendering
+                  ? 'Rendering...'
+                  : !activeClip.isRendered
+                  ? 'Render Klip'
+                  : 'Render Ulang'}
               </span>
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => setShowSocialModal(true)}
+              className="flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-semibold text-neutral-950 bg-gradient-to-r from-lime-400 to-emerald-400 rounded-xl hover:from-lime-300 hover:to-emerald-300 transition-all cursor-pointer shadow-sm shadow-lime-500/20"
+              title="Buka AI Content Assistant dan Jadwalkan ke Instagram, TikTok, atau YouTube"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-neutral-950" />
+              <span>AI Studio</span>
+            </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={handleTriggerRerender}
-            disabled={isRerendering}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-xl hover:bg-lime-300 disabled:opacity-50 transition-all cursor-pointer shadow-sm shadow-lime-400/20"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isRerendering ? 'animate-spin' : ''}`} />
-            <span>
-              {isRerendering
-                ? 'Rendering...'
-                : !activeClip.isRendered
-                ? 'Render Klip'
-                : 'Render Ulang'}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('export')}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-neutral-200 bg-neutral-900 border border-neutral-800 rounded-xl hover:bg-neutral-800 hover:text-white transition-all cursor-pointer shadow-sm"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Ekspor</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowSocialModal(true)}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-neutral-950 bg-gradient-to-r from-lime-400 to-emerald-400 rounded-xl hover:from-lime-300 hover:to-emerald-300 transition-all cursor-pointer shadow-sm shadow-lime-500/20"
-            title="Buka AI Content Assistant dan Jadwalkan ke Instagram, TikTok, atau YouTube"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-neutral-950" />
-            <span>AI Studio</span>
-          </button>
+          {/* Secondary Actions Row */}
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={handleSaveChanges}
+              disabled={isSaving}
+              className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-neutral-200 bg-neutral-900 border border-neutral-800 rounded-xl hover:bg-neutral-800 hover:text-white transition-all cursor-pointer shadow-sm"
+            >
+              <Check className="w-3.5 h-3.5 text-neutral-400" />
+              <span>{isSaving ? 'Menyimpan...' : 'Simpan'}</span>
+            </button>
+            {onRenderAllClips && (
+              <button
+                type="button"
+                onClick={handleRenderAll}
+                disabled={isBatchRendering || project.clips.every((c) => c.isRendered)}
+                className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-neutral-200 bg-neutral-900 border border-neutral-800 rounded-xl hover:border-lime-400/50 hover:text-white disabled:opacity-40 transition-all cursor-pointer shadow-sm"
+                title="Render seluruh klip kandidat sekaligus secara otomatis"
+              >
+                <Layers className={`w-3.5 h-3.5 text-lime-400 ${isBatchRendering ? 'animate-spin' : ''}`} />
+                <span className="truncate">
+                  {isBatchRendering
+                    ? 'Rendering...'
+                    : project.clips.every((c) => c.isRendered)
+                    ? 'Semua Siap'
+                    : `Batch (${project.clips.filter((c) => !c.isRendered).length})`}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onNavigate('export')}
+              className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-neutral-200 bg-neutral-900 border border-neutral-800 rounded-xl hover:bg-neutral-800 hover:text-white transition-all cursor-pointer shadow-sm"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Ekspor</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -429,7 +437,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         {/* Right Column: Inspector Tabs */}
         <div className="lg:col-span-7 bg-neutral-900/40 border border-neutral-800/80 rounded-2xl overflow-hidden shadow-sm backdrop-blur-sm">
           {/* Inspector Navigation Tabs */}
-          <div className="grid grid-cols-4 border-b border-neutral-800/80 bg-neutral-950/80 p-2 gap-2">
+          <div className="flex items-center overflow-x-auto no-scrollbar border-b border-neutral-800/80 bg-neutral-950/80 p-1.5 sm:p-2 gap-1.5 sm:gap-2">
             {[
               { id: 'moments', label: 'Kandidat', fullLabel: 'Kandidat & Judul', icon: Sparkles },
               { id: 'trim', label: 'Potong', fullLabel: 'Durasi & Potong', icon: Scissors },
@@ -443,7 +451,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id as any)}
-                  className={`flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
+                  className={`flex-1 min-w-[70px] flex items-center justify-center gap-1.5 py-2 sm:py-2.5 px-2 sm:px-3 text-[11px] sm:text-xs font-semibold rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                     isActive
                       ? 'bg-neutral-800 text-lime-400 shadow-sm'
                       : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900/50'
@@ -451,7 +459,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
                   <span className="hidden sm:inline">{tab.fullLabel}</span>
-                  <span className="sm:hidden">{tab.label}</span>
+                  <span className="sm:hidden whitespace-nowrap">{tab.label}</span>
                 </button>
               );
             })}

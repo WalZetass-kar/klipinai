@@ -726,8 +726,8 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
         </div>
       </div>
 
-      {/* Keyboard Shortcuts Hint for Maximum Comfort */}
-      <div className="w-full max-w-[380px] mt-2 flex items-center justify-center text-[10px] text-neutral-500 font-mono gap-1.5 select-none">
+      {/* Keyboard Shortcuts Hint for Maximum Comfort (Hidden on mobile touch screens) */}
+      <div className="w-full max-w-[380px] mt-2 hidden sm:flex items-center justify-center text-[10px] text-neutral-500 font-mono gap-1.5 select-none">
         <span><kbd className="px-1 py-0.5 rounded bg-neutral-900 border border-neutral-800 text-neutral-400">Spasi</kbd> Putar</span>
         <span>·</span>
         <span><kbd className="px-1 py-0.5 rounded bg-neutral-900 border border-neutral-800 text-neutral-400">←/→</kbd> 2s</span>
