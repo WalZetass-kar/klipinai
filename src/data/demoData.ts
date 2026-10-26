@@ -6,6 +6,30 @@
 import { Project, SubtitlePresetId, SubtitleStyle, TranscriptSegment } from '../types';
 
 export const SUBTITLE_PRESETS: Record<SubtitlePresetId, SubtitleStyle> = {
+  hormozi_bold: {
+    presetName: 'hormozi_bold',
+    fontFamily: 'Plus Jakarta Sans',
+    fontSize: 28,
+    primaryColor: '#FFFFFF',
+    highlightColor: '#FFE600',
+    bgColor: 'rgba(0, 0, 0, 0.95)',
+    position: 'bottom',
+    allCaps: true,
+    karaokeEnabled: true,
+    maxWordsPerLine: 2,
+  },
+  mrbeast_pop: {
+    presetName: 'mrbeast_pop',
+    fontFamily: 'Plus Jakarta Sans',
+    fontSize: 26,
+    primaryColor: '#FFFFFF',
+    highlightColor: '#38BDF8',
+    bgColor: 'rgba(15, 23, 42, 0.90)',
+    position: 'bottom',
+    allCaps: true,
+    karaokeEnabled: true,
+    maxWordsPerLine: 3,
+  },
   yellow_bold: {
     presetName: 'yellow_bold',
     fontFamily: 'Plus Jakarta Sans',

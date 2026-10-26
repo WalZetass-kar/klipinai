@@ -1839,6 +1839,7 @@ async function renderClipWithFfmpeg(
     preserveOriginalFormat?: boolean;
     cropMode?: string;
     watermark?: WatermarkConfig;
+    normalizeAudio?: boolean;
     skipWebm?: boolean;
   }
 ): Promise<void> {
@@ -1852,6 +1853,7 @@ async function renderClipWithFfmpeg(
     preserveOriginalFormat,
     cropMode,
     watermark,
+    normalizeAudio = true,
     skipWebm = false,
   } = params;
   const duration = Math.max(0.5, Number((endTime - startTime).toFixed(3)));
@@ -1891,7 +1893,11 @@ async function renderClipWithFfmpeg(
     let vfFilter = '';
     if (keepOriginal) {
       vfFilter = '[0:v]scale=trunc(iw/2)*2:trunc(ih/2)*2[vbase]';
-    } else if (cropMode === 'smart_speaker_track' || cropMode === 'center_crop') {
+    } else if (cropMode === 'split_screen') {
+      // Podcast 2-shot stacked: top shot & bottom shot cropped from 16:9 left & right halves
+      vfFilter =
+        '[0:v]crop=iw/2:ih:0:0,scale=720:640[top];[0:v]crop=iw/2:ih:iw/2:0,scale=720:640[bot];[top][bot]vstack[vbase]';
+    } else if (cropMode === 'smart_speaker_track' || cropMode === 'auto_speaker' || cropMode === 'center_crop') {
       vfFilter =
         '[0:v]crop=ih*9/16:ih:(iw-ih*9/16)/2:0,scale=720:1280[vbase]';
     } else if (aspectRatio === '9:16') {
@@ -1924,45 +1930,45 @@ async function renderClipWithFfmpeg(
       mapV = '[vwm]';
     }
 
-    await runTrackedCommand(
-      projectId,
-      'ffmpeg',
-      [
-        '-y',
-        '-ss',
-        String(startTime),
-        '-t',
-        String(duration),
-        '-i',
-        sourcePath,
-        '-filter_complex',
-        vfFilter,
-        '-map',
-        mapV,
-        '-map',
-        '0:a:0?',
-        '-sn',
-        '-dn',
-        '-map_chapters',
-        '-1',
-        '-c:v',
-        'libx264',
-        '-preset',
-        'ultrafast',
-        '-crf',
-        '23',
-        '-pix_fmt',
-        'yuv420p',
-        '-c:a',
-        'aac',
-        '-b:a',
-        '128k',
-        '-movflags',
-        '+faststart',
-        outputPath,
-      ],
-      240000
-    );
+    const ffmpegArgs = [
+      '-y',
+      '-ss',
+      String(startTime),
+      '-t',
+      String(duration),
+      '-i',
+      sourcePath,
+      '-filter_complex',
+      vfFilter,
+      '-map',
+      mapV,
+      '-map',
+      '0:a:0?',
+      '-sn',
+      '-dn',
+      '-map_chapters',
+      '-1',
+      '-c:v',
+      'libx264',
+      '-preset',
+      'ultrafast',
+      '-crf',
+      '23',
+      '-pix_fmt',
+      'yuv420p',
+      '-c:a',
+      'aac',
+      '-b:a',
+      '128k',
+    ];
+
+    if (normalizeAudio) {
+      ffmpegArgs.push('-af', 'loudnorm=I=-16:TP=-1.5:LRA=11');
+    }
+
+    ffmpegArgs.push('-movflags', '+faststart', outputPath);
+
+    await runTrackedCommand(projectId, 'ffmpeg', ffmpegArgs, 240000);
   }
 
   if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size === 0) {
@@ -2551,67 +2557,79 @@ async function executeVideoPipeline(projectId: string, sourceFilepath: string) {
       throw new Error('Tidak ditemukan kandidat momen kalimat utuh dari transkrip audio.');
     }
 
-    const topClip = candidates[0];
-    const outFilename = `${projectId}_${topClip.id}.mp4`;
-    const outPath = path.join(CLIPS_DIR, outFilename);
+    const totalCandidates = candidates.length;
+    for (let cIdx = 0; cIdx < totalCandidates; cIdx++) {
+      if (cancelledProjects.has(projectId)) return;
+      const currentClip = candidates[cIdx];
+      const clipOutFilename = `${projectId}_${currentClip.id}.mp4`;
+      const clipOutPath = path.join(CLIPS_DIR, clipOutFilename);
+      const clipAssPath = path.join(TEMP_DIR, `${projectId}_${currentClip.id}.ass`);
 
-    if (
-      !updateProj(
+      const progressPercent = 75 + Math.round(((cIdx + 1) / totalCandidates) * 24);
+      updateProj(
         {
           status: 'rendering',
-          progress: 85,
+          progress: progressPercent,
           currentStage: `Reframing ${proj.targetAspectRatio} & Burn-in Subtitle ASS (FFmpeg)`,
-          stageDetail: `Mengenkode klip utama "${topClip.titleId}" (${topClip.duration.toFixed(1)}d) dengan subtitle karaoke...`,
+          stageDetail: `Me-render klip ${cIdx + 1} dari ${totalCandidates}: "${currentClip.titleId}" (${currentClip.duration.toFixed(1)}d)...`,
           stageStartedAt: new Date().toISOString(),
-          estimatedRemainingSeconds: estRenderSecs,
-          rankingSource: topClip.rankingSource,
+          estimatedRemainingSeconds: Math.max(1, (totalCandidates - cIdx) * 10),
+          rankingSource: currentClip.rankingSource,
         },
-        `Ditemukan ${candidates.length} kandidat (${topClip.rankingSource}). Me-render klip utama "${topClip.titleId}" (${topClip.startTime}s - ${topClip.endTime}s)...`
-      )
-    ) {
-      return;
+        `Ditemukan ${totalCandidates} kandidat (${currentClip.rankingSource}). Me-render klip ${cIdx + 1}/${totalCandidates} "${currentClip.titleId}" (${currentClip.startTime}s - ${currentClip.endTime}s)...`
+      );
+
+      await generateSynchronizedAss(projectId, {
+        segments: transcript,
+        outputAssPath: clipAssPath,
+        style: currentClip.subtitleStyle,
+        clipOffset: currentClip.startTime,
+        clipDuration: currentClip.duration,
+        hookConfig: proj.hookConfig,
+        hook3Lines: currentClip.hook3Lines,
+        hookDefault: currentClip.hookDefault || currentClip.titleId,
+      });
+
+      await renderClipWithFfmpeg(projectId, {
+        sourcePath: sourceFilepath,
+        outputPath: clipOutPath,
+        startTime: currentClip.startTime,
+        endTime: currentClip.endTime,
+        aspectRatio: proj.targetAspectRatio,
+        assSubtitlePath: clipAssPath,
+        cropMode: proj.cropMode,
+        watermark: currentClip.watermark || proj.watermark,
+        normalizeAudio: proj.normalizeAudio !== false,
+      });
+
+      if (fs.existsSync(clipOutPath)) {
+        const stat = fs.statSync(clipOutPath);
+        currentClip.renderedUrl = `/storage/clips/${clipOutFilename}`;
+        currentClip.downloadUrl = `/api/clips/download/${clipOutFilename}`;
+        currentClip.isRendered = true;
+        currentClip.filesizeBytes = stat.size;
+        currentClip.segmentStatus = 'completed';
+      }
+
+      if (fs.existsSync(clipAssPath)) {
+        try {
+          fs.unlinkSync(clipAssPath);
+        } catch {}
+      }
     }
 
-    await generateSynchronizedAss(projectId, {
-      segments: transcript,
-      outputAssPath: assPath,
-      style: topClip.subtitleStyle,
-      clipOffset: topClip.startTime,
-      clipDuration: topClip.duration,
-      hookConfig: proj.hookConfig,
-      hook3Lines: topClip.hook3Lines,
-      hookDefault: topClip.hookDefault || topClip.titleId,
-    });
-
-    await renderClipWithFfmpeg(projectId, {
-      sourcePath: sourceFilepath,
-      outputPath: outPath,
-      startTime: topClip.startTime,
-      endTime: topClip.endTime,
-      aspectRatio: proj.targetAspectRatio,
-      assSubtitlePath: assPath,
-      cropMode: proj.cropMode,
-      watermark: topClip.watermark || proj.watermark,
-    });
-
-    const stat = fs.statSync(outPath);
-    topClip.renderedUrl = `/storage/clips/${outFilename}`;
-    topClip.downloadUrl = `/api/clips/download/${outFilename}`;
-    topClip.isRendered = true;
-    topClip.filesizeBytes = stat.size;
-    topClip.segmentStatus = 'completed';
-
+    const firstRendered = candidates.find((c) => c.isRendered) || candidates[0];
     updateProj(
       {
         status: 'completed',
         progress: 100,
         currentStage: 'Selesai',
-        stageDetail: 'Seluruh proses analisis dan rendering klip utama telah selesai.',
+        stageDetail: `Seluruh proses analisis dan rendering (${totalCandidates} klip) telah selesai siap pakai.`,
         estimatedRemainingSeconds: 0,
         clips: candidates,
-        activeClipId: topClip.id,
+        activeClipId: firstRendered.id,
       },
-      `Render FFmpeg dengan subtitle tersinkronisasi selesai (${(stat.size / (1024 * 1024)).toFixed(2)} MB).`
+      `Render otomatis seluruh ${totalCandidates} klip selesai dengan subtitle tersinkronisasi dan watermark.`
     );
   } catch (err: any) {
     if (cancelledProjects.has(projectId)) return;
@@ -2973,7 +2991,15 @@ export async function createAppServer(attachVite = true) {
         ? (body.subtitlePreset as SubtitlePresetId)
         : 'yellow_bold';
 
-    const cropMode = ['blur_background', 'center_crop', 'fit_bars', 'none'].includes(body?.cropMode)
+    const cropMode = [
+      'blur_background',
+      'center_crop',
+      'smart_speaker_track',
+      'auto_speaker',
+      'split_screen',
+      'fit_bars',
+      'none',
+    ].includes(body?.cropMode)
       ? body.cropMode
       : 'blur_background';
 
@@ -2983,6 +3009,29 @@ export async function createAppServer(attachVite = true) {
       primaryColorHex: '#EF4444',
       positionOffsetY: 0.35,
     };
+
+    let watermark: WatermarkConfig | undefined = undefined;
+    if (body?.watermark) {
+      try {
+        const wm = typeof body.watermark === 'string' ? JSON.parse(body.watermark) : body.watermark;
+        if (wm?.enabled && wm?.text) {
+          watermark = {
+            enabled: true,
+            text: String(wm.text).slice(0, 60),
+            position: ['top-left', 'top-right', 'bottom-left', 'bottom-right'].includes(wm.position)
+              ? wm.position
+              : 'bottom-right',
+            opacity: Math.max(0.1, Math.min(1.0, Number(wm.opacity) || 0.8)),
+            fontSize: Math.max(12, Math.min(48, Number(wm.fontSize) || 18)),
+          };
+        }
+      } catch {}
+    }
+
+    const normalizeAudio =
+      body?.normalizeAudio === true ||
+      body?.normalizeAudio === 'true' ||
+      body?.normalizeAudio === undefined;
 
     return {
       splitMode,
@@ -2997,6 +3046,8 @@ export async function createAppServer(attachVite = true) {
       subtitlePreset,
       cropMode,
       hookConfig,
+      watermark,
+      normalizeAudio,
     };
   };
 
@@ -3237,6 +3288,8 @@ export async function createAppServer(attachVite = true) {
         targetDurationRange: cfg.targetDurationRange,
         cropMode: cfg.cropMode,
         hookConfig: cfg.hookConfig,
+        watermark: cfg.watermark,
+        normalizeAudio: cfg.normalizeAudio,
         status: 'queued',
         progress: 5,
         currentStage: 'Dalam Antrean',
@@ -3530,6 +3583,8 @@ export async function createAppServer(attachVite = true) {
         targetDurationRange: cfg.targetDurationRange,
         cropMode: cfg.cropMode,
         hookConfig: cfg.hookConfig,
+        watermark: cfg.watermark,
+        normalizeAudio: cfg.normalizeAudio,
         status: 'queued',
         progress: 5,
         currentStage: 'Dalam Antrean',
@@ -3691,6 +3746,8 @@ export async function createAppServer(attachVite = true) {
         targetDurationRange: cfg.targetDurationRange,
         cropMode: cfg.cropMode,
         hookConfig: cfg.hookConfig,
+        watermark: cfg.watermark,
+        normalizeAudio: cfg.normalizeAudio,
         status: 'queued',
         progress: 10,
         currentStage: 'Mengunduh & Memvalidasi URL Video',
@@ -4040,6 +4097,7 @@ export async function createAppServer(attachVite = true) {
         preserveOriginalFormat: preserveOrig,
         cropMode: proj.cropMode,
         watermark: clip.watermark || proj.watermark,
+        normalizeAudio: proj.normalizeAudio !== false,
       });
 
       const stat = fs.statSync(outPath);
@@ -4152,6 +4210,7 @@ export async function createAppServer(attachVite = true) {
             preserveOriginalFormat: preserveOrig,
             cropMode: proj.cropMode,
             watermark: clip.watermark || proj.watermark,
+            normalizeAudio: proj.normalizeAudio !== false,
           });
 
           const stat = fs.statSync(outPath);

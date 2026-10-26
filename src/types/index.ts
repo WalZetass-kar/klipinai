@@ -190,6 +190,8 @@ export interface WatermarkConfig {
 }
 
 export type SubtitlePresetId =
+  | 'hormozi_bold'
+  | 'mrbeast_pop'
   | 'yellow_bold'
   | 'high_impact_red'
   | 'electric_lime'
@@ -199,6 +201,14 @@ export type SubtitlePresetId =
   | 'italic_dynamic'
   | 'uppercase_cyan'
   | 'classic_white';
+
+export type CropMode =
+  | 'blur_background'
+  | 'center_crop'
+  | 'fit_bars'
+  | 'auto_speaker'
+  | 'split_screen'
+  | 'none';
 
 export interface SubtitleStyle {
   presetName: SubtitlePresetId;
@@ -288,9 +298,10 @@ export interface Project {
   alignToSentences?: boolean;
   preserveOriginalFormat?: boolean;
   burnSubtitles?: boolean;
-  cropMode?: 'blur_background' | 'center_crop' | 'smart_speaker_track' | 'fit_bars' | 'none';
+  cropMode?: 'blur_background' | 'center_crop' | 'smart_speaker_track' | 'auto_speaker' | 'split_screen' | 'fit_bars' | 'none';
   hookConfig?: HookConfig;
   watermark?: WatermarkConfig;
+  normalizeAudio?: boolean;
   estimatedSegmentCount?: number;
   manifest?: SplitManifest;
   status: JobStage;

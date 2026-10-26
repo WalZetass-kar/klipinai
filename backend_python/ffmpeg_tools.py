@@ -8,10 +8,30 @@ and MP4 rendering with FFmpeg.
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 from typing import Dict, Any, Optional, List
 from .models import VideoMetadata, VideoStreamInfo, AudioStreamInfo, SubtitleSegment, SubtitleWord
+
+EMOJI_KEYWORDS = {
+    "uang": "💸", "cuan": "💸", "kaya": "💰", "duit": "💵", "bayar": "💳", "untung": "📈", "profit": "📈", "omset": "💰",
+    "roket": "🚀", "cepat": "⚡", "kilat": "⚡", "terbang": "✈️",
+    "api": "🔥", "viral": "🔥", "panas": "🔥", "gila": "🤯", "meledak": "💥",
+    "fokus": "🎯", "target": "🎯", "gol": "⚽", "tujuan": "🏁",
+    "ide": "💡", "solusi": "💡", "trik": "✨", "rahasia": "🤫",
+    "stop": "🛑", "bahaya": "⚠️", "awas": "⚠️", "jangan": "🚫", "salah": "❌",
+    "waktu": "⏰", "jam": "⏳", "detik": "⏱️",
+    "otak": "🧠", "mikir": "🤔", "cerdas": "💡", "pintar": "🎓",
+    "senang": "😄", "ketawa": "😂", "lucu": "🤣", "mantap": "👍", "keren": "😎",
+    "cinta": "❤️", "suka": "💖", "hati": "❤️",
+}
+
+def enrich_word_with_emoji(word: str) -> str:
+    clean = re.sub(r"[^\w]", "", word).lower()
+    if clean in EMOJI_KEYWORDS:
+        return f"{word} {EMOJI_KEYWORDS[clean]}"
+    return word
 
 logger = logging.getLogger("klipin.ffmpeg")
 
@@ -369,14 +389,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     if clip_duration is not None:
                         w_rel_end = min(clip_duration, w_rel_end)
                     dur_cs = max(4, int(round((w_rel_end - w_rel_start) * 100)))
-                    token = _sanitize_ass_token(w.word.upper() if all_caps else w.word)
+                    raw_token = w.word.upper() if all_caps else w.word
+                    raw_token = enrich_word_with_emoji(raw_token)
+                    token = _sanitize_ass_token(raw_token)
                     if token:
                         parts.append(f"{{\\k{dur_cs}}}{token}")
                     cursor = w_rel_end
                 line_text = " ".join(parts)
             else:
                 tokens = [
-                    _sanitize_ass_token(w.word.upper() if all_caps else w.word)
+                    _sanitize_ass_token(enrich_word_with_emoji(w.word.upper() if all_caps else w.word))
                     for w in chunk
                 ]
                 line_text = " ".join(t for t in tokens if t)

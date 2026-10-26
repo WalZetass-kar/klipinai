@@ -564,6 +564,7 @@ export default function App() {
                   project={activeProject}
                   onUpdateClip={handleUpdateClip}
                   onRerenderClip={handleRerenderClip}
+                  onRenderAllClips={handleRenderAllClips}
                   onGenerateTitles={(text) => api.generateIndonesianTitles(text)}
                   onNavigate={navigate}
                 />

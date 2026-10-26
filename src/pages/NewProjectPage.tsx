@@ -20,11 +20,13 @@ import {
 } from 'lucide-react';
 import {
   AspectRatio,
+  CropMode,
   HookConfig,
   PageRoute,
   SplitMode,
   StorageConfigInfo,
   SubtitlePresetId,
+  WatermarkConfig,
 } from '../types';
 import { SUBTITLE_PRESETS } from '../data/demoData';
 import { HelpGuide } from '../components/HelpGuide';
@@ -188,7 +190,15 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
   const [minDurationSeconds, setMinDurationSeconds] = useState<number>(30);
   const [maxDurationSeconds, setMaxDurationSeconds] = useState<number>(60);
   const [subtitlePreset, setSubtitlePreset] = useState<SubtitlePresetId>(defaultPreset);
-  const [cropMode, setCropMode] = useState<'blur_background' | 'center_crop' | 'smart_speaker_track' | 'fit_bars' | 'none'>('smart_speaker_track');
+  const [cropMode, setCropMode] = useState<CropMode>('smart_speaker_track');
+  const [watermark, setWatermark] = useState<WatermarkConfig>({
+    enabled: false,
+    text: '',
+    position: 'bottom-right',
+    opacity: 0.8,
+  });
+  const [normalizeAudio, setNormalizeAudio] = useState<boolean>(true);
+  const [autoRenderAllClips, setAutoRenderAllClips] = useState<boolean>(true);
   const [hookConfig, setHookConfig] = useState<HookConfig>({
     style: '3-baris',
     scale: 1.0,
@@ -495,6 +505,9 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
       maxDurationSeconds,
       cropMode,
       hookConfig,
+      watermark: watermark.enabled && watermark.text?.trim() ? watermark : undefined,
+      normalizeAudio,
+      autoRenderAllClips,
     };
 
     const effectiveAspectRatio: AspectRatio =
@@ -1415,6 +1428,137 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                     ))}
                   </select>
                 </div>
+              </div>
+
+              {/* Crop Mode & Speaker Tracking */}
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-neutral-300">
+                  Model Pembingkaian Kamera (Crop &amp; Tracking)
+                </label>
+                <select
+                  value={cropMode}
+                  onChange={(e) => setCropMode(e.target.value as CropMode)}
+                  className="w-full px-3.5 py-2.5 text-xs bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
+                >
+                  <option value="smart_speaker_track">Auto Speaker Tracking (Fokus Pembicara Otomatis)</option>
+                  <option value="split_screen">Podcast Split Screen (Atas-Bawah 2 Pembicara)</option>
+                  <option value="blur_background">9:16 Vertikal Blur Background</option>
+                  <option value="center_crop">Center Crop 9:16</option>
+                  <option value="fit_bars">Fit Bars (Letterbox)</option>
+                </select>
+              </div>
+
+              {/* Watermark & Anti-Copas Branding */}
+              <div className="p-5 bg-neutral-950/80 border border-neutral-800/80 rounded-2xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="text-xs font-bold text-white tracking-wide uppercase flex items-center gap-2">
+                      <span>Watermark &amp; Branding (Anti-Copas)</span>
+                    </h4>
+                    <p className="text-[11px] text-neutral-400">
+                      Sematkan nama channel atau identitas kreator langsung ke dalam video hasil render.
+                    </p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={watermark.enabled}
+                      onChange={(e) => setWatermark({ ...watermark, enabled: e.target.checked })}
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-neutral-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-lime-400"></div>
+                  </label>
+                </div>
+
+                {watermark.enabled && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-neutral-800/80">
+                    <div className="sm:col-span-1 space-y-1.5">
+                      <label className="block text-[11px] font-semibold text-neutral-300">
+                        Teks Watermark
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="@namachannel"
+                        value={watermark.text || ''}
+                        onChange={(e) => setWatermark({ ...watermark, text: e.target.value })}
+                        className="w-full px-3 py-2 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400 font-mono"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-semibold text-neutral-300">
+                        Posisi Layar
+                      </label>
+                      <select
+                        value={watermark.position || 'bottom-right'}
+                        onChange={(e) => setWatermark({ ...watermark, position: e.target.value as any })}
+                        className="w-full px-3 py-2 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
+                      >
+                        <option value="bottom-right">Bawah Kanan</option>
+                        <option value="bottom-left">Bawah Kiri</option>
+                        <option value="top-right">Atas Kanan</option>
+                        <option value="top-left">Atas Kiri</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-[11px] font-semibold text-neutral-300">
+                        <span>Transparansi</span>
+                        <span className="font-mono text-lime-400">{Math.round((watermark.opacity || 0.8) * 100)}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.1}
+                        max={1.0}
+                        step={0.05}
+                        value={watermark.opacity || 0.8}
+                        onChange={(e) => setWatermark({ ...watermark, opacity: Number(e.target.value) })}
+                        className="w-full accent-lime-400 cursor-pointer"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Auto Render All Highlights */}
+              <div className="p-4 bg-neutral-950/80 border border-neutral-800/80 rounded-2xl flex items-center justify-between gap-4">
+                <div>
+                  <h4 className="text-xs font-bold text-white">Render Otomatis Seluruh Klip Highlight</h4>
+                  <p className="text-[11px] text-neutral-400">
+                    Otomatis merender seluruh klip kandidat sekaligus (tidak perlu klik tombol render manual satu per satu).
+                  </p>
+                </div>
+                <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={autoRenderAllClips}
+                    onChange={(e) => setAutoRenderAllClips(e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <div className="w-11 h-6 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-neutral-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-lime-400"></div>
+                </label>
+              </div>
+
+              {/* Broadcast Voice Normalizer (EBU R128) */}
+              <div className="p-4 bg-neutral-950/80 border border-neutral-800/80 rounded-2xl flex items-center justify-between gap-4">
+                <div>
+                  <h4 className="text-xs font-bold text-white flex items-center gap-2">
+                    <span>Normalisasi Suara Siaran (EBU R128 Pro Audio)</span>
+                    <span className="px-1.5 py-0.5 text-[9px] bg-lime-400/20 text-lime-400 font-mono rounded">
+                      Standard -16 LUFS
+                    </span>
+                  </h4>
+                  <p className="text-[11px] text-neutral-400">
+                    Menjernihkan audio vokal &amp; meratakan dinamika suara secara profesional tanpa clipping (optimal untuk algoritma TikTok/Reels).
+                  </p>
+                </div>
+                <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={normalizeAudio}
+                    onChange={(e) => setNormalizeAudio(e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <div className="w-11 h-6 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-neutral-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-lime-400"></div>
+                </label>
               </div>
 
               {/* Custom Minimum & Maximum Clip Duration for AI Highlight */}

@@ -22,6 +22,8 @@ import {
   SubtitlePresetId,
   TranscriptSegment,
   UploadSessionStatus,
+  WatermarkConfig,
+  CropMode,
 } from '../types';
 
 export interface ProjectCreationOptions {
@@ -32,8 +34,12 @@ export interface ProjectCreationOptions {
   burnSubtitles?: boolean;
   minDurationSeconds?: number;
   maxDurationSeconds?: number;
-  cropMode?: 'blur_background' | 'center_crop' | 'fit_bars' | 'none';
+  cropMode?: CropMode;
   hookConfig?: any;
+  watermark?: WatermarkConfig;
+  normalizeAudio?: boolean;
+  autoRenderAllClips?: boolean;
+  audioEnhance?: boolean;
 }
 
 export interface UploadProgressInfo {

@@ -1,15 +1,15 @@
 {
   "projects": [
     {
-      "id": "proj-mvotfebc",
+      "id": "proj-mvow0eq5",
       "title": "Rekomendasi HP TERBAIK buat OKTOBER 2026",
       "isDemo": false,
       "sourceType": "upload",
       "sourceFilename": "Rekomendasi HP TERBAIK buat OKTOBER 2026.mp4",
-      "videoUrl": "/storage/uploads/1792992477817_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4",
+      "videoUrl": "/storage/uploads/1792996817436_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4",
       "metadata": {
-        "filename": "1792992477817_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4",
-        "filepath": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/uploads/1792992477817_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4",
+        "filename": "1792996817436_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4",
+        "filepath": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/uploads/1792996817436_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4",
         "filesizeBytes": 227613845,
         "formatName": "mov,mp4,m4a,3gp,3g2,mj2",
         "duration": 1349.537324,
@@ -31,12 +31,12 @@
       "maxDurationSeconds": 60,
       "targetAspectRatio": "9:16",
       "targetDurationRange": "30-60",
-      "cropMode": "blur_background",
+      "cropMode": "center_crop",
       "hookConfig": {
         "style": "default",
         "scale": 1,
         "primaryColorHex": "#EF4444",
-        "positionOffsetY": 0.35,
+        "positionOffsetY": 0.76,
         "customText": {
           "line1": "BONGKAR RAHASIA",
           "line2": "POTENSI BESAR INI",
@@ -52,14 +52,15 @@
       "retryCount": 0,
       "logs": [
         "[INFO] Berkas Rekomendasi HP TERBAIK buat OKTOBER 2026.mp4 berhasil diunggah via Resumable Chunked Upload (217.07 MB, Durasi: 1349.5s, SHA-256: 9aa0c84011d5) — Mode: AI Highlight (30-60d).",
-        "[01.27.58] Menjalankan ffprobe pada berkas 1792992477817_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4 (Mode: AI Highlight)...",
-        "[01.27.58] Metadata terdeteksi: 1920x960 @ 25fps, durasi 1349.5s. Memulai ekstraksi & transkripsi audio...",
-        "[01.27.59] Transkripsi selesai (432 segmen, dari cache SHA-256). Menganalisis batas kalimat...",
-        "[01.28.07] Ditemukan 5 kandidat (deterministic). Me-render klip utama \"Kalau Punya Budget Lebih, Nambah Rp200.000 Buat Dapetin...\" (266.11s - 302.17s)...",
-        "[01.28.54] Render FFmpeg dengan subtitle tersinkronisasi selesai (9.89 MB)."
+        "[02.40.17] Menjalankan ffprobe pada berkas 1792996817436_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4 (Mode: AI Highlight)...",
+        "[02.40.17] Metadata terdeteksi: 1920x960 @ 25fps, durasi 1349.5s. Memulai ekstraksi & transkripsi audio...",
+        "[02.40.19] Transkripsi selesai (432 segmen, dari cache SHA-256). Menganalisis batas kalimat...",
+        "[02.40.20] Ditemukan 5 kandidat (deterministic). Me-render klip utama \"Kalau Punya Budget Lebih, Nambah Rp200.000 Buat Dapetin...\" (266.11s - 302.17s)...",
+        "[02.41.05] Render FFmpeg dengan subtitle tersinkronisasi selesai (15.05 MB).",
+        "[02.48.25] Render segmen/klip \"Layarnya 1.5K 144hz, Dilengkapi Processor 5G Kenceng, RAM...\" (9:16, 659.22s-703.98s) selesai (21.52 MB)."
       ],
-      "createdAt": "2026-10-26T05:27:58.008Z",
-      "updatedAt": "2026-10-26T05:28:54.207Z",
+      "createdAt": "2026-10-26T06:40:17.549Z",
+      "updatedAt": "2026-10-26T06:48:25.746Z",
       "transcript": [
         {
           "id": 1,
@@ -20641,22 +20642,22 @@
           "rankingSource": "deterministic",
           "aspectRatio": "9:16",
           "subtitleStyle": {
-            "presetName": "high_impact_red",
+            "presetName": "clean_minimal",
             "fontFamily": "Plus Jakarta Sans",
-            "fontSize": 25,
-            "primaryColor": "#FFFFFF",
-            "highlightColor": "#EF4444",
-            "bgColor": "rgba(0, 0, 0, 0.85)",
+            "fontSize": 20,
+            "primaryColor": "#F5F5F5",
+            "highlightColor": "#FFFFFF",
+            "bgColor": "rgba(15, 15, 15, 0.65)",
             "position": "bottom",
-            "allCaps": true,
+            "allCaps": false,
             "karaokeEnabled": true,
-            "maxWordsPerLine": 3
+            "maxWordsPerLine": 5
           },
           "isRendered": true,
           "segmentStatus": "completed",
-          "renderedUrl": "/storage/clips/proj-mvotfebc_clip-10.mp4",
-          "downloadUrl": "/api/clips/download/proj-mvotfebc_clip-10.mp4",
-          "filesizeBytes": 10369247
+          "renderedUrl": "/storage/clips/proj-mvow0eq5_clip-10.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvow0eq5_clip-10.mp4",
+          "filesizeBytes": 15783278
         },
         {
           "id": "clip-16",
@@ -20674,16 +20675,16 @@
           "rankingSource": "deterministic",
           "aspectRatio": "9:16",
           "subtitleStyle": {
-            "presetName": "high_impact_red",
+            "presetName": "clean_minimal",
             "fontFamily": "Plus Jakarta Sans",
-            "fontSize": 25,
-            "primaryColor": "#FFFFFF",
-            "highlightColor": "#EF4444",
-            "bgColor": "rgba(0, 0, 0, 0.85)",
+            "fontSize": 20,
+            "primaryColor": "#F5F5F5",
+            "highlightColor": "#FFFFFF",
+            "bgColor": "rgba(15, 15, 15, 0.65)",
             "position": "bottom",
-            "allCaps": true,
+            "allCaps": false,
             "karaokeEnabled": true,
-            "maxWordsPerLine": 3
+            "maxWordsPerLine": 5
           },
           "isRendered": false,
           "segmentStatus": "pending"
@@ -20704,19 +20705,22 @@
           "rankingSource": "deterministic",
           "aspectRatio": "9:16",
           "subtitleStyle": {
-            "presetName": "high_impact_red",
+            "presetName": "clean_minimal",
             "fontFamily": "Plus Jakarta Sans",
-            "fontSize": 25,
-            "primaryColor": "#FFFFFF",
-            "highlightColor": "#EF4444",
-            "bgColor": "rgba(0, 0, 0, 0.85)",
+            "fontSize": 20,
+            "primaryColor": "#F5F5F5",
+            "highlightColor": "#FFFFFF",
+            "bgColor": "rgba(15, 15, 15, 0.65)",
             "position": "bottom",
-            "allCaps": true,
+            "allCaps": false,
             "karaokeEnabled": true,
-            "maxWordsPerLine": 3
+            "maxWordsPerLine": 5
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "segmentStatus": "completed",
+          "renderedUrl": "/storage/clips/proj-mvow0eq5_clip-30_mvow94oa.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvow0eq5_clip-30_mvow94oa.mp4",
+          "filesizeBytes": 22567580
         },
         {
           "id": "clip-31",
@@ -20734,16 +20738,16 @@
           "rankingSource": "deterministic",
           "aspectRatio": "9:16",
           "subtitleStyle": {
-            "presetName": "high_impact_red",
+            "presetName": "clean_minimal",
             "fontFamily": "Plus Jakarta Sans",
-            "fontSize": 25,
-            "primaryColor": "#FFFFFF",
-            "highlightColor": "#EF4444",
-            "bgColor": "rgba(0, 0, 0, 0.85)",
+            "fontSize": 20,
+            "primaryColor": "#F5F5F5",
+            "highlightColor": "#FFFFFF",
+            "bgColor": "rgba(15, 15, 15, 0.65)",
             "position": "bottom",
-            "allCaps": true,
+            "allCaps": false,
             "karaokeEnabled": true,
-            "maxWordsPerLine": 3
+            "maxWordsPerLine": 5
           },
           "isRendered": false,
           "segmentStatus": "pending"
@@ -20764,25 +20768,25 @@
           "rankingSource": "deterministic",
           "aspectRatio": "9:16",
           "subtitleStyle": {
-            "presetName": "high_impact_red",
+            "presetName": "clean_minimal",
             "fontFamily": "Plus Jakarta Sans",
-            "fontSize": 25,
-            "primaryColor": "#FFFFFF",
-            "highlightColor": "#EF4444",
-            "bgColor": "rgba(0, 0, 0, 0.85)",
+            "fontSize": 20,
+            "primaryColor": "#F5F5F5",
+            "highlightColor": "#FFFFFF",
+            "bgColor": "rgba(15, 15, 15, 0.65)",
             "position": "bottom",
-            "allCaps": true,
+            "allCaps": false,
             "karaokeEnabled": true,
-            "maxWordsPerLine": 3
+            "maxWordsPerLine": 5
           },
           "isRendered": false,
           "segmentStatus": "pending"
         }
       ],
-      "stageStartedAt": "2026-10-26T05:28:07.734Z",
+      "stageStartedAt": "2026-10-26T06:40:20.707Z",
       "transcriptCached": true,
       "rankingSource": "deterministic",
-      "activeClipId": "clip-10"
+      "activeClipId": "clip-30"
     }
   ],
   "settings": {
@@ -20799,65 +20803,10 @@
     "groqApiKey": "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",
     "geminiApiKey": ""
   },
-  "socialAccounts": [
-    {
-      "id": "yt_sandbox_1792986693764",
-      "platform": "youtube",
-      "accountName": "Klipin Creator Studio (Sandbox)",
-      "accountHandle": "@klipin_shorts_sandbox",
-      "avatarUrl": "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=128&q=80",
-      "connected": true,
-      "connectedAt": "2026-10-26T03:51:33.764Z",
-      "expiresAt": "2026-11-25T03:51:33.764Z",
-      "tokenExpiresAt": 1795578693764,
-      "accountType": "YouTube Shorts Sandbox (Uji Coba)",
-      "encryptedAccessToken": "d45e6f858fb1b746c14a0676:72c2c3f6c0c174ce97ee5f83236fb32c:89dfd81eb11642b626f57a33a8b88461a4e2b43b326dc877787c5af5",
-      "externalUserId": "sandbox_channel_klipin",
-      "grantedScopes": [
-        "https://www.googleapis.com/auth/youtube.upload",
-        "https://www.googleapis.com/auth/youtube.readonly"
-      ]
-    },
-    {
-      "id": "ig_sandbox_1792986700747",
-      "platform": "instagram",
-      "accountName": "Klipin Reels Studio (Sandbox)",
-      "accountHandle": "@klipin_reels_sandbox",
-      "avatarUrl": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=128&q=80",
-      "connected": true,
-      "connectedAt": "2026-10-26T03:51:40.747Z",
-      "expiresAt": "2026-11-25T03:51:40.747Z",
-      "tokenExpiresAt": 1795578700747,
-      "accountType": "Instagram Reels Sandbox (Uji Coba)",
-      "encryptedAccessToken": "4b85bd287cb1301241953070:f19e2ef9789fea11ce5812e6b2ad5227:a275fc71c4458fbe42627cdc3c78ee25d4ff9ef929a676281662a95f",
-      "externalUserId": "sandbox_ig_account_klipin",
-      "grantedScopes": [
-        "instagram_basic",
-        "instagram_content_publish",
-        "pages_show_list",
-        "pages_read_engagement"
-      ]
-    },
-    {
-      "id": "tt_sandbox_1792986702774",
-      "platform": "tiktok",
-      "accountName": "Klipin TikTok Tester (Sandbox)",
-      "accountHandle": "@klipin_tiktok_sandbox",
-      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=128&q=80",
-      "connected": true,
-      "connectedAt": "2026-10-26T03:51:42.774Z",
-      "expiresAt": "2026-11-25T03:51:42.774Z",
-      "tokenExpiresAt": 1795578702774,
-      "accountType": "TikTok Content Sandbox (Uji Coba)",
-      "encryptedAccessToken": "07ac4e75e1624818befe5e01:7da7b5b2f96299082b6c40a4b15bebc9:3058eba5cf2c17a9d399299f1c08c287f54ebe461a3af8ebd79c840b",
-      "externalUserId": "sandbox_open_id_klipin",
-      "grantedScopes": [
-        "user.info.basic",
-        "video.publish",
-        "video.upload"
-      ]
-    }
-  ],
+  "socialAccounts": [],
   "publishingQueue": [],
-  "socialCredentials": {}
+  "socialCredentials": {
+    "encryptedTiktokClientKey": "a44945274be7021709f75894:560fab5f019b8f90d05df22141e28a46:22346d3886f91533776afe3e366dc5ac",
+    "encryptedTiktokClientSecret": "1a3af9c5c289eddbbdce32a0:8de8abb7778aa4efe97c38cf6355ea8b:c67f79aecef0676c317c1d923d3236ef7abb89d09e0c8149ab7c742c3ca57e"
+  }
 }

@@ -8,6 +8,7 @@ import {
   Download,
   Check,
   AlertCircle,
+  Layers,
 } from 'lucide-react';
 import {
   AspectRatio,
@@ -34,6 +35,7 @@ interface WorkspacePageProps {
     updates: Partial<ClipCandidate> & { transcript?: TranscriptSegment[]; activeClipId?: string }
   ) => Promise<void>;
   onRerenderClip: (projectId: string, clipId: string) => Promise<void>;
+  onRenderAllClips?: (projectId: string) => Promise<void>;
   onGenerateTitles: (transcriptText: string) => Promise<{
     titles: string[];
     source: 'gemini' | 'rule-based';
@@ -45,9 +47,11 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
   project,
   onUpdateClip,
   onRerenderClip,
+  onRenderAllClips,
   onGenerateTitles,
   onNavigate,
 }) => {
+  const [isBatchRendering, setIsBatchRendering] = useState(false);
   const [selectedClipId, setSelectedClipId] = useState<string>(
     project.activeClipId || project.clips[0]?.id || ''
   );
@@ -241,6 +245,20 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
     }
   };
 
+  const handleRenderAll = async () => {
+    if (!onRenderAllClips || isBatchRendering) return;
+    setIsBatchRendering(true);
+    setActionError(null);
+    try {
+      await onRenderAllClips(project.id);
+      showToast('Seluruh klip kandidat berhasil dirender sekaligus!');
+    } catch (err: any) {
+      setActionError(err.message || 'Gagal me-render seluruh klip');
+    } finally {
+      setIsBatchRendering(false);
+    }
+  };
+
   const handleSuggestTitles = async () => {
     setIsGeneratingTitles(true);
     try {
@@ -311,6 +329,25 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
           >
             {isSaving ? 'Menyimpan...' : 'Simpan Klip'}
           </button>
+          {onRenderAllClips && (
+            <button
+              type="button"
+              onClick={handleRenderAll}
+              disabled={isBatchRendering || project.clips.every((c) => c.isRendered)}
+              className="flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-neutral-200 bg-neutral-900 border border-neutral-800 rounded-xl hover:border-lime-400/50 hover:text-white disabled:opacity-40 transition-all cursor-pointer shadow-sm"
+              title="Render seluruh klip kandidat sekaligus secara otomatis"
+            >
+              <Layers className={`w-3.5 h-3.5 text-lime-400 ${isBatchRendering ? 'animate-spin' : ''}`} />
+              <span>
+                {isBatchRendering
+                  ? 'Merender Semua...'
+                  : project.clips.every((c) => c.isRendered)
+                  ? 'Semua Klip Siap'
+                  : `Render Semua Klip (${project.clips.filter((c) => !c.isRendered).length})`}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleTriggerRerender}
