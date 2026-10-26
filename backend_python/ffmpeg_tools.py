@@ -312,10 +312,10 @@ PlayResY: 1920
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Default,{font_name},{font_size},{style_primary},{style_secondary},&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,3,2,{alignment},50,50,{margin_v},1
-Style: HookL1,{font_name},{int(42 * hook_scale)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,3,2,2,40,40,{l1_margin},1
-Style: HookL2,{font_name},{int(68 * hook_scale)},{hook_color_bgr},{hook_color_bgr},&H00000000,&H90000000,-1,0,0,0,100,100,2,0,1,5,3,2,40,40,{l2_margin},1
-Style: HookL3,{font_name},{int(42 * hook_scale)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,3,2,2,40,40,{l3_margin},1
-Style: HookDefault,{font_name},{int(48 * hook_scale)},&H00000000,&H00000000,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,1,0,3,4,0,2,40,40,{pos_v},1
+Style: HookL1,{font_name},{int(40 * hook_scale)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H000A0A0A,-1,0,0,0,100,100,1,0,3,8,0,2,40,40,{l1_margin},1
+Style: HookL2,{font_name},{int(68 * hook_scale)},{hook_color_bgr},{hook_color_bgr},&H00000000,&H000A0A0A,-1,0,0,0,100,100,2,0,3,12,0,2,40,40,{l2_margin},1
+Style: HookL3,{font_name},{int(38 * hook_scale)},&H00E0E0E0,&H00E0E0E0,&H00000000,&H000A0A0A,-1,0,0,0,100,100,1,0,3,8,0,2,40,40,{l3_margin},1
+Style: HookDefault,{font_name},{int(48 * hook_scale)},&H00000000,&H00000000,&H00FFFFFF,{hook_color_bgr},-1,0,0,0,100,100,1,0,3,10,0,2,40,40,{pos_v},1
 Style: Watermark,{font_name},32,&H{alpha_hex}FFFFFF,&H{alpha_hex}FFFFFF,&H80000000,&H90000000,1,0,0,0,100,100,0,0,1,2,2,{wm_align},48,48,48,1
 
 [Events]
@@ -334,15 +334,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     if hook_style:
         eff_hook_dur = min(hook_duration, clip_duration if clip_duration is not None else hook_duration)
         h_end_str = format_ass_time(eff_hook_dur)
-        if hook_style == "3-baris":
+        if hook_style in ("capcut_pill", "capcut_box", "3-baris"):
             if hook_line1:
                 events.append(f"Dialogue: 1,0:00:00.00,{h_end_str},HookL1,,0,0,0,,{_sanitize_ass_token(hook_line1)}")
             if hook_line2:
                 events.append(f"Dialogue: 1,0:00:00.00,{h_end_str},HookL2,,0,0,0,,{_sanitize_ass_token(hook_line2.upper())}")
             if hook_line3:
                 events.append(f"Dialogue: 1,0:00:00.00,{h_end_str},HookL3,,0,0,0,,{_sanitize_ass_token(hook_line3)}")
-        elif hook_style == "default" and hook_default:
-            events.append(f"Dialogue: 1,0:00:00.00,{h_end_str},HookDefault,,0,0,0,,[“] {_sanitize_ass_token(hook_default)}")
+        elif hook_default or hook_line1 or hook_line2:
+            hook_txt = hook_default or f"{hook_line1 or ''} {hook_line2 or ''}".strip()
+            events.append(f"Dialogue: 1,0:00:00.00,{h_end_str},HookDefault,,0,0,0,,[“] {_sanitize_ass_token(hook_txt)}")
     clip_end_abs = (clip_offset + clip_duration) if clip_duration is not None else float("inf")
     chunk_size = max(1, int(max_words_per_line))
 

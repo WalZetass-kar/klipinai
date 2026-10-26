@@ -168,7 +168,7 @@ export interface VideoMetadata {
   sha256?: string;
 }
 
-export type HookStyleType = '3-baris' | 'default';
+export type HookStyleType = 'capcut_pill' | 'capcut_box' | '3-baris' | 'default';
 
 export interface Hook3Lines {
   line1: string;
@@ -177,6 +177,7 @@ export interface Hook3Lines {
 }
 
 export interface HookConfig {
+  enabled?: boolean;
   style: HookStyleType;
   scale: number;
   primaryColorHex: string;

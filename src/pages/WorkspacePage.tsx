@@ -25,6 +25,8 @@ import {
   BRollConfig,
   ClipCandidate,
   CreativeAngle,
+  HookConfig,
+  HookStyleType,
   PageRoute,
   Project,
   SocialContentMetadata,
@@ -85,6 +87,21 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
   );
   const [watermark, setWatermark] = useState<WatermarkConfig>(
     activeClip?.watermark || project.watermark || { enabled: false, text: '', position: 'bottom-right', opacity: 0.8 }
+  );
+  const [hookConfig, setHookConfig] = useState<HookConfig>(
+    activeClip?.hookConfig || project.hookConfig || {
+      enabled: true,
+      style: 'capcut_pill',
+      scale: 1.0,
+      primaryColorHex: '#A3E635',
+      positionOffsetY: 0.32,
+      customText: {
+        line1: 'BONGKAR RAHASIA',
+        line2: 'POTENSI BESAR INI',
+        line3: 'wajib simak sampai habis!',
+        default: 'Ternyata Ini Alasan Sebenarnya',
+      },
+    }
   );
   const [audioMix, setAudioMix] = useState<AudioMixConfig>(
     activeClip?.audioMix || project.audioMix || { bgMusic: 'none', bgMusicVolume: 0.25, audioDucking: true, soundFx: false }
@@ -152,6 +169,21 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
       setAspectRatio(activeClip.aspectRatio);
       setSubtitleStyle(activeClip.subtitleStyle);
       setWatermark(activeClip.watermark || project.watermark || { enabled: false, text: '', position: 'bottom-right', opacity: 0.8 });
+      setHookConfig(
+        activeClip.hookConfig || project.hookConfig || {
+          enabled: true,
+          style: 'capcut_pill',
+          scale: 1.0,
+          primaryColorHex: '#A3E635',
+          positionOffsetY: 0.32,
+          customText: {
+            line1: 'BONGKAR RAHASIA',
+            line2: 'POTENSI BESAR INI',
+            line3: 'wajib simak sampai habis!',
+            default: 'Ternyata Ini Alasan Sebenarnya',
+          },
+        }
+      );
       setAudioMix(activeClip.audioMix || project.audioMix || { bgMusic: 'none', bgMusicVolume: 0.25, audioDucking: true, soundFx: false });
       setBrollConfig(activeClip.brollConfig || project.brollConfig || { enabled: false, frequency: 'medium' });
       setCurrentTime(activeClip.startTime);
@@ -170,6 +202,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
     aspectRatio !== activeClip.aspectRatio ||
     JSON.stringify(subtitleStyle) !== JSON.stringify(activeClip.subtitleStyle) ||
     JSON.stringify(watermark) !== JSON.stringify(activeClip.watermark || project.watermark || { enabled: false, text: '', position: 'bottom-right', opacity: 0.8 }) ||
+    JSON.stringify(hookConfig) !== JSON.stringify(activeClip.hookConfig || project.hookConfig || { enabled: true, style: 'capcut_pill', scale: 1.0, primaryColorHex: '#A3E635', positionOffsetY: 0.32, customText: { line1: 'BONGKAR RAHASIA', line2: 'POTENSI BESAR INI', line3: 'wajib simak sampai habis!', default: 'Ternyata Ini Alasan Sebenarnya' } }) ||
     JSON.stringify(audioMix) !== JSON.stringify(activeClip.audioMix || project.audioMix || { bgMusic: 'none', bgMusicVolume: 0.25, audioDucking: true, soundFx: false }) ||
     JSON.stringify(brollConfig) !== JSON.stringify(activeClip.brollConfig || project.brollConfig || { enabled: false, frequency: 'medium' })
   ));
@@ -231,12 +264,13 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         aspectRatio,
         subtitleStyle,
         watermark,
+        hookConfig,
         audioMix,
         brollConfig,
         transcript: localTranscript,
         activeClipId: activeClip.id,
       });
-      showToast('Perubahan klip, audio & B-roll tersimpan.');
+      showToast('Perubahan klip, hook, audio & B-roll tersimpan.');
     } catch (err: any) {
       setActionError(err.message || 'Gagal menyimpan perubahan');
     } finally {
@@ -264,13 +298,14 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         aspectRatio,
         subtitleStyle,
         watermark,
+        hookConfig,
         audioMix,
         brollConfig,
         transcript: localTranscript,
         activeClipId: activeClip.id,
       });
       await onRerenderClip(project.id, activeClip.id);
-      showToast('Klip MP4 berhasil di-render ulang dengan BGM & B-roll!');
+      showToast('Klip MP4 berhasil di-render ulang dengan Hook CapCut, BGM & B-roll!');
     } catch (err: any) {
       setActionError(err.message || 'Gagal me-render klip');
     } finally {
@@ -491,6 +526,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
             aspectRatio={aspectRatio}
             subtitleStyle={subtitleStyle}
             watermark={watermark}
+            hookConfig={hookConfig}
             transcript={localTranscript}
             clipTitle={titleInput}
             currentTime={currentTime}
@@ -503,14 +539,14 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         {/* Right Column: Inspector Tabs */}
         <div className="lg:col-span-7 bg-neutral-900/40 border border-neutral-800/80 rounded-2xl overflow-hidden shadow-sm backdrop-blur-sm">
           {/* Inspector Navigation Tabs */}
-          <div className="flex items-center overflow-x-auto no-scrollbar border-b border-neutral-800/80 bg-neutral-950/80 p-1.5 sm:p-2 gap-1.5 sm:gap-2">
+          <div className="flex items-center overflow-x-auto no-scrollbar border-b border-neutral-800/80 bg-neutral-950/80 p-1.5 sm:p-2 gap-1 sm:gap-1.5">
             {[
-              { id: 'moments', label: 'Kandidat', fullLabel: 'Kandidat & Judul', icon: Sparkles },
-              { id: 'trim', label: 'Potong', fullLabel: 'Durasi & Potong', icon: Scissors },
-              { id: 'subtitles', label: 'Subtitle', fullLabel: 'Gaya Subtitle', icon: Type },
-              { id: 'audio_broll', label: 'Audio & B-Roll', fullLabel: 'Audio & B-Roll', icon: Music },
-              { id: 'social_copy', label: 'Caption AI', fullLabel: 'Caption & Tag Viral', icon: Share2 },
-              { id: 'transcript', label: 'Transkrip', fullLabel: 'Transkrip Kata', icon: FileText },
+              { id: 'moments', label: 'Kandidat', icon: Sparkles },
+              { id: 'trim', label: 'Potong', icon: Scissors },
+              { id: 'subtitles', label: 'Subtitle & Hook', icon: Type },
+              { id: 'audio_broll', label: 'Audio & B-Roll', icon: Music },
+              { id: 'social_copy', label: 'Caption AI', icon: Share2 },
+              { id: 'transcript', label: 'Transkrip', icon: FileText },
             ].map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -519,15 +555,14 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id as any)}
-                  className={`flex-1 min-w-[70px] flex items-center justify-center gap-1.5 py-2 sm:py-2.5 px-2 sm:px-3 text-[11px] sm:text-xs font-semibold rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                  className={`shrink-0 flex items-center justify-center gap-1.5 py-2 px-3 sm:px-3.5 text-xs font-semibold rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                     isActive
-                      ? 'bg-neutral-800 text-lime-400 shadow-sm'
-                      : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900/50'
+                      ? 'bg-neutral-800 text-lime-400 border border-neutral-700/80 shadow-sm'
+                      : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900/60'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden sm:inline">{tab.fullLabel}</span>
-                  <span className="sm:hidden whitespace-nowrap">{tab.label}</span>
+                  <span>{tab.label}</span>
                 </button>
               );
             })}
@@ -757,14 +792,298 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
               </div>
             )}
 
-            {/* TAB 3: SUBTITLE STYLING */}
+            {/* TAB 3: SUBTITLE & HOOK STYLING */}
             {activeTab === 'subtitles' && (
-              <div className="space-y-5">
-                <div>
-                  <label className="block text-xs font-semibold text-neutral-200 mb-3">
-                    Preset Tema Subtitle
+              <div className="space-y-6">
+                {/* 1. CapCut Viral Hook Section */}
+                <div className="bg-neutral-950/60 border border-neutral-800/90 rounded-2xl p-4 sm:p-5 space-y-4">
+                  <div className="flex items-start justify-between gap-3 pb-3 border-b border-neutral-800/80">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold text-neutral-100 flex items-center gap-1.5">
+                          <span>🔥</span> Hook Viral Video (Gaya CapCut)
+                        </span>
+                        <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-lime-400/10 text-lime-400 border border-lime-400/20 font-bold whitespace-nowrap shrink-0">
+                          0 – 4.5s
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-neutral-400 mt-1 leading-relaxed">
+                        Tampilkan kartu hook kinetik menarik di detik awal video untuk mendongkrak retensi penonton.
+                      </p>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={hookConfig.enabled !== false}
+                        onChange={(e) =>
+                          setHookConfig({ ...hookConfig, enabled: e.target.checked })
+                        }
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-neutral-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-lime-400"></div>
+                    </label>
+                  </div>
+
+                  {hookConfig.enabled !== false && (
+                    <div className="space-y-4 pt-1">
+                      {/* Pilihan Gaya CapCut */}
+                      <div>
+                        <label className="block text-xs font-semibold text-neutral-300 mb-2">
+                          Pilih Format Tampilan Hook
+                        </label>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          {[
+                            {
+                              id: 'capcut_pill',
+                              title: 'CapCut Viral Pill',
+                              desc: 'Kapsul neon highlight kontras (Top TikTok Trend)',
+                              badge: 'POPULER',
+                            },
+                            {
+                              id: 'capcut_box',
+                              title: 'Contrast Box',
+                              desc: 'Blok hitam pekat bertepi tajam dengan teks aksen',
+                              badge: 'RETENSI TINGGI',
+                            },
+                            {
+                              id: 'default',
+                              title: 'TikTok Quote Card',
+                              desc: 'Kartu kutipan kaca glassmorphic elegan',
+                              badge: 'MINIMALIS',
+                            },
+                          ].map((styleOpt) => {
+                            const isCur =
+                              (hookConfig.style || 'capcut_pill') === styleOpt.id ||
+                              (styleOpt.id === 'capcut_pill' && hookConfig.style === '3-baris');
+                            return (
+                              <button
+                                key={styleOpt.id}
+                                type="button"
+                                onClick={() =>
+                                  setHookConfig({
+                                    ...hookConfig,
+                                    style: styleOpt.id as HookStyleType,
+                                  })
+                                }
+                                className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-2 ${
+                                  isCur
+                                    ? 'bg-neutral-900 border-lime-400 text-lime-400 ring-1 ring-lime-400/30'
+                                    : 'bg-neutral-950/70 border-neutral-800/80 text-neutral-300 hover:border-neutral-700'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between">
+                                  <span className="text-xs font-bold text-neutral-100">
+                                    {styleOpt.title}
+                                  </span>
+                                  {isCur && <Check className="w-3.5 h-3.5 text-lime-400" />}
+                                </div>
+                                <p className="text-[11px] text-neutral-400 leading-tight">
+                                  {styleOpt.desc}
+                                </p>
+                                <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-300 w-fit">
+                                  {styleOpt.badge}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Teks Hook Custom (3 Baris / Multi-line) */}
+                      {hookConfig.style !== 'default' ? (
+                        <div className="space-y-2.5 bg-neutral-900/60 p-3.5 rounded-xl border border-neutral-800/80">
+                          <label className="block text-xs font-semibold text-neutral-200">
+                            Teks Hook 3 Baris Kinetik
+                          </label>
+                          <div className="grid grid-cols-1 gap-2.5">
+                            <div>
+                              <span className="text-[11px] text-neutral-400 font-mono block mb-1">
+                                Baris 1: Mini Badge (Kategori / Teaser)
+                              </span>
+                              <input
+                                type="text"
+                                value={hookConfig.customText?.line1 ?? 'BONGKAR RAHASIA'}
+                                onChange={(e) =>
+                                  setHookConfig({
+                                    ...hookConfig,
+                                    customText: {
+                                      ...hookConfig.customText,
+                                      line1: e.target.value,
+                                    },
+                                  })
+                                }
+                                placeholder="Contoh: BONGKAR RAHASIA"
+                                className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-800 rounded-lg text-neutral-100 focus:outline-none focus:border-lime-400"
+                              />
+                            </div>
+                            <div>
+                              <span className="text-[11px] text-neutral-400 font-mono block mb-1">
+                                Baris 2: Judul Utama Highlight (Warna Terpilih)
+                              </span>
+                              <input
+                                type="text"
+                                value={hookConfig.customText?.line2 ?? titleInput}
+                                onChange={(e) =>
+                                  setHookConfig({
+                                    ...hookConfig,
+                                    customText: {
+                                      ...hookConfig.customText,
+                                      line2: e.target.value,
+                                    },
+                                  })
+                                }
+                                placeholder="Contoh: CARA DAPAT 100 JUTA"
+                                className="w-full px-3 py-2 text-xs font-bold bg-neutral-950 border border-neutral-800 rounded-lg text-neutral-100 focus:outline-none focus:border-lime-400"
+                              />
+                            </div>
+                            <div>
+                              <span className="text-[11px] text-neutral-400 font-mono block mb-1">
+                                Baris 3: Sub-Hook / Ajakan Simak
+                              </span>
+                              <input
+                                type="text"
+                                value={hookConfig.customText?.line3 ?? 'wajib simak sampai habis!'}
+                                onChange={(e) =>
+                                  setHookConfig({
+                                    ...hookConfig,
+                                    customText: {
+                                      ...hookConfig.customText,
+                                      line3: e.target.value,
+                                    },
+                                  })
+                                }
+                                placeholder="Contoh: wajib simak sampai habis!"
+                                className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-800 rounded-lg text-neutral-100 focus:outline-none focus:border-lime-400"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5 bg-neutral-900/60 p-3.5 rounded-xl border border-neutral-800/80">
+                          <label className="block text-xs font-semibold text-neutral-200">
+                            Teks Kutipan Hook (TikTok Quote Card)
+                          </label>
+                          <input
+                            type="text"
+                            value={hookConfig.customText?.default ?? titleInput}
+                            onChange={(e) =>
+                              setHookConfig({
+                                ...hookConfig,
+                                customText: {
+                                  ...hookConfig.customText,
+                                  default: e.target.value,
+                                },
+                              })
+                            }
+                            placeholder="Tulis kalimat hook penarik perhatian..."
+                            className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-800 rounded-lg text-neutral-100 focus:outline-none focus:border-lime-400"
+                          />
+                        </div>
+                      )}
+
+                      {/* Warna Aksen Hook & Posisi */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                        <div className="space-y-2">
+                          <label className="block text-xs font-semibold text-neutral-300">
+                            Warna Aksen Highlight Hook
+                          </label>
+                          <div className="flex items-center gap-2">
+                            {[
+                              { label: 'Lime Neon', hex: '#A3E635' },
+                              { label: 'Yellow Pop', hex: '#FACC15' },
+                              { label: 'Red Impact', hex: '#EF4444' },
+                              { label: 'Cyan Glow', hex: '#06B6D4' },
+                              { label: 'White', hex: '#FFFFFF' },
+                            ].map((c) => (
+                              <button
+                                key={c.hex}
+                                type="button"
+                                title={c.label}
+                                onClick={() =>
+                                  setHookConfig({ ...hookConfig, primaryColorHex: c.hex })
+                                }
+                                className={`w-7 h-7 rounded-full border transition-all cursor-pointer ${
+                                  (hookConfig.primaryColorHex || '#A3E635').toLowerCase() ===
+                                  c.hex.toLowerCase()
+                                    ? 'ring-2 ring-lime-400 ring-offset-2 ring-offset-neutral-950 scale-110 border-white'
+                                    : 'border-white/20 hover:scale-105'
+                                }`}
+                                style={{ backgroundColor: c.hex }}
+                              />
+                            ))}
+                            <input
+                              type="color"
+                              value={hookConfig.primaryColorHex || '#A3E635'}
+                              onChange={(e) =>
+                                setHookConfig({ ...hookConfig, primaryColorHex: e.target.value })
+                              }
+                              className="w-7 h-7 rounded-lg bg-transparent border border-neutral-700 cursor-pointer p-0.5 ml-1"
+                              title="Pilih warna custom"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <label className="block text-xs font-semibold text-neutral-300">
+                              Posisi Vertikal Hook
+                            </label>
+                            <span className="text-xs font-mono text-lime-400">
+                              {Math.round((hookConfig.positionOffsetY ?? 0.32) * 100)}%
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0.15}
+                            max={0.75}
+                            step={0.02}
+                            value={hookConfig.positionOffsetY ?? 0.32}
+                            onChange={(e) =>
+                              setHookConfig({
+                                ...hookConfig,
+                                positionOffsetY: Number(e.target.value),
+                              })
+                            }
+                            className="w-full accent-lime-400 cursor-pointer"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Skala Ukuran Hook */}
+                      <div className="space-y-1.5 pt-1">
+                        <div className="flex items-center justify-between">
+                          <label className="block text-xs font-semibold text-neutral-300">
+                            Skala Ukuran Teks Hook
+                          </label>
+                          <span className="text-xs font-mono text-lime-400">
+                            {(hookConfig.scale ?? 1.0).toFixed(1)}x
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.7}
+                          max={1.5}
+                          step={0.05}
+                          value={hookConfig.scale ?? 1.0}
+                          onChange={(e) =>
+                            setHookConfig({
+                              ...hookConfig,
+                              scale: Number(e.target.value),
+                            })
+                          }
+                          className="w-full accent-lime-400 cursor-pointer"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. Preset Gaya Subtitle */}
+                <div className="pt-2 space-y-3">
+                  <label className="block text-xs font-semibold text-neutral-200">
+                    Preset Gaya Subtitle Transkrip
                   </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                     {(Object.keys(SUBTITLE_PRESETS) as SubtitlePresetId[]).map((presetKey) => {
                       const preset = SUBTITLE_PRESETS[presetKey];
                       const isSelected = subtitleStyle.presetName === presetKey;
@@ -773,17 +1092,23 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                           key={presetKey}
                           type="button"
                           onClick={() => setSubtitleStyle({ ...preset })}
-                          className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
+                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-2 ${
                             isSelected
-                              ? 'bg-neutral-950 border-lime-400 text-lime-400 ring-1 ring-lime-400/20'
+                              ? 'bg-neutral-950 border-lime-400 text-lime-400 ring-1 ring-lime-400/20 shadow-sm'
                               : 'bg-neutral-950/40 border-neutral-800/80 text-neutral-300 hover:border-neutral-700 hover:bg-neutral-950/70'
                           }`}
                         >
-                          <div className="text-xs font-bold uppercase tracking-wider">
-                            {presetKey.replace('_', ' ')}
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/20"
+                              style={{ backgroundColor: preset.highlightColor }}
+                            />
+                            <span className="text-xs font-bold uppercase tracking-wide truncate">
+                              {presetKey.replace(/_/g, ' ')}
+                            </span>
                           </div>
-                          <div className="text-xs text-neutral-400 mt-1.5 font-mono">
-                            {preset.fontFamily} · {preset.fontSize}px
+                          <div className="text-[11px] text-neutral-400 font-mono truncate">
+                            {preset.fontSize}px · {preset.position}
                           </div>
                         </button>
                       );
@@ -791,10 +1116,10 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                   <div className="space-y-1.5">
                     <label className="block text-xs font-semibold text-neutral-300">
-                      Ukuran Huruf ({subtitleStyle.fontSize}px)
+                      Ukuran Huruf Subtitle ({subtitleStyle.fontSize}px)
                     </label>
                     <input
                       type="range"
@@ -813,7 +1138,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
                   <div className="space-y-1.5">
                     <label className="block text-xs font-semibold text-neutral-300">
-                      Posisi Vertikal
+                      Posisi Vertikal Subtitle
                     </label>
                     <select
                       value={subtitleStyle.position}
@@ -823,7 +1148,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                           position: e.target.value as 'bottom' | 'middle' | 'top',
                         })
                       }
-                      className="w-full px-3.5 py-2.5 text-xs bg-neutral-950 border border-neutral-800/80 rounded-xl text-neutral-100"
+                      className="w-full px-3.5 py-2 text-xs bg-neutral-950 border border-neutral-800/80 rounded-xl text-neutral-100"
                     >
                       <option value="bottom">Bawah (Safe Zone TikTok/Reels)</option>
                       <option value="middle">Tengah Layar</option>

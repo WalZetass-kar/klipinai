@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Play, Pause, RotateCcw, Volume2, VolumeX, Film, Layers, AlertCircle, Copy, Check } from 'lucide-react';
-import { AspectRatio, SubtitleStyle, TranscriptSegment, WatermarkConfig } from '../types';
+import { AspectRatio, HookConfig, SubtitleStyle, TranscriptSegment, WatermarkConfig } from '../types';
 
 interface VideoPreviewPlayerProps {
   sourceVideoUrl?: string;
@@ -18,6 +18,7 @@ interface VideoPreviewPlayerProps {
   onTriggerRender?: () => void;
   isRendering?: boolean;
   watermark?: WatermarkConfig;
+  hookConfig?: HookConfig;
 }
 
 export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
@@ -36,6 +37,7 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
   onTriggerRender,
   isRendering,
   watermark,
+  hookConfig,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -599,6 +601,93 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
             {isPlayingRenderedFile ? `MP4 · ${aspectRatio}` : `LIVE · ${aspectRatio}`}
           </span>
         </div>
+
+        {/* CapCut Viral Hook Overlay */}
+        {!isPlayingRenderedFile &&
+          hookConfig &&
+          hookConfig.enabled !== false &&
+          (currentTime - startTime <= 4.5 || !isPlaying) && (
+            <div
+              style={{
+                top: `${(hookConfig.positionOffsetY ?? 0.32) * 100}%`,
+                transform: 'translate(-50%, -50%)',
+              }}
+              className="absolute left-1/2 z-25 w-[90%] pointer-events-none transition-all duration-75 flex flex-col items-center justify-center text-center select-none"
+            >
+              {hookConfig.style === 'default' ? (
+                /* CapCut / TikTok Quotation Badge Card */
+                <div className="flex flex-col items-center gap-1.5 max-w-[280px]">
+                  <div className="bg-neutral-950/90 border border-white/20 rounded-2xl p-3 shadow-2xl backdrop-blur-md flex flex-col items-center text-center ring-1 ring-white/10">
+                    <span className="text-lg leading-none mb-1 text-lime-400 font-serif">“</span>
+                    <span
+                      style={{
+                        fontSize: `${Math.round(15 * (hookConfig.scale || 1.0))}px`,
+                        color: hookConfig.primaryColorHex || '#FFFFFF',
+                      }}
+                      className="font-black tracking-tight leading-snug uppercase text-center"
+                    >
+                      {hookConfig.customText?.default || clipTitle || 'Ternyata Ini Alasan Sebenarnya'}
+                    </span>
+                  </div>
+                </div>
+              ) : hookConfig.style === 'capcut_box' ? (
+                /* CapCut Contrast Box Style */
+                <div className="flex flex-col items-center gap-1">
+                  {hookConfig.customText?.line1 && (
+                    <span
+                      style={{ fontSize: `${Math.round(13 * (hookConfig.scale || 1.0))}px` }}
+                      className="bg-black text-white font-black px-3 py-1 rounded-md uppercase tracking-wider shadow-lg border border-neutral-700"
+                    >
+                      {hookConfig.customText.line1}
+                    </span>
+                  )}
+                  <span
+                    style={{
+                      fontSize: `${Math.round(20 * (hookConfig.scale || 1.0))}px`,
+                      color: hookConfig.primaryColorHex || '#A3E635',
+                    }}
+                    className="bg-black font-black px-4 py-1.5 rounded-lg uppercase tracking-tight shadow-xl border-2 border-neutral-800 scale-105 my-0.5"
+                  >
+                    {hookConfig.customText?.line2 || clipTitle}
+                  </span>
+                  {hookConfig.customText?.line3 && (
+                    <span
+                      style={{ fontSize: `${Math.round(12 * (hookConfig.scale || 1.0))}px` }}
+                      className="bg-black text-neutral-200 font-extrabold px-3 py-0.5 rounded-md uppercase tracking-wide shadow-md border border-neutral-800"
+                    >
+                      {hookConfig.customText.line3}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                /* CapCut Viral Pill (Top Trend) */
+                <div className="flex flex-col items-center gap-0.5">
+                  <span
+                    style={{ fontSize: `${Math.round(12 * (hookConfig.scale || 1.0))}px` }}
+                    className="bg-neutral-950/90 backdrop-blur-md px-3.5 py-1 rounded-full text-white font-black tracking-wider uppercase border border-white/20 shadow-lg"
+                  >
+                    {hookConfig.customText?.line1 || 'BONGKAR RAHASIA'}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: `${Math.round(21 * (hookConfig.scale || 1.0))}px`,
+                      backgroundColor: hookConfig.primaryColorHex || '#A3E635',
+                      color: '#090A0F',
+                    }}
+                    className="font-black px-4 py-1.5 rounded-xl uppercase tracking-tight shadow-2xl scale-105 my-1 inline-block transform -rotate-1 ring-2 ring-black/40"
+                  >
+                    {hookConfig.customText?.line2 || clipTitle}
+                  </span>
+                  <span
+                    style={{ fontSize: `${Math.round(11 * (hookConfig.scale || 1.0))}px` }}
+                    className="bg-neutral-950/90 backdrop-blur-md text-neutral-100 font-extrabold px-3 py-0.5 rounded-lg text-center shadow-md border border-white/10"
+                  >
+                    {hookConfig.customText?.line3 || 'wajib simak sampai habis!'}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
 
         {/* Synchronized Animated Subtitles Overlay (shown in Live Editor or Demo mode; hidden when playing burned-in MP4) */}
         {!isPlayingRenderedFile && activeSegment && chunkWords.length > 0 && (

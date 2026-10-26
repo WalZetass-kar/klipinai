@@ -4083,6 +4083,7 @@ export async function createAppServer(attachVite = true) {
       aspectRatio,
       subtitleStyle,
       watermark,
+      hookConfig,
       audioMix,
       brollConfig,
       transcript,
@@ -4126,6 +4127,10 @@ export async function createAppServer(attachVite = true) {
     }
     if (watermark !== undefined) {
       clip.watermark = watermark;
+      needsRerender = true;
+    }
+    if (hookConfig !== undefined) {
+      clip.hookConfig = hookConfig;
       needsRerender = true;
     }
     if (audioMix !== undefined) {
@@ -4183,6 +4188,14 @@ export async function createAppServer(attachVite = true) {
           : `${proj.id}_${clip.id}_${Date.now().toString(36)}.mp4`;
       const outPath = path.join(CLIPS_DIR, outFilename);
 
+      const effHook = clip.hookConfig || proj.hookConfig;
+      const effH3 = clip.hook3Lines || (effHook?.customText ? {
+        line1: effHook.customText.line1 || '',
+        line2: effHook.customText.line2 || '',
+        line3: effHook.customText.line3 || '',
+      } : undefined);
+      const effDefault = clip.hookDefault || effHook?.customText?.default;
+
       if (shouldBurnSubtitles && proj.transcript && proj.transcript.length > 0) {
         await generateSynchronizedAss(proj.id, {
           segments: proj.transcript,
@@ -4190,6 +4203,9 @@ export async function createAppServer(attachVite = true) {
           style: clip.subtitleStyle,
           clipOffset: clip.startTime,
           clipDuration: clip.duration,
+          hookConfig: effHook?.enabled !== false ? effHook : undefined,
+          hook3Lines: effH3,
+          hookDefault: effDefault,
           watermark: clip.watermark || proj.watermark,
         });
       }
@@ -4299,6 +4315,14 @@ export async function createAppServer(attachVite = true) {
           const preserveOrig =
             isAutoSplit && proj.preserveOriginalFormat !== false && clip.aspectRatio === 'original';
 
+          const effHook = clip.hookConfig || proj.hookConfig;
+          const effH3 = clip.hook3Lines || (effHook?.customText ? {
+            line1: effHook.customText.line1 || '',
+            line2: effHook.customText.line2 || '',
+            line3: effHook.customText.line3 || '',
+          } : undefined);
+          const effDefault = clip.hookDefault || effHook?.customText?.default;
+
           if (shouldBurnSubtitles && proj.transcript && proj.transcript.length > 0) {
             await generateSynchronizedAss(proj.id, {
               segments: proj.transcript,
@@ -4306,6 +4330,9 @@ export async function createAppServer(attachVite = true) {
               style: clip.subtitleStyle,
               clipOffset: clip.startTime,
               clipDuration: clip.duration,
+              hookConfig: effHook?.enabled !== false ? effHook : undefined,
+              hook3Lines: effH3,
+              hookDefault: effDefault,
               watermark: clip.watermark || proj.watermark,
             });
           }
@@ -4403,6 +4430,14 @@ export async function createAppServer(attachVite = true) {
             const preserveOrig =
               isAutoSplit && proj.preserveOriginalFormat !== false && clip.aspectRatio === 'original';
 
+            const effHook = clip.hookConfig || proj.hookConfig;
+            const effH3 = clip.hook3Lines || (effHook?.customText ? {
+              line1: effHook.customText.line1 || '',
+              line2: effHook.customText.line2 || '',
+              line3: effHook.customText.line3 || '',
+            } : undefined);
+            const effDefault = clip.hookDefault || effHook?.customText?.default;
+
             if (shouldBurnSubtitles && proj.transcript && proj.transcript.length > 0) {
               await generateSynchronizedAss(proj.id, {
                 segments: proj.transcript,
@@ -4410,6 +4445,10 @@ export async function createAppServer(attachVite = true) {
                 style: clip.subtitleStyle,
                 clipOffset: clip.startTime,
                 clipDuration: clip.duration,
+                hookConfig: effHook?.enabled !== false ? effHook : undefined,
+                hook3Lines: effH3,
+                hookDefault: effDefault,
+                watermark: clip.watermark || proj.watermark,
               });
             }
 

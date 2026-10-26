@@ -230,54 +230,85 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
               <span>{formatTime(videoDuration)}</span>
             </div>
 
-            {/* Interactive Draggable Hook Overlay */}
+            {/* Interactive Draggable CapCut Viral Hook Overlay */}
             <div
               style={{
                 top: `${(hookConfig.positionOffsetY || 0.35) * 100}%`,
                 transform: 'translate(-50%, -50%)',
               }}
-              className="absolute left-1/2 z-20 w-[90%] pointer-events-none transition-all duration-75 flex flex-col items-center justify-center text-center"
+              className="absolute left-1/2 z-20 w-[90%] pointer-events-none transition-all duration-75 flex flex-col items-center justify-center text-center select-none"
             >
-              <div className="w-full flex flex-col items-center justify-center ring-1 ring-orange-500/0 group-hover:ring-orange-500/40 rounded-lg p-1.5 transition-all">
-                {hookConfig.style === '3-baris' ? (
-                  /* 3-Baris Stack Hook Style */
-                  <div className="flex flex-col items-center leading-tight">
+              <div className="w-full flex flex-col items-center justify-center rounded-lg p-1.5 transition-all">
+                {hookConfig.style === 'default' ? (
+                  /* CapCut / TikTok Quotation Badge Card */
+                  <div className="flex flex-col items-center gap-1.5 max-w-[280px]">
+                    <div className="bg-neutral-950/90 border border-white/20 rounded-2xl p-3 shadow-2xl backdrop-blur-md flex flex-col items-center text-center ring-1 ring-white/10">
+                      <span className="text-lg leading-none mb-1 text-lime-400 font-serif">“</span>
+                      <span
+                        style={{
+                          fontSize: `${Math.round(15 * (hookConfig.scale || 1.0))}px`,
+                          color: hookConfig.primaryColorHex || '#FFFFFF',
+                        }}
+                        className="font-black tracking-tight leading-snug uppercase text-center"
+                      >
+                        {hookConfig.customText?.default || 'Ternyata Ini Alasan Sebenarnya'}
+                      </span>
+                    </div>
+                  </div>
+                ) : hookConfig.style === 'capcut_box' ? (
+                  /* CapCut Contrast Box Style */
+                  <div className="flex flex-col items-center gap-1">
+                    {hookConfig.customText?.line1 && (
+                      <span
+                        style={{ fontSize: `${Math.round(13 * (hookConfig.scale || 1.0))}px` }}
+                        className="bg-black text-white font-black px-3 py-1 rounded-md uppercase tracking-wider shadow-lg border border-neutral-700"
+                      >
+                        {hookConfig.customText.line1}
+                      </span>
+                    )}
                     <span
-                      style={{ fontSize: `${Math.round(14 * hookConfig.scale)}px` }}
-                      className="font-bold text-white tracking-wide uppercase drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]"
+                      style={{
+                        fontSize: `${Math.round(20 * (hookConfig.scale || 1.0))}px`,
+                        color: hookConfig.primaryColorHex || '#A3E635',
+                      }}
+                      className="bg-black font-black px-4 py-1.5 rounded-lg uppercase tracking-tight shadow-xl border-2 border-neutral-800 scale-105 my-0.5"
+                    >
+                      {hookConfig.customText?.line2 || 'KATA KUNCI'}
+                    </span>
+                    {hookConfig.customText?.line3 && (
+                      <span
+                        style={{ fontSize: `${Math.round(12 * (hookConfig.scale || 1.0))}px` }}
+                        className="bg-black text-neutral-200 font-extrabold px-3 py-0.5 rounded-md uppercase tracking-wide shadow-md border border-neutral-800"
+                      >
+                        {hookConfig.customText.line3}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  /* CapCut Viral Pill (Top Trend) */
+                  <div className="flex flex-col items-center gap-0.5">
+                    <span
+                      style={{ fontSize: `${Math.round(12 * (hookConfig.scale || 1.0))}px` }}
+                      className="bg-neutral-950/90 backdrop-blur-md px-3.5 py-1 rounded-full text-white font-black tracking-wider uppercase border border-white/20 shadow-lg"
                     >
                       {hookConfig.customText?.line1 || 'MISALNYA BEGINI'}
                     </span>
                     <span
                       style={{
-                        fontSize: `${Math.round(24 * hookConfig.scale)}px`,
-                        color: hookConfig.primaryColorHex || '#EF4444',
-                        textShadow:
-                          '-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 3px 6px rgba(0,0,0,0.95)',
+                        fontSize: `${Math.round(21 * (hookConfig.scale || 1.0))}px`,
+                        backgroundColor: hookConfig.primaryColorHex || '#A3E635',
+                        color: '#090A0F',
                       }}
-                      className="font-black uppercase tracking-tight my-0.5 scale-y-105"
+                      className="font-black px-4 py-1.5 rounded-xl uppercase tracking-tight shadow-2xl scale-105 my-1 inline-block transform -rotate-1 ring-2 ring-black/40"
                     >
                       {hookConfig.customText?.line2 || 'KATA KUNCI'}
                     </span>
                     <span
-                      style={{ fontSize: `${Math.round(14 * hookConfig.scale)}px` }}
-                      className="font-semibold text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]"
+                      style={{ fontSize: `${Math.round(11 * (hookConfig.scale || 1.0))}px` }}
+                      className="bg-neutral-950/90 backdrop-blur-md text-neutral-100 font-extrabold px-3 py-0.5 rounded-lg text-center shadow-md border border-white/10"
                     >
                       {hookConfig.customText?.line3 || 'lanjutan kalimatnya'}
                     </span>
-                  </div>
-                ) : (
-                  /* Default Quotation Badge Hook Style */
-                  <div className="flex flex-col items-center gap-1">
-                    <div className="inline-flex items-center justify-center w-6 h-6 rounded bg-[#FF5500] text-white font-serif text-sm font-black shadow-md self-start ml-2">
-                      “
-                    </div>
-                    <div
-                      style={{ fontSize: `${Math.round(15 * hookConfig.scale)}px` }}
-                      className="bg-white text-black font-extrabold px-3 py-1 rounded shadow-lg text-center leading-snug"
-                    >
-                      {hookConfig.customText?.default || 'Ternyata Ini Alasan Sebenarnya'}
-                    </div>
                   </div>
                 )}
               </div>
@@ -395,54 +426,79 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
               <span>Gaya Hook</span>
             </h2>
 
-            {/* 2 Card Selector: Default vs 3-Baris */}
-            <div className="grid grid-cols-2 gap-3">
-              {/* Default Hook Card */}
+            {/* CapCut Hook Style Selector Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* CapCut Viral Pill Card */}
               <button
                 type="button"
-                onClick={() => onHookConfigChange({ ...hookConfig, style: 'default' })}
-                aria-pressed={hookConfig.style === 'default'}
-                className={`p-3.5 rounded-xl border text-left flex flex-col justify-between gap-3 transition-all cursor-pointer ${
-                  hookConfig.style === 'default'
-                    ? 'border-orange-500 bg-orange-950/20 ring-1 ring-orange-500/50'
+                onClick={() => onHookConfigChange({ ...hookConfig, style: 'capcut_pill' })}
+                aria-pressed={hookConfig.style === 'capcut_pill' || hookConfig.style === '3-baris'}
+                className={`p-3 rounded-xl border text-left flex flex-col justify-between gap-2.5 transition-all cursor-pointer ${
+                  hookConfig.style === 'capcut_pill' || hookConfig.style === '3-baris'
+                    ? 'border-lime-400 bg-lime-950/20 ring-1 ring-lime-400/50'
                     : 'border-neutral-800 bg-[#1A1D22] hover:border-neutral-700'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-neutral-200">Default</span>
-                  {hookConfig.style === 'default' && <Check className="w-4 h-4 text-orange-400" />}
+                  <span className="text-xs font-bold text-neutral-200">CapCut Viral Pill</span>
+                  {(hookConfig.style === 'capcut_pill' || hookConfig.style === '3-baris') && <Check className="w-4 h-4 text-lime-400" />}
                 </div>
-                <div className="h-14 flex items-center justify-center bg-black/40 rounded-lg p-2">
-                  <span className="text-[11px] font-bold bg-white text-black px-2 py-0.5 rounded shadow">
-                    “ Ini Hook
+                <div className="h-14 flex flex-col items-center justify-center bg-black/60 rounded-lg p-1 gap-0.5">
+                  <span className="text-[8px] bg-neutral-900 px-1.5 py-0.5 rounded-full text-white font-bold">ATAS</span>
+                  <span
+                    style={{ backgroundColor: hookConfig.primaryColorHex || '#A3E635', color: '#000' }}
+                    className="text-[10px] font-black px-2 py-0.5 rounded font-mono"
+                  >
+                    NEON PILL
                   </span>
                 </div>
               </button>
 
-              {/* 3-Baris Hook Card */}
+              {/* CapCut Box Card */}
               <button
                 type="button"
-                onClick={() => onHookConfigChange({ ...hookConfig, style: '3-baris' })}
-                aria-pressed={hookConfig.style === '3-baris'}
-                className={`p-3.5 rounded-xl border text-left flex flex-col justify-between gap-3 transition-all cursor-pointer ${
-                  hookConfig.style === '3-baris'
-                    ? 'border-orange-500 bg-orange-950/20 ring-1 ring-orange-500/50'
+                onClick={() => onHookConfigChange({ ...hookConfig, style: 'capcut_box' })}
+                aria-pressed={hookConfig.style === 'capcut_box'}
+                className={`p-3 rounded-xl border text-left flex flex-col justify-between gap-2.5 transition-all cursor-pointer ${
+                  hookConfig.style === 'capcut_box'
+                    ? 'border-lime-400 bg-lime-950/20 ring-1 ring-lime-400/50'
                     : 'border-neutral-800 bg-[#1A1D22] hover:border-neutral-700'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-neutral-200">3-Baris</span>
-                  {hookConfig.style === '3-baris' && <Check className="w-4 h-4 text-orange-400" />}
+                  <span className="text-xs font-bold text-neutral-200">Contrast Box</span>
+                  {hookConfig.style === 'capcut_box' && <Check className="w-4 h-4 text-lime-400" />}
                 </div>
-                <div className="h-14 flex flex-col items-center justify-center bg-black/40 rounded-lg p-1.5 leading-none">
-                  <span className="text-[9px] text-white font-medium">ATAS</span>
+                <div className="h-14 flex flex-col items-center justify-center bg-black/60 rounded-lg p-1 gap-0.5">
+                  <span className="text-[8px] bg-black text-white px-2 py-0.5 rounded border border-neutral-700 font-bold">BLACK BOX</span>
                   <span
-                    style={{ color: hookConfig.primaryColorHex || '#EF4444' }}
-                    className="text-[12px] font-extrabold tracking-tight my-0.5"
+                    style={{ color: hookConfig.primaryColorHex || '#A3E635' }}
+                    className="text-[10px] font-black bg-black px-2 py-0.5 rounded border border-neutral-700"
                   >
-                    UTAMA
+                    HIGHLIGHT
                   </span>
-                  <span className="text-[9px] text-neutral-400">bawah</span>
+                </div>
+              </button>
+
+              {/* Default Quote Card */}
+              <button
+                type="button"
+                onClick={() => onHookConfigChange({ ...hookConfig, style: 'default' })}
+                aria-pressed={hookConfig.style === 'default'}
+                className={`p-3 rounded-xl border text-left flex flex-col justify-between gap-2.5 transition-all cursor-pointer ${
+                  hookConfig.style === 'default'
+                    ? 'border-lime-400 bg-lime-950/20 ring-1 ring-lime-400/50'
+                    : 'border-neutral-800 bg-[#1A1D22] hover:border-neutral-700'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-neutral-200">TikTok Quote</span>
+                  {hookConfig.style === 'default' && <Check className="w-4 h-4 text-lime-400" />}
+                </div>
+                <div className="h-14 flex items-center justify-center bg-black/60 rounded-lg p-2">
+                  <span className="text-[10px] font-bold bg-neutral-900 border border-neutral-700 text-white px-2 py-1 rounded-lg shadow">
+                    “ Quote Hook
+                  </span>
                 </div>
               </button>
             </div>
