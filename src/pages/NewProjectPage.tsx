@@ -649,35 +649,35 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800 pb-4">
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-neutral-800/80 pb-6">
         <div>
           <button
             type="button"
             onClick={() => onNavigate('dashboard')}
-            className="flex items-center gap-1.5 text-xs text-neutral-400 hover:text-neutral-200 mb-2 cursor-pointer"
+            className="flex items-center gap-2 text-xs text-neutral-400 hover:text-neutral-200 mb-3 transition-colors cursor-pointer group"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
+            <ArrowLeft className="w-3.5 h-3.5 transition-transform group-hover:-translate-x-0.5" />
             <span>Kembali ke Dashboard</span>
           </button>
-          <h1 className="text-xl sm:text-2xl font-bold text-neutral-100">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-100">
             Proyek Video Baru
           </h1>
-          <p className="text-xs text-neutral-400 mt-1">
-            Pilih video untuk membuat klip vertikal dan subtitle otomatis. Maks {effectiveMaxUploadGb} GB · Audio hingga 3+ Jam.
+          <p className="text-sm text-neutral-400 mt-1.5 leading-relaxed">
+            Pilih berkas video atau tautan untuk membuat klip pendek berformat 9:16 dengan subtitle animasi otomatis. Maksimum {effectiveMaxUploadGb} GB · Audio hingga 3+ jam.
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => setShowHelpGuide((v) => !v)}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-300 bg-neutral-900 border border-neutral-800 rounded-lg hover:text-white transition-colors cursor-pointer"
+          className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-neutral-300 bg-neutral-900/60 border border-neutral-800 rounded-xl hover:text-white hover:border-neutral-700 transition-all cursor-pointer shrink-0 shadow-sm"
         >
-          <BookOpen className="w-3.5 h-3.5 text-lime-400" />
+          <BookOpen className="w-4 h-4 text-lime-400" />
           <span>{showHelpGuide ? 'Tutup Panduan' : 'Panduan Video'}</span>
         </button>
       </div>
-      {storageError && <div role="alert" className="p-3 bg-amber-950/40 border border-amber-800 rounded text-xs text-amber-200">Batas unggahan dan ruang disk belum dapat diperiksa. Coba muat ulang halaman sebelum mengunggah. Detail: {storageError}</div>}
+      {storageError && <div role="alert" className="p-4 bg-amber-950/40 border border-amber-800/80 rounded-xl text-xs leading-relaxed text-amber-200">Batas unggahan dan ruang disk belum dapat diperiksa. Coba muat ulang halaman sebelum mengunggah. Detail: {storageError}</div>}
 
       <AnimatePresence>
         {showHelpGuide && (
@@ -699,7 +699,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
       </AnimatePresence>
 
       {/* Source Input Switcher */}
-      <div className="flex flex-wrap items-center gap-1 p-1 bg-neutral-900 border border-neutral-800 rounded-md w-fit max-w-full">
+      <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-neutral-900/80 border border-neutral-800/80 rounded-2xl w-fit max-w-full backdrop-blur-sm">
         <button
           type="button"
           disabled={isSubmitting || isCancelling}
@@ -708,14 +708,14 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
             setInputMode('upload');
             setValidationError(null);
           }}
-          className={`flex items-center gap-2 px-4 py-2 text-xs font-medium rounded transition-colors cursor-pointer ${
+          className={`flex items-center gap-2.5 px-5 py-2.5 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
             inputMode === 'upload'
-              ? 'bg-neutral-800 text-lime-400'
+              ? 'bg-neutral-800 text-lime-400 shadow-sm'
               : 'text-neutral-400 hover:text-neutral-200'
           }`}
         >
-          <Upload className="w-3.5 h-3.5" />
-          <span>Unggah Berkas Video (Hingga {effectiveMaxUploadGb} GB)</span>
+          <Upload className="w-4 h-4" />
+          <span>Unggah Berkas Video (Maks {effectiveMaxUploadGb} GB)</span>
         </button>
         <button
           type="button"
@@ -725,19 +725,19 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
             setInputMode('url');
             setValidationError(null);
           }}
-          className={`flex items-center gap-2 px-4 py-2 text-xs font-medium rounded transition-colors cursor-pointer ${
+          className={`flex items-center gap-2.5 px-5 py-2.5 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
             inputMode === 'url'
-              ? 'bg-neutral-800 text-lime-400'
+              ? 'bg-neutral-800 text-lime-400 shadow-sm'
               : 'text-neutral-400 hover:text-neutral-200'
           }`}
         >
-          <LinkIcon className="w-3.5 h-3.5" />
+          <LinkIcon className="w-4 h-4" />
           <span>URL Video / YouTube</span>
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <fieldset disabled={isSubmitting || isCancelling} className="min-w-0 space-y-6">
+      <form onSubmit={handleSubmit} className="space-y-8">
+        <fieldset disabled={isSubmitting || isCancelling} className="min-w-0 space-y-8">
         {/* Source Input Box */}
         {inputMode === 'upload' ? (
           <div
@@ -748,12 +748,12 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                 validateAndSelectFile(e.dataTransfer.files[0]);
               }
             }}
-            className={`border border-dashed rounded-md p-8 text-center transition-colors ${
+            className={`border-2 border-dashed rounded-2xl p-10 sm:p-12 text-center transition-all ${
               isSubmitting ? 'cursor-default opacity-80' : 'cursor-pointer'
             } ${
               selectedFile
-                ? 'border-lime-400/60 bg-neutral-900'
-                : 'border-neutral-700 bg-neutral-900/50 hover:border-neutral-500'
+                ? 'border-lime-400/50 bg-neutral-900/50'
+                : 'border-neutral-800 bg-neutral-900/30 hover:border-neutral-700 hover:bg-neutral-900/40'
             }`}
           >
             <input
@@ -769,19 +769,25 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                 e.target.value = '';
               }}
             />
-            <button type="button" onClick={() => fileInputRef.current?.click()} className="px-3 py-2 mb-3 rounded bg-neutral-800 text-xs text-neutral-100">{selectedFile ? 'Pilih berkas video lain' : 'Pilih berkas video'}</button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="px-5 py-2.5 mb-4 rounded-xl bg-neutral-800/90 hover:bg-neutral-700 text-xs font-semibold text-neutral-100 transition-colors shadow-sm cursor-pointer"
+            >
+              {selectedFile ? 'Pilih Berkas Video Lain' : 'Pilih Berkas Video dari Perangkat'}
+            </button>
 
             {isCheckingFile ? (
-              <div className="space-y-2">
-                <Film className="w-8 h-8 text-lime-400 mx-auto animate-pulse" />
+              <div className="space-y-3">
+                <Film className="w-10 h-10 text-lime-400 mx-auto animate-pulse" />
                 <p className="text-sm font-medium text-neutral-200">
-                  Memeriksa header berkas video (tanpa memuat seluruh berkas ke memori)...
+                  Memeriksa header berkas video (streaming tanpa membebani RAM)...
                 </p>
               </div>
             ) : selectedFile ? (
-              <div className="space-y-2">
-                <CheckCircle2 className="w-8 h-8 text-lime-400 mx-auto" />
-                <p className="text-sm font-semibold text-neutral-100">{selectedFile.name}</p>
+              <div className="space-y-3">
+                <CheckCircle2 className="w-10 h-10 text-lime-400 mx-auto" />
+                <p className="text-base font-semibold text-neutral-100">{selectedFile.name}</p>
                 <p className="text-xs font-mono text-neutral-400">
                   {formatBytesHuman(selectedFile.size)} (
                   {Math.max(1, Math.ceil(selectedFile.size / (chunkSizeMb * 1024 * 1024)))} bagian{' '}
@@ -791,16 +797,16 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                     : ' · Siap dianalisis dengan ffprobe'}
                 </p>
                 {!isSubmitting && (
-                  <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                  <div className="flex flex-wrap items-center justify-center gap-3 pt-3">
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         setViewMode('detail');
                       }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-orange-500 to-amber-500 rounded-md hover:from-orange-400 hover:to-amber-400 shadow-md transition-all cursor-pointer"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-gradient-to-r from-orange-500 to-amber-500 rounded-xl hover:from-orange-400 hover:to-amber-400 shadow-md transition-all cursor-pointer"
                     >
-                      <Sparkles className="w-3.5 h-3.5" />
+                      <Sparkles className="w-4 h-4" />
                       <span>Buka Studio Detail Video (Gaya Clippost) ➔</span>
                     </button>
                     <button
@@ -814,7 +820,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                         setPreviewObjectUrl(null);
                         setProbedDuration(null);
                       }}
-                      className="text-xs text-neutral-400 underline hover:text-white cursor-pointer"
+                      className="text-xs text-neutral-400 hover:text-white transition-colors cursor-pointer underline underline-offset-4"
                     >
                       Ganti berkas video
                     </button>
@@ -822,44 +828,44 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                 )}
               </div>
             ) : (
-              <div className="space-y-2">
-                <Film className="w-8 h-8 text-neutral-400 mx-auto" />
+              <div className="space-y-3">
+                <Film className="w-10 h-10 text-neutral-500 mx-auto" />
                 <p className="text-sm font-medium text-neutral-200">
-                  Klik untuk memilih video atau seret berkas ke area ini
+                  Klik tombol di atas atau seret berkas video ke area ini
                 </p>
-                <p className="text-xs text-neutral-500">
-                  Mendukung MP4 (H.264/HEVC), MOV, WebM, dan MKV hingga {effectiveMaxUploadGb} GB (termasuk rekaman 1–3+ jam)
+                <p className="text-xs text-neutral-400 max-w-md mx-auto leading-relaxed">
+                  Mendukung MP4 (H.264/HEVC), MOV, WebM, dan MKV hingga {effectiveMaxUploadGb} GB (termasuk rekaman panjang 1–3+ jam)
                 </p>
               </div>
             )}
           </div>
         ) : (
-          <div className="bg-neutral-900 border border-neutral-800 rounded-md p-5 space-y-4">
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-1">
+          <div className="bg-neutral-900/40 border border-neutral-800/80 rounded-2xl p-6 sm:p-7 space-y-5 shadow-sm">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="block text-xs font-semibold text-neutral-200">
                   Tautan Video (YouTube, TikTok, Reels, Twitter/X, atau URL MP4 Langsung)
                 </label>
-                <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-                  <span className="px-1.5 py-0.5 rounded bg-red-950/60 border border-red-800/40 text-red-400 font-mono">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="px-2 py-0.5 rounded-md bg-red-950/60 border border-red-800/40 text-red-400 font-mono">
                     YouTube
                   </span>
-                  <span className="px-1.5 py-0.5 rounded bg-pink-950/60 border border-pink-800/40 text-pink-400 font-mono">
+                  <span className="px-2 py-0.5 rounded-md bg-pink-950/60 border border-pink-800/40 text-pink-400 font-mono">
                     TikTok
                   </span>
-                  <span className="px-1.5 py-0.5 rounded bg-purple-950/60 border border-purple-800/40 text-purple-400 font-mono">
+                  <span className="px-2 py-0.5 rounded-md bg-purple-950/60 border border-purple-800/40 text-purple-400 font-mono">
                     Reels
                   </span>
-                  <span className="px-1.5 py-0.5 rounded bg-blue-950/60 border border-blue-800/40 text-blue-400 font-mono">
+                  <span className="px-2 py-0.5 rounded-md bg-blue-950/60 border border-blue-800/40 text-blue-400 font-mono">
                     X / Twitter
                   </span>
-                  <span className="px-1.5 py-0.5 rounded bg-emerald-950/60 border border-emerald-800/40 text-emerald-400 font-mono">
+                  <span className="px-2 py-0.5 rounded-md bg-emerald-950/60 border border-emerald-800/40 text-emerald-400 font-mono">
                     MP4 Publik
                   </span>
                 </div>
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row gap-2.5">
                 <input
                   type="url"
                   value={sourceUrl}
@@ -873,23 +879,23 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                       handleFetchUrlInfo();
                     }
                   }}
-                  placeholder="Contoh: https://www.youtube.com/watch?v=... atau https://contoh-cdn.id/video.mp4"
-                  className="flex-1 px-3.5 py-2.5 text-xs bg-neutral-950 border border-neutral-800 rounded text-neutral-100 placeholder-neutral-600 focus:outline-none focus:border-lime-400 font-mono"
+                  placeholder="Contoh: https://www.youtube.com/watch?v=... atau https://domain.id/video.mp4"
+                  className="flex-1 px-4 py-3 text-xs bg-neutral-950 border border-neutral-800/80 rounded-xl text-neutral-100 placeholder-neutral-600 focus:outline-none focus:border-lime-400 font-mono leading-relaxed"
                 />
                 <button
                   type="button"
                   disabled={!sourceUrl.trim() || isFetchingUrlInfo}
                   onClick={() => handleFetchUrlInfo()}
-                  className="px-3.5 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 hover:bg-lime-300 disabled:opacity-50 rounded transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-sm"
+                  className="px-5 py-3 text-xs font-semibold text-neutral-950 bg-lime-400 hover:bg-lime-300 disabled:opacity-50 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shadow-sm"
                 >
                   {isFetchingUrlInfo ? (
                     <>
-                      <span className="w-3.5 h-3.5 rounded-full border-2 border-neutral-950 border-t-transparent animate-spin" />
-                      <span>Memeriksa...</span>
+                      <span className="w-4 h-4 rounded-full border-2 border-neutral-950 border-t-transparent animate-spin" />
+                      <span>Memeriksa Tautan...</span>
                     </>
                   ) : (
                     <>
-                      <Sparkles className="w-3.5 h-3.5" />
+                      <Sparkles className="w-4 h-4" />
                       <span>Periksa Tautan</span>
                     </>
                   )}
@@ -902,32 +908,32 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
               <motion.div
                 initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="p-3.5 bg-neutral-950 border border-lime-400/30 rounded-md flex flex-col sm:flex-row gap-3.5 items-start sm:items-center justify-between shadow-inner"
+                className="p-5 bg-neutral-950/90 border border-lime-400/30 rounded-xl flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between shadow-inner"
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-4 min-w-0">
                   {urlVideoInfo.thumbnail ? (
-                    <div className="relative w-24 h-16 rounded overflow-hidden bg-neutral-900 shrink-0 border border-neutral-800">
+                    <div className="relative w-28 h-20 rounded-lg overflow-hidden bg-neutral-900 shrink-0 border border-neutral-800">
                       <img
                         src={urlVideoInfo.thumbnail}
                         alt="Thumbnail"
                         className="w-full h-full object-cover"
                       />
                       {urlVideoInfo.duration > 0 && (
-                        <span className="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-black/85 text-[10px] text-white font-mono font-semibold">
+                        <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/85 text-xs text-white font-mono font-semibold">
                           {formatDurationHuman(urlVideoInfo.duration)}
                         </span>
                       )}
                     </div>
                   ) : (
-                    <div className="w-12 h-12 rounded bg-neutral-800 flex items-center justify-center shrink-0">
-                      <Film className="w-5 h-5 text-neutral-400" />
+                    <div className="w-14 h-14 rounded-lg bg-neutral-800 flex items-center justify-center shrink-0">
+                      <Film className="w-6 h-6 text-neutral-400" />
                     </div>
                   )}
-                  <div className="min-w-0 space-y-1">
-                    <p className="text-xs font-bold text-neutral-100 truncate">
+                  <div className="min-w-0 space-y-1.5">
+                    <p className="text-sm font-bold text-neutral-100 truncate">
                       {urlVideoInfo.title}
                     </p>
-                    <div className="flex items-center gap-2 text-[11px] text-neutral-400">
+                    <div className="flex items-center gap-2 text-xs text-neutral-400">
                       {urlVideoInfo.channel && (
                         <span className="text-lime-400 font-medium">@{urlVideoInfo.channel}</span>
                       )}
@@ -945,7 +951,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                   <button
                     type="button"
                     onClick={handleProceedToDetailFromUrl}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-orange-500 to-amber-500 rounded hover:from-orange-400 hover:to-amber-400 shadow-sm cursor-pointer"
+                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-orange-500 to-amber-500 rounded-xl hover:from-orange-400 hover:to-amber-400 shadow-sm cursor-pointer"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>Buka Detail Video ➔</span>
@@ -954,9 +960,9 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
               </motion.div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] text-neutral-500">Uji coba cepat:</span>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="text-xs text-neutral-500">Uji coba cepat:</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -964,7 +970,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                     setSourceUrl(testUrl);
                     handleFetchUrlInfo(testUrl);
                   }}
-                  className="text-[11px] text-lime-400 hover:underline cursor-pointer font-medium"
+                  className="text-xs text-lime-400 hover:underline cursor-pointer font-medium"
                 >
                   YouTube Sampel (19s)
                 </button>
@@ -980,7 +986,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                     setUrlVideoInfo(null);
                     setValidationError(null);
                   }}
-                  className="text-[11px] text-neutral-400 hover:underline cursor-pointer"
+                  className="text-xs text-neutral-400 hover:underline cursor-pointer"
                 >
                   MP4 CDN Publik (15s)
                 </button>
@@ -989,7 +995,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
               <button
                 type="button"
                 onClick={() => setShowYoutubeBypass((v) => !v)}
-                className="text-[11px] font-mono text-amber-400 hover:underline cursor-pointer"
+                className="text-xs font-mono text-amber-400 hover:underline cursor-pointer"
               >
                 {showYoutubeBypass
                   ? 'Tutup Opsi Cookies / Proxy'
@@ -998,22 +1004,22 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
             </div>
 
             {showYoutubeBypass && (
-              <div className="p-4 bg-neutral-950 border border-amber-500/40 rounded space-y-3">
-                <div className="space-y-1">
+              <div className="p-5 bg-neutral-950/80 border border-amber-500/40 rounded-xl space-y-4">
+                <div className="space-y-1.5">
                   <p className="text-xs font-semibold text-amber-300">
                     Mengapa YouTube Meminta &ldquo;Sign in to confirm you&apos;re not a bot&rdquo;?
                   </p>
-                  <p className="text-[11px] text-neutral-400 leading-relaxed">
+                  <p className="text-xs text-neutral-400 leading-relaxed">
                     Aplikasi ini berjalan di atas IP Server Cloud. YouTube memblokir unduhan otomatis tanpa autentikasi dari IP Cloud. Anda memiliki <strong>2 solusi langsung</strong>:
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px]">
-                  <div className="p-3 bg-neutral-900 border border-neutral-800 rounded space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div className="p-4 bg-neutral-900/60 border border-neutral-800 rounded-xl space-y-3">
                     <p className="font-semibold text-lime-400">
                       Cara 1: Unggah File .MP4 (Paling Stabil &amp; Cepat)
                     </p>
-                    <p className="text-neutral-400">
+                    <p className="text-neutral-400 leading-relaxed">
                       Unduh video YouTube menjadi file <code>.mp4</code> di perangkat lokal Anda, lalu unggah ke Klipin AI.
                     </p>
                     <button
@@ -1022,17 +1028,17 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                         setInputMode('upload');
                         setValidationError(null);
                       }}
-                      className="px-3 py-1.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded hover:bg-lime-300 transition-colors cursor-pointer"
+                      className="px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-lg hover:bg-lime-300 transition-colors cursor-pointer"
                     >
                       Pindah ke Tab Unggah Berkas Video
                     </button>
                   </div>
 
-                  <div className="p-3 bg-neutral-900 border border-neutral-800 rounded space-y-2">
+                  <div className="p-4 bg-neutral-900/60 border border-neutral-800 rounded-xl space-y-3">
                     <p className="font-semibold text-neutral-200">
                       Cara 2: Berikan Cookies YouTube / Proxy ke yt-dlp
                     </p>
-                    <p className="text-neutral-400">
+                    <p className="text-neutral-400 leading-relaxed">
                       Ekspor <code>cookies.txt</code> format Netscape dari browser Anda agar <code>yt-dlp --cookies</code> terautentikasi.
                     </p>
                     <input
@@ -1051,15 +1057,15 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                     <button
                       type="button"
                       onClick={() => cookiesFileInputRef.current?.click()}
-                      className="px-3 py-1.5 text-xs font-medium text-neutral-200 bg-neutral-800 border border-neutral-700 rounded hover:bg-neutral-700 transition-colors cursor-pointer"
+                      className="px-4 py-2 text-xs font-medium text-neutral-200 bg-neutral-800 border border-neutral-700 rounded-lg hover:bg-neutral-700 transition-colors cursor-pointer"
                     >
                       Pilih File cookies.txt dari Perangkat
                     </button>
                   </div>
                 </div>
 
-                <div className="space-y-2 pt-1">
-                  <label className="block text-[11px] font-medium text-neutral-300">
+                <div className="space-y-2 pt-2">
+                  <label className="block text-xs font-medium text-neutral-300">
                     Isi Berkas Cookies Netscape (Opsional):
                   </label>
                   <textarea
@@ -1067,12 +1073,12 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                     value={cookiesTxt}
                     onChange={(e) => setCookiesTxt(e.target.value)}
                     placeholder={'# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t...'}
-                    className="w-full px-3 py-2 text-[11px] font-mono bg-neutral-900 border border-neutral-800 rounded text-neutral-200 placeholder-neutral-600 focus:outline-none focus:border-lime-400"
+                    className="w-full px-3.5 py-2.5 text-xs font-mono bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-200 placeholder-neutral-600 focus:outline-none focus:border-lime-400 leading-relaxed"
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="block text-[11px] font-medium text-neutral-300">
+                <div className="space-y-2">
+                  <label className="block text-xs font-medium text-neutral-300">
                     Proxy HTTP / SOCKS5 (Opsional):
                   </label>
                   <input
@@ -1080,7 +1086,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                     value={proxyUrl}
                     onChange={(e) => setProxyUrl(e.target.value)}
                     placeholder="http://username:password@proxy-residential.contoh.com:8080"
-                    className="w-full px-3 py-1.5 text-[11px] font-mono bg-neutral-900 border border-neutral-800 rounded text-neutral-200 placeholder-neutral-600 focus:outline-none focus:border-lime-400"
+                    className="w-full px-3.5 py-2 text-xs font-mono bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-200 placeholder-neutral-600 focus:outline-none focus:border-lime-400"
                   />
                 </div>
               </div>
@@ -1089,102 +1095,98 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
         )}
 
         {/* VIDEO SPLITTING MODE SELECTOR (Auto Split vs AI Highlight) */}
-        <div className="bg-neutral-900 border border-neutral-800 rounded-md p-5 space-y-5">
-          <div className="space-y-1">
-            <label className="block text-xs font-semibold uppercase font-mono text-lime-400">
-              Pilih Mode Pemotongan Video (Video Splitting Mode)
+        <div className="bg-neutral-900/40 border border-neutral-800/80 rounded-2xl p-6 sm:p-7 space-y-6 shadow-sm">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold uppercase tracking-wider font-mono text-lime-400">
+              Pilihan Mode Pemotongan Video
             </label>
-            <p className="text-xs text-neutral-400">
-              Pilih apakah Anda ingin membagi seluruh video secara utuh berurutan (Auto Split) atau memilih momen paling menarik saja (AI Highlight).
+            <p className="text-sm text-neutral-400 leading-relaxed">
+              Tentukan apakah Anda ingin memotong seluruh video secara berurutan tanpa bagian yang terlewat (Auto Split) atau memfilter momen penting dan menarik saja (AI Highlight).
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <button
               type="button"
               onClick={() => setSplitMode('auto_split')}
-              className={`p-4 rounded-md border text-left transition-all cursor-pointer space-y-2 ${
+              className={`p-5 rounded-2xl border text-left transition-all cursor-pointer space-y-3 ${
                 splitMode === 'auto_split'
-                  ? 'bg-neutral-950 border-lime-400 text-neutral-100'
-                  : 'bg-neutral-950/50 border-neutral-800 text-neutral-400 hover:border-neutral-700'
+                  ? 'bg-neutral-950 border-lime-400 text-neutral-100 shadow-md ring-1 ring-lime-400/20'
+                  : 'bg-neutral-950/40 border-neutral-800/80 text-neutral-400 hover:border-neutral-700 hover:bg-neutral-950/70'
               }`}
             >
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Scissors
-                    className={`w-4 h-4 ${
-                      splitMode === 'auto_split' ? 'text-lime-400' : 'text-neutral-400'
-                    }`}
-                  />
+                <div className="flex items-center gap-2.5">
+                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${splitMode === 'auto_split' ? 'bg-lime-400/10 text-lime-400' : 'bg-neutral-800 text-neutral-400'}`}>
+                    <Scissors className="w-4 h-4" />
+                  </div>
                   <span className="text-sm font-bold text-neutral-100">
                     1. Auto Split — Video Utuh
                   </span>
                 </div>
                 {splitMode === 'auto_split' && (
-                  <span className="text-[10px] font-mono font-semibold px-2 py-0.5 bg-lime-400/20 text-lime-400 rounded">
+                  <span className="text-xs font-mono font-semibold px-2.5 py-1 bg-lime-400/20 text-lime-400 rounded-md">
                     AKTIF
                   </span>
                 )}
               </div>
               <p className="text-xs text-neutral-400 leading-relaxed">
-                Membagi seluruh video dari detik ke-0 hingga akhir secara berurutan tanpa ada bagian yang dilewati. Cocok untuk partisi video 20 menit hingga 3+ jam.
+                Membagi seluruh timeline video dari detik ke-0 hingga akhir secara berurutan tanpa celah. Cocok untuk partisi podcast panjang atau webinar (20 menit s/d 3+ jam).
               </p>
             </button>
 
             <button
               type="button"
               onClick={() => setSplitMode('ai_highlight')}
-              className={`p-4 rounded-md border text-left transition-all cursor-pointer space-y-2 ${
+              className={`p-5 rounded-2xl border text-left transition-all cursor-pointer space-y-3 ${
                 splitMode === 'ai_highlight'
-                  ? 'bg-neutral-950 border-lime-400 text-neutral-100'
-                  : 'bg-neutral-950/50 border-neutral-800 text-neutral-400 hover:border-neutral-700'
+                  ? 'bg-neutral-950 border-lime-400 text-neutral-100 shadow-md ring-1 ring-lime-400/20'
+                  : 'bg-neutral-950/40 border-neutral-800/80 text-neutral-400 hover:border-neutral-700 hover:bg-neutral-950/70'
               }`}
             >
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Sparkles
-                    className={`w-4 h-4 ${
-                      splitMode === 'ai_highlight' ? 'text-lime-400' : 'text-neutral-400'
-                    }`}
-                  />
+                <div className="flex items-center gap-2.5">
+                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${splitMode === 'ai_highlight' ? 'bg-lime-400/10 text-lime-400' : 'bg-neutral-800 text-neutral-400'}`}>
+                    <Sparkles className="w-4 h-4" />
+                  </div>
                   <span className="text-sm font-bold text-neutral-100">
                     2. AI Highlight — Momen Menarik
                   </span>
                 </div>
                 {splitMode === 'ai_highlight' && (
-                  <span className="text-[10px] font-mono font-semibold px-2 py-0.5 bg-lime-400/20 text-lime-400 rounded">
+                  <span className="text-xs font-mono font-semibold px-2.5 py-1 bg-lime-400/20 text-lime-400 rounded-md">
                     AKTIF
                   </span>
                 )}
               </div>
               <p className="text-xs text-neutral-400 leading-relaxed">
-                Mentranskripsi &amp; memilih momen paling menarik berdasarkan skor hook dan batas kalimat. Untuk video 1–3+ jam, audio diproses per segmen 10 menit.
+                Mentranskripsikan audio dan memilih momen paling menarik secara cerdas berdasarkan skor hook, emosi, dan kelengkapan kalimat.
               </p>
             </button>
           </div>
 
           {/* Project Title */}
-          <div className="pt-2 border-t border-neutral-800">
-            <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+          <div className="pt-4 border-t border-neutral-800/80 space-y-2">
+            <label className="block text-xs font-semibold text-neutral-300">
               Nama Proyek
             </label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Misal: Podcast Bisnis Episode 12 (Durasi 2 Jam) - Full Partisi / Highlight"
-              className="w-full px-3.5 py-2 text-xs bg-neutral-950 border border-neutral-800 rounded text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-lime-400"
+              placeholder="Misal: Podcast Bisnis Episode 12 - Full Partisi / Highlight"
+              className="w-full px-4 py-2.5 text-xs bg-neutral-950 border border-neutral-800/80 rounded-xl text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-lime-400 leading-relaxed"
             />
           </div>
 
           {/* MODE 1: AUTO SPLIT SETTINGS */}
           {splitMode === 'auto_split' ? (
-            <div className="space-y-4 pt-2 border-t border-neutral-800">
-              <div className="space-y-2">
-                <label className="block text-xs font-medium text-neutral-200">
+            <div className="space-y-5 pt-4 border-t border-neutral-800/80">
+              <div className="space-y-3">
+                <label className="block text-xs font-semibold text-neutral-200">
                   Target Durasi per Segmen (Auto Split)
                 </label>
-                <div className="grid grid-cols-3 sm:grid-cols-7 gap-2">
+                <div className="grid grid-cols-3 sm:grid-cols-7 gap-2.5">
                   {AUTO_SPLIT_PRESETS.map((preset) => {
                     const active = targetSegmentPreset === preset.seconds;
                     return (
@@ -1192,9 +1194,9 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                         key={preset.seconds}
                         type="button"
                         onClick={() => setTargetSegmentPreset(preset.seconds)}
-                        className={`px-2.5 py-2 text-xs font-mono rounded border transition-colors cursor-pointer ${
+                        className={`px-3 py-2.5 text-xs font-mono rounded-xl border transition-all cursor-pointer text-center ${
                           active
-                            ? 'bg-lime-400 text-neutral-950 border-lime-400 font-bold'
+                            ? 'bg-lime-400 text-neutral-950 border-lime-400 font-bold shadow-sm'
                             : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-700'
                         }`}
                       >
@@ -1205,9 +1207,9 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                   <button
                     type="button"
                     onClick={() => setTargetSegmentPreset('custom')}
-                    className={`px-2.5 py-2 text-xs font-mono rounded border transition-colors cursor-pointer ${
+                    className={`px-3 py-2.5 text-xs font-mono rounded-xl border transition-all cursor-pointer text-center ${
                       targetSegmentPreset === 'custom'
-                        ? 'bg-lime-400 text-neutral-950 border-lime-400 font-bold'
+                        ? 'bg-lime-400 text-neutral-950 border-lime-400 font-bold shadow-sm'
                         : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-700'
                     }`}
                   >
@@ -1226,9 +1228,9 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                       max={3600}
                       value={customSegmentSeconds}
                       onChange={(e) => setCustomSegmentSeconds(Number(e.target.value))}
-                      className="w-28 px-3 py-1.5 text-xs font-mono bg-neutral-950 border border-neutral-700 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+                      className="w-32 px-3.5 py-2 text-xs font-mono bg-neutral-950 border border-neutral-700 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
                     />
-                    <span className="text-[11px] font-mono text-neutral-500">
+                    <span className="text-xs font-mono text-neutral-400">
                       ({formatDurationHuman(effectiveTargetSegmentDuration)})
                     </span>
                   </div>
@@ -1236,88 +1238,88 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
               </div>
 
               {/* Live Auto Split Estimate Summary Box */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 bg-neutral-950 border border-neutral-800 rounded text-xs font-mono">
-                <div className="space-y-0.5">
-                  <span className="text-[10px] uppercase text-neutral-500 flex items-center gap-1">
-                    <Clock className="w-3 h-3 text-lime-400" />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 sm:p-5 bg-neutral-950/80 border border-neutral-800/80 rounded-xl text-xs font-mono">
+                <div className="space-y-1">
+                  <span className="text-xs uppercase text-neutral-500 flex items-center gap-1.5 font-sans font-medium">
+                    <Clock className="w-3.5 h-3.5 text-lime-400" />
                     Durasi Video Asli
                   </span>
-                  <span className="text-neutral-100 font-semibold block">
+                  <span className="text-neutral-100 font-semibold block text-sm">
                     {effectiveSourceDuration > 0
                       ? formatDurationHuman(effectiveSourceDuration)
-                      : 'Terdeteksi otomatis saat unggah'}
+                      : 'Terdeteksi otomatis saat diproses'}
                   </span>
                 </div>
-                <div className="space-y-0.5">
-                  <span className="text-[10px] uppercase text-neutral-500 flex items-center gap-1">
-                    <Scissors className="w-3 h-3 text-lime-400" />
+                <div className="space-y-1">
+                  <span className="text-xs uppercase text-neutral-500 flex items-center gap-1.5 font-sans font-medium">
+                    <Scissors className="w-3.5 h-3.5 text-lime-400" />
                     Target Durasi Segmen
                   </span>
-                  <span className="text-lime-400 font-semibold block">
+                  <span className="text-lime-400 font-semibold block text-sm">
                     {effectiveTargetSegmentDuration} detik ({formatDurationHuman(effectiveTargetSegmentDuration)})
                   </span>
                 </div>
-                <div className="space-y-0.5">
-                  <span className="text-[10px] uppercase text-neutral-500 flex items-center gap-1">
-                    <Layers className="w-3 h-3 text-lime-400" />
+                <div className="space-y-1">
+                  <span className="text-xs uppercase text-neutral-500 flex items-center gap-1.5 font-sans font-medium">
+                    <Layers className="w-3.5 h-3.5 text-lime-400" />
                     Estimasi Jumlah Segmen
                   </span>
-                  <span className="text-neutral-100 font-semibold block">
+                  <span className="text-neutral-100 font-semibold block text-sm">
                     {estimatedSegmentCount !== null
-                      ? `${estimatedSegmentCount} Segmen MP4 (Segmen akhir: ${finalPartialDuration}d)`
+                      ? `${estimatedSegmentCount} Segmen MP4 (Akhir: ${finalPartialDuration}d)`
                       : `~${Math.ceil(1200 / effectiveTargetSegmentDuration)} segmen per 20 menit`}
                   </span>
                 </div>
               </div>
 
               {/* Optional Sentence-Aligned & Original Preservation Toggles */}
-              <div className="space-y-2.5 pt-1">
-                <label className="flex items-start gap-2.5 p-3 bg-neutral-950 border border-neutral-800 rounded cursor-pointer hover:border-neutral-700">
+              <div className="space-y-3 pt-2">
+                <label className="flex items-start gap-3 p-4 bg-neutral-950/60 border border-neutral-800/80 rounded-xl cursor-pointer hover:border-neutral-700 transition-colors">
                   <input
                     type="checkbox"
                     checked={alignToSentences}
                     onChange={(e) => setAlignToSentences(e.target.checked)}
-                    className="mt-0.5 accent-lime-400"
+                    className="mt-1 accent-lime-400 w-4 h-4 rounded cursor-pointer"
                   />
-                  <div className="space-y-0.5 text-xs">
-                    <span className="font-semibold text-neutral-200 block">
+                  <div className="space-y-1 text-xs">
+                    <span className="font-semibold text-neutral-200 block text-sm">
                       Selaraskan Titik Potong dengan Batas Kalimat (Opsional)
                     </span>
-                    <span className="text-neutral-400 text-[11px] block">
+                    <span className="text-neutral-400 leading-relaxed block">
                       Menggunakan timestamp transkripsi agar potongan jatuh tepat di akhir kalimat tanpa membuat celah (gap) atau bagian yang terduplikasi.
                     </span>
                   </div>
                 </label>
 
-                <label className="flex items-start gap-2.5 p-3 bg-neutral-950 border border-neutral-800 rounded cursor-pointer hover:border-neutral-700">
+                <label className="flex items-start gap-3 p-4 bg-neutral-950/60 border border-neutral-800/80 rounded-xl cursor-pointer hover:border-neutral-700 transition-colors">
                   <input
                     type="checkbox"
                     checked={preserveOriginalFormat}
                     onChange={(e) => setPreserveOriginalFormat(e.target.checked)}
-                    className="mt-0.5 accent-lime-400"
+                    className="mt-1 accent-lime-400 w-4 h-4 rounded cursor-pointer"
                   />
-                  <div className="space-y-0.5 text-xs">
-                    <span className="font-semibold text-neutral-200 block">
+                  <div className="space-y-1 text-xs">
+                    <span className="font-semibold text-neutral-200 block text-sm">
                       Pertahankan Resolusi Video &amp; Audio Asli Tanpa Crop (Default Auto Split)
                     </span>
-                    <span className="text-neutral-400 text-[11px] block">
+                    <span className="text-neutral-400 leading-relaxed block">
                       Menjaga rasio dan visual asli sumber video. Nonaktifkan jika Anda ingin mengubah rasio (9:16 / 1:1 / 16:9).
                     </span>
                   </div>
                 </label>
 
-                <label className="flex items-start gap-2.5 p-3 bg-neutral-950 border border-neutral-800 rounded cursor-pointer hover:border-neutral-700">
+                <label className="flex items-start gap-3 p-4 bg-neutral-950/60 border border-neutral-800/80 rounded-xl cursor-pointer hover:border-neutral-700 transition-colors">
                   <input
                     type="checkbox"
                     checked={burnSubtitles}
                     onChange={(e) => setBurnSubtitles(e.target.checked)}
-                    className="mt-0.5 accent-lime-400"
+                    className="mt-1 accent-lime-400 w-4 h-4 rounded cursor-pointer"
                   />
-                  <div className="space-y-0.5 text-xs">
-                    <span className="font-semibold text-neutral-200 block">
+                  <div className="space-y-1 text-xs">
+                    <span className="font-semibold text-neutral-200 block text-sm">
                       Tambahkan Burn-in Subtitle Karaoke Bahasa Indonesia (Opsional)
                     </span>
-                    <span className="text-neutral-400 text-[11px] block">
+                    <span className="text-neutral-400 leading-relaxed block">
                       Secara default Auto Split menghasilkan video bersih tanpa teks tambahan. Centang opsi ini jika ingin membakar subtitle ke setiap segmen.
                     </span>
                   </div>
@@ -1327,14 +1329,14 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
               {(!preserveOriginalFormat || burnSubtitles) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                   {!preserveOriginalFormat && (
-                    <div>
-                      <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+                    <div className="space-y-2">
+                      <label className="block text-xs font-semibold text-neutral-300">
                         Format Rasio Output
                       </label>
                       <select
                         value={aspectRatio}
                         onChange={(e) => setAspectRatio(e.target.value as AspectRatio)}
-                        className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-800 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+                        className="w-full px-3.5 py-2.5 text-xs bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
                       >
                         <option value="9:16">9:16 Vertikal (TikTok / Reels / Shorts)</option>
                         <option value="1:1">1:1 Persegi (Feed Instagram)</option>
@@ -1343,14 +1345,14 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                     </div>
                   )}
                   {burnSubtitles && (
-                    <div>
-                      <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+                    <div className="space-y-2">
+                      <label className="block text-xs font-semibold text-neutral-300">
                         Preset Gaya Subtitle
                       </label>
                       <select
                         value={subtitlePreset}
                         onChange={(e) => setSubtitlePreset(e.target.value as SubtitlePresetId)}
-                        className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-800 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+                        className="w-full px-3.5 py-2.5 text-xs bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
                       >
                         {Object.keys(SUBTITLE_PRESETS).map((key) => (
                           <option key={key} value={key}>
@@ -1365,16 +1367,16 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
             </div>
           ) : (
             /* MODE 2: AI HIGHLIGHT SETTINGS */
-            <div className="space-y-4 pt-2 border-t border-neutral-800">
+            <div className="space-y-5 pt-4 border-t border-neutral-800/80">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+                <div className="space-y-2">
+                  <label className="block text-xs font-semibold text-neutral-300">
                     Format Rasio Output
                   </label>
                   <select
                     value={aspectRatio}
                     onChange={(e) => setAspectRatio(e.target.value as AspectRatio)}
-                    className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-800 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+                    className="w-full px-3.5 py-2.5 text-xs bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
                   >
                     <option value="9:16">9:16 Vertikal (TikTok / Reels / Shorts)</option>
                     <option value="1:1">1:1 Persegi (Feed Instagram)</option>
@@ -1382,14 +1384,14 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+                <div className="space-y-2">
+                  <label className="block text-xs font-semibold text-neutral-300">
                     Preset Rentang Durasi Highlight
                   </label>
                   <select
                     value={durationRange}
                     onChange={(e) => setDurationRange(e.target.value as any)}
-                    className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-800 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+                    className="w-full px-3.5 py-2.5 text-xs bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
                   >
                     <option value="15-30">15 – 30 detik (Cepat &amp; Padat)</option>
                     <option value="30-60">30 – 60 detik (Standar Shorts/Reels)</option>
@@ -1397,14 +1399,14 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-neutral-300 mb-1.5">
+                <div className="space-y-2">
+                  <label className="block text-xs font-semibold text-neutral-300">
                     Preset Gaya Subtitle
                   </label>
                   <select
                     value={subtitlePreset}
                     onChange={(e) => setSubtitlePreset(e.target.value as SubtitlePresetId)}
-                    className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-800 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+                    className="w-full px-3.5 py-2.5 text-xs bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
                   >
                     {Object.keys(SUBTITLE_PRESETS).map((key) => (
                       <option key={key} value={key}>
@@ -1416,9 +1418,9 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
               </div>
 
               {/* Custom Minimum & Maximum Clip Duration for AI Highlight */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3.5 bg-neutral-950 border border-neutral-800 rounded">
-                <div>
-                  <label className="block text-xs font-medium text-neutral-300 mb-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-5 bg-neutral-950/80 border border-neutral-800/80 rounded-xl">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-neutral-300">
                     Durasi Klip Minimum (Detik)
                   </label>
                   <input
@@ -1427,11 +1429,11 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                     max={600}
                     value={minDurationSeconds}
                     onChange={(e) => setMinDurationSeconds(Math.max(3, Number(e.target.value)))}
-                    className="w-full px-3 py-1.5 text-xs font-mono bg-neutral-900 border border-neutral-800 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+                    className="w-full px-3.5 py-2 text-xs font-mono bg-neutral-900 border border-neutral-800 rounded-lg text-neutral-100 focus:outline-none focus:border-lime-400"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-neutral-300 mb-1">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-neutral-300">
                     Durasi Klip Maksimum (Detik)
                   </label>
                   <input
@@ -1440,11 +1442,11 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                     max={900}
                     value={maxDurationSeconds}
                     onChange={(e) => setMaxDurationSeconds(Math.max(5, Number(e.target.value)))}
-                    className="w-full px-3 py-1.5 text-xs font-mono bg-neutral-900 border border-neutral-800 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+                    className="w-full px-3.5 py-2 text-xs font-mono bg-neutral-900 border border-neutral-800 rounded-lg text-neutral-100 focus:outline-none focus:border-lime-400"
                   />
                 </div>
-                <p className="sm:col-span-2 text-[11px] text-neutral-400">
-                  Mode AI Highlight mendeteksi momen penting dengan batas kalimat utuh dan mengurutkan klip secara kronologis berdasarkan timestamp sumber.
+                <p className="sm:col-span-2 text-xs text-neutral-400 leading-relaxed pt-1">
+                  Mode AI Highlight mendeteksi momen penting dengan batas kalimat utuh dan mengurutkan klip secara kronologis berdasarkan urutan video asli.
                 </p>
               </div>
             </div>
@@ -1454,25 +1456,25 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
         </fieldset>
         {/* STAGE 1: RESUMABLE CHUNKED UPLOAD PROGRESS & CONTROLS */}
         {isSubmitting && uploadProgress && (
-          <div className="p-5 bg-neutral-900 border border-lime-400/50 rounded-md space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="space-y-0.5">
+          <div className="p-6 bg-neutral-900/50 border border-lime-400/50 rounded-2xl space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 text-[10px] font-mono font-bold bg-lime-400 text-neutral-950 rounded">
+                  <span className="px-2.5 py-1 text-xs font-mono font-bold bg-lime-400 text-neutral-950 rounded-md">
                     TAHAP 1 DARI 2 · UNGGAH BERKAS
                   </span>
                   {uploadProgress.resumedFromChunk > 0 && (
-                    <span className="px-2 py-0.5 text-[10px] font-mono bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded">
+                    <span className="px-2.5 py-1 text-xs font-mono bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-md">
                       Dilanjutkan otomatis dari bagian #{uploadProgress.resumedFromChunk}
                     </span>
                   )}
                   {uploadProgress.retryAttempt > 0 && (
-                    <span className="px-2 py-0.5 text-[10px] font-mono bg-amber-500/20 text-amber-300 rounded">
+                    <span className="px-2.5 py-1 text-xs font-mono bg-amber-500/20 text-amber-300 rounded-md">
                       Retry Bagian #{uploadProgress.currentChunk + 1} (Percobaan {uploadProgress.retryAttempt}/3)
                     </span>
                   )}
                 </div>
-                <p className="text-xs font-semibold text-neutral-100 pt-1">
+                <p className="text-sm font-semibold text-neutral-100 pt-1">
                   {uploadProgress.phase === 'finalizing' ? 'Menggabungkan bagian video di server...' : isUploadPaused
                     ? 'Unggahan Dijeda — Klik "Lanjutkan" untuk meneruskan dari bagian terakhir'
                     : `Mengunggah Berkas Video (${
@@ -1483,12 +1485,12 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                 </p>
               </div>
 
-              <span className="text-2xl font-mono text-lime-400 font-bold tabular-nums">
+              <span className="text-3xl font-mono text-lime-400 font-bold tabular-nums">
                 {uploadProgress.percent}%
               </span>
             </div>
 
-            <div role="progressbar" aria-label="Unggahan video" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress.percent} className="w-full h-2.5 bg-neutral-950 border border-neutral-800 rounded-sm overflow-hidden">
+            <div role="progressbar" aria-label="Unggahan video" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress.percent} className="w-full h-3 bg-neutral-950 border border-neutral-800 rounded-full overflow-hidden">
               <div
                 style={{ width: `${uploadProgress.percent}%` }}
                 className={`h-full transition-all duration-200 ${
@@ -1497,39 +1499,39 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-3 bg-neutral-950 border border-neutral-800 rounded text-[11px] font-mono">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 bg-neutral-950 border border-neutral-800 rounded-xl text-xs font-mono">
               <div>
-                <span className="text-neutral-500 block text-[10px] uppercase">Data Terunggah</span>
-                <span className="text-neutral-200 font-semibold tabular-nums">
+                <span className="text-neutral-500 block text-xs uppercase font-sans">Data Terunggah</span>
+                <span className="text-neutral-200 font-semibold tabular-nums text-sm">
                   {formatBytesHuman(uploadProgress.uploadedBytes)} /{' '}
                   {formatBytesHuman(uploadProgress.totalBytes)}
                 </span>
               </div>
               <div>
-                <span className="text-neutral-500 block text-[10px] uppercase">Kecepatan Unggah</span>
-                <span className="text-lime-400 font-semibold tabular-nums">
+                <span className="text-neutral-500 block text-xs uppercase font-sans">Kecepatan Unggah</span>
+                <span className="text-lime-400 font-semibold tabular-nums text-sm">
                   {isUploadPaused ? 'Dijeda (0 MB/d)' : formatSpeedHuman(uploadProgress.speedBps)}
                 </span>
               </div>
               <div>
-                <span className="text-neutral-500 block text-[10px] uppercase">Estimasi Sisa Waktu</span>
-                <span className="text-neutral-200 font-semibold tabular-nums">
+                <span className="text-neutral-500 block text-xs uppercase font-sans">Estimasi Sisa Waktu</span>
+                <span className="text-neutral-200 font-semibold tabular-nums text-sm">
                   {isUploadPaused ? 'Menunggu dilanjutkan' : formatEtaHuman(uploadProgress.etaSeconds)}
                 </span>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <p className="text-[11px] text-neutral-400">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <p className="text-xs text-neutral-400 leading-relaxed">
                 Setelah unggahan mencapai 100%, aplikasi otomatis beralih ke <strong>Tahap 2: Pemrosesan &amp; Kliping Video</strong>.
               </p>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={handlePauseToggle}
                   disabled={!uploadHandle || isCancelling || uploadProgress.phase === 'finalizing'}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-100 bg-neutral-800 border border-neutral-700 rounded hover:bg-neutral-700 transition-colors cursor-pointer"
+                  className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-neutral-100 bg-neutral-800 border border-neutral-700 rounded-xl hover:bg-neutral-700 transition-colors cursor-pointer"
                 >
                   {isUploadPaused ? (
                     <>
@@ -1548,7 +1550,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                   type="button"
                   onClick={handleCancelActiveUpload}
                   disabled={!uploadHandle || isCancelling || uploadProgress.phase === 'finalizing'}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-300 bg-neutral-950 border border-red-800/60 rounded hover:border-red-500 transition-colors cursor-pointer"
+                  className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-red-300 bg-neutral-950 border border-red-800/60 rounded-xl hover:border-red-500 transition-colors cursor-pointer"
                 >
                   <XCircle className="w-3.5 h-3.5" />
                   <span>Batalkan Unggahan</span>
@@ -1559,76 +1561,76 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
         )}
 
         {validationError && (
-          <div role="alert" className="p-3.5 bg-red-950/50 border border-red-800 rounded-md flex items-start gap-2.5 text-xs text-red-200">
-            <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+          <div role="alert" className="p-4 bg-red-950/50 border border-red-800 rounded-xl flex items-start gap-3 text-xs leading-relaxed text-red-200">
+            <AlertCircle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
             <span>{validationError}</span>
           </div>
         )}
 
-        {/* Pre-Job Cost & Resource Estimator (Clean-Room REA Feature) */}
+        {/* Pre-Job Cost & Resource Estimator */}
         {(selectedFile || sourceUrl) && (
-          <div className="bg-neutral-900 border border-neutral-800 rounded-lg p-3.5 space-y-2">
+          <div className="bg-neutral-900/40 border border-neutral-800/80 rounded-2xl p-5 sm:p-6 space-y-4 shadow-sm">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-neutral-200 flex items-center gap-1.5 font-mono">
-                <span className="w-1.5 h-1.5 rounded-full bg-lime-400" />
+              <span className="text-xs font-semibold text-neutral-200 flex items-center gap-2 font-mono">
+                <span className="w-2 h-2 rounded-full bg-lime-400" />
                 <span>Estimasi Kebutuhan &amp; Biaya Token AI</span>
               </span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950/60 text-emerald-400 border border-emerald-800/40">
+              <span className="text-xs font-mono px-2.5 py-1 rounded-md bg-emerald-950/60 text-emerald-400 border border-emerald-800/40">
                 100% Zero-Cost Tier
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-neutral-300 text-xs">
-              <div className="bg-neutral-950/70 p-2 rounded border border-neutral-800/80">
-                <span className="text-[10px] text-neutral-500 block">Waktu Transkripsi</span>
-                <span className="font-semibold text-lime-400 tabular-nums">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-neutral-300 text-xs">
+              <div className="bg-neutral-950/80 p-4 rounded-xl border border-neutral-800/80 space-y-1">
+                <span className="text-xs text-neutral-500 block font-medium">Waktu Transkripsi</span>
+                <span className="text-sm font-semibold text-lime-400 tabular-nums block">
                   {effectiveSourceDuration > 0
                     ? `~${Math.max(5, Math.round(effectiveSourceDuration / 20))} detik`
                     : '~10–20 detik'}
                 </span>
-                <span className="text-[9px] text-neutral-500 block">Groq 300x realtime</span>
+                <span className="text-xs text-neutral-400 block">Groq 300x realtime</span>
               </div>
-              <div className="bg-neutral-950/70 p-2 rounded border border-neutral-800/80">
-                <span className="text-[10px] text-neutral-500 block">Konsumsi Token AI</span>
-                <span className="font-semibold text-neutral-200 tabular-nums">
+              <div className="bg-neutral-950/80 p-4 rounded-xl border border-neutral-800/80 space-y-1">
+                <span className="text-xs text-neutral-500 block font-medium">Konsumsi Token AI</span>
+                <span className="text-sm font-semibold text-neutral-200 tabular-nums block">
                   {splitMode === 'auto_split' ? '0 Token (Gratis)' : '~850 Token'}
                 </span>
-                <span className="text-[9px] text-neutral-500 block">
+                <span className="text-xs text-neutral-400 block">
                   {splitMode === 'auto_split' ? 'Deterministik' : 'BYOK / Free Tier'}
                 </span>
               </div>
-              <div className="bg-neutral-950/70 p-2 rounded border border-neutral-800/80">
-                <span className="text-[10px] text-neutral-500 block">Format Output</span>
-                <span className="font-semibold text-neutral-200 font-mono">
+              <div className="bg-neutral-950/80 p-4 rounded-xl border border-neutral-800/80 space-y-1">
+                <span className="text-xs text-neutral-500 block font-medium">Format Output</span>
+                <span className="text-sm font-semibold text-neutral-200 font-mono block">
                   {cropMode === 'smart_speaker_track'
                     ? '9:16 Speaker Track'
                     : cropMode === 'blur_background'
                     ? '9:16 Blur'
                     : '9:16 Center'}
                 </span>
-                <span className="text-[9px] text-neutral-500 block">MP4 + WebM</span>
+                <span className="text-xs text-neutral-400 block">MP4 + WebM</span>
               </div>
-              <div className="bg-neutral-950/70 p-2 rounded border border-neutral-800/80">
-                <span className="text-[10px] text-neutral-500 block">Biaya Eksekusi</span>
-                <span className="font-semibold text-emerald-400 font-mono">$0.00</span>
-                <span className="text-[9px] text-neutral-500 block">Tanpa Biaya Tersembunyi</span>
+              <div className="bg-neutral-950/80 p-4 rounded-xl border border-neutral-800/80 space-y-1">
+                <span className="text-xs text-neutral-500 block font-medium">Biaya Eksekusi</span>
+                <span className="text-sm font-semibold text-emerald-400 font-mono block">$0.00</span>
+                <span className="text-xs text-neutral-400 block">Tanpa Biaya Tersembunyi</span>
               </div>
             </div>
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-3">
+        <div className="flex items-center justify-end gap-3 pt-2">
           <button
             type="button"
             disabled={isSubmitting}
             onClick={() => onNavigate('dashboard')}
-            className="px-4 py-2 text-xs font-medium text-neutral-300 bg-neutral-900 border border-neutral-800 rounded-md hover:bg-neutral-800 disabled:opacity-40 transition-colors cursor-pointer"
+            className="px-5 py-2.5 text-xs font-semibold text-neutral-300 bg-neutral-900 border border-neutral-800 rounded-xl hover:bg-neutral-800 disabled:opacity-40 transition-colors cursor-pointer"
           >
-            Kembali
+            Batal
           </button>
           <button
             type="submit"
             disabled={isSubmitting || isCheckingFile || isCancelling}
-            className="px-5 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-md hover:bg-lime-300 disabled:opacity-50 transition-colors cursor-pointer"
+            className="px-6 py-2.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-xl hover:bg-lime-300 disabled:opacity-50 transition-all cursor-pointer shadow-sm shadow-lime-400/20"
           >
             {isSubmitting
               ? uploadProgress

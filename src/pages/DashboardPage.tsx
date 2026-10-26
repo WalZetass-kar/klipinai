@@ -109,30 +109,30 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const storageConfig = health?.storageConfig;
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-800">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-100">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5 pb-6 border-b border-neutral-800/80">
+        <div className="space-y-1">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-100">
             Koleksi Klip
           </h1>
-          <p className="text-xs sm:text-sm text-neutral-400 mt-0.5">
-            Potong video panjang jadi klip vertikal siap posting ke TikTok, Reels, dan Shorts.
+          <p className="text-sm text-neutral-400 leading-relaxed max-w-xl">
+            Kelola dan potong video panjang menjadi klip vertikal siap posting ke TikTok, Reels, dan YouTube Shorts.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
             onClick={onLoadDemoProject}
-            className="px-3 py-2 text-xs font-medium text-neutral-300 bg-neutral-900 border border-neutral-800 rounded-lg hover:bg-neutral-800 hover:text-white transition-colors cursor-pointer"
+            className="px-4 py-2 text-xs font-medium text-neutral-300 bg-neutral-900 border border-neutral-800 rounded-lg hover:bg-neutral-800 hover:text-white transition-colors cursor-pointer"
           >
             Muat Sampel Demo
           </button>
           <button
             type="button"
             onClick={() => onNavigate('new-project')}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-lg hover:bg-lime-300 transition-colors shadow-sm cursor-pointer"
+            className="flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-lg hover:bg-lime-300 transition-all shadow-sm hover:shadow-lime-400/20 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Proyek Baru</span>
@@ -142,31 +142,31 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
       {/* Compact Engine & Storage Status Bar */}
       {health && (
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-neutral-900/80 border border-neutral-800/80 rounded-xl text-xs">
-          <div className="flex flex-wrap items-center gap-2.5 font-mono">
-            <span className="flex items-center gap-1.5 text-neutral-300">
+        <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 bg-neutral-900/40 border border-neutral-800/80 rounded-2xl text-xs">
+          <div className="flex flex-wrap items-center gap-3 font-mono">
+            <span className="flex items-center gap-2 text-neutral-300">
               <span className={`w-2 h-2 rounded-full ${health.localFfmpegAvailable ? 'bg-lime-400' : 'bg-red-400'}`} />
-              <span>FFmpeg</span>
+              <span className="font-semibold">FFmpeg 7.0</span>
             </span>
-            <span className="text-neutral-600">·</span>
+            <span className="text-neutral-700">·</span>
             <span className="text-neutral-300">
-              STT: {health.groqConfigured ? '⚡ Groq Whisper V3 (~300x)' : health.fasterWhisperAvailable ? 'Local Whisper' : 'Offline'}
+              STT: {health.groqConfigured ? '⚡ Groq Whisper V3 (~300x realtime)' : health.fasterWhisperAvailable ? 'Local Whisper' : 'Offline'}
             </span>
             {storageConfig && (
               <>
-                <span className="text-neutral-600">·</span>
+                <span className="text-neutral-700">·</span>
                 <span className="text-neutral-400">
-                  Disk: {storageConfig.freeDiskGb} GB bebas (Maks {storageConfig.effectiveMaxUploadGb} GB)
+                  Disk: <strong className="text-neutral-200">{storageConfig.freeDiskGb} GB</strong> bebas (Maks {storageConfig.effectiveMaxUploadGb} GB)
                 </span>
               </>
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={onRefreshHealth}
-              className="p-1 rounded text-neutral-400 hover:text-white transition-colors cursor-pointer"
+              className="p-1.5 rounded-md text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors cursor-pointer"
               title="Perbarui status sistem"
             >
               <RefreshCw className="w-3.5 h-3.5" />
@@ -174,7 +174,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('settings')}
-              className="text-[11px] text-lime-400 hover:underline cursor-pointer"
+              className="text-xs text-lime-400 hover:underline cursor-pointer font-medium"
             >
               Pengaturan Engine ➔
             </button>
@@ -183,35 +183,35 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       )}
 
       {storageNotice && (
-        <div role="status" className="p-3.5 bg-neutral-900 border border-lime-400/50 rounded-md text-xs text-lime-300 font-mono">
+        <div role="status" className="p-4 bg-neutral-900/60 border border-lime-400/50 rounded-xl text-xs text-lime-300 font-mono leading-relaxed">
           {storageNotice}
         </div>
       )}
-      {actionError && <p role="alert" className="p-3 bg-red-950/40 border border-red-800 rounded text-sm text-red-200">{actionError}</p>}
+      {actionError && <p role="alert" className="p-4 bg-red-950/40 border border-red-800 rounded-xl text-sm text-red-200 leading-relaxed">{actionError}</p>}
 
       {/* Key Metrics Bar */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-neutral-900 border border-neutral-800 rounded-md p-4">
-          <span className="text-xs text-neutral-400">Total Proyek</span>
-          <p className="text-2xl font-bold font-mono tabular-nums text-neutral-100 mt-1">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+        <div className="bg-neutral-900/40 border border-neutral-800/80 rounded-2xl p-5 sm:p-6 space-y-1.5">
+          <span className="text-xs font-medium text-neutral-400">Total Proyek</span>
+          <p className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-neutral-100">
             {projects.length}
           </p>
         </div>
-        <div className="bg-neutral-900 border border-neutral-800 rounded-md p-4">
-          <span className="text-xs text-neutral-400">Proyek Selesai</span>
-          <p className="text-2xl font-bold font-mono tabular-nums text-lime-400 mt-1">
+        <div className="bg-neutral-900/40 border border-neutral-800/80 rounded-2xl p-5 sm:p-6 space-y-1.5">
+          <span className="text-xs font-medium text-neutral-400">Proyek Selesai</span>
+          <p className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-lime-400">
             {completedCount}
           </p>
         </div>
-        <div className="bg-neutral-900 border border-neutral-800 rounded-md p-4">
-          <span className="text-xs text-neutral-400">Total Kandidat / Segmen Klip</span>
-          <p className="text-2xl font-bold font-mono tabular-nums text-neutral-100 mt-1">
+        <div className="bg-neutral-900/40 border border-neutral-800/80 rounded-2xl p-5 sm:p-6 space-y-1.5">
+          <span className="text-xs font-medium text-neutral-400">Total Kandidat Klip</span>
+          <p className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-neutral-100">
             {totalClips}
           </p>
         </div>
-        <div className="bg-neutral-900 border border-neutral-800 rounded-md p-4">
-          <span className="text-xs text-neutral-400">Durasi Sumber Terproses</span>
-          <p className="text-2xl font-bold font-mono tabular-nums text-neutral-100 mt-1">
+        <div className="bg-neutral-900/40 border border-neutral-800/80 rounded-2xl p-5 sm:p-6 space-y-1.5">
+          <span className="text-xs font-medium text-neutral-400">Durasi Terproses</span>
+          <p className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-neutral-100">
             {formatDuration(totalDurationSec)}
           </p>
         </div>
@@ -219,7 +219,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
       {/* Filter & Search Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-1 p-1 bg-neutral-900 border border-neutral-800 rounded-md w-fit overflow-x-auto max-w-full">
+        <div className="flex items-center gap-1.5 p-1 bg-neutral-900/70 border border-neutral-800/80 rounded-xl w-fit overflow-x-auto max-w-full">
           {[
             { id: 'all', label: 'Semua Proyek' },
             { id: 'completed', label: 'Selesai' },
@@ -231,9 +231,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               type="button"
               onClick={() => setFilterStatus(tab.id as any)}
               aria-pressed={filterStatus === tab.id}
-              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                 filterStatus === tab.id
-                  ? 'bg-neutral-800 text-lime-400'
+                  ? 'bg-neutral-800 text-lime-400 font-semibold shadow-sm'
                   : 'text-neutral-400 hover:text-neutral-200'
               }`}
             >
@@ -248,39 +248,49 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Cari judul proyek atau nama berkas..."
-          className="px-3.5 py-2 text-xs bg-neutral-900 border border-neutral-800 rounded-md text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-lime-400 w-full sm:w-72"
+          className="px-4 py-2.5 text-xs bg-neutral-900/70 border border-neutral-800/80 rounded-xl text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-lime-400 w-full sm:w-80 font-medium"
         />
       </div>
 
       {/* Projects Table / List */}
-      {isLoading && projects.length === 0 ? <p role="status" className="p-8 text-sm text-neutral-300">Memuat proyek...</p> : loadError && projects.length === 0 ? null : filteredProjects.length === 0 ? (
-        <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-10 text-center space-y-3">
-          <div className="w-12 h-12 rounded-xl bg-neutral-800 flex items-center justify-center mx-auto text-neutral-400">
+      {isLoading && projects.length === 0 ? (
+        <p role="status" className="p-8 text-sm text-neutral-300">
+          Memuat proyek...
+        </p>
+      ) : loadError && projects.length === 0 ? null : filteredProjects.length === 0 ? (
+        <div className="bg-neutral-900/30 border border-neutral-800/80 rounded-2xl p-12 text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-neutral-900 flex items-center justify-center mx-auto text-neutral-400 border border-neutral-800">
             <Film className="w-6 h-6 text-lime-400" />
           </div>
-          <h3 className="text-sm font-semibold text-neutral-200">{projects.length ? 'Tidak ada proyek yang cocok' : 'Belum Ada Video'}</h3>
-          <p className="text-xs text-neutral-400 max-w-sm mx-auto">
-            {projects.length ? 'Ubah pencarian atau filter untuk melihat proyek lain.' : 'Unggah video atau muat sampel demo untuk melihat klip vertikal dan subtitle karaoke otomatis.'}
-          </p>
+          <div className="space-y-1">
+            <h3 className="text-base font-semibold text-neutral-200">
+              {projects.length ? 'Tidak ada proyek yang cocok' : 'Belum Ada Video'}
+            </h3>
+            <p className="text-sm text-neutral-400 max-w-md mx-auto leading-relaxed">
+              {projects.length
+                ? 'Ubah pencarian atau filter untuk melihat proyek lain.'
+                : 'Unggah video atau muat sampel demo untuk melihat klip vertikal dan subtitle karaoke otomatis.'}
+            </p>
+          </div>
           <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
               onClick={() => onNavigate('new-project')}
-              className="px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-lg hover:bg-lime-300 transition-colors cursor-pointer"
+              className="px-5 py-2.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-lg hover:bg-lime-300 transition-colors cursor-pointer"
             >
               Mulai Unggah Video
             </button>
             <button
               type="button"
               onClick={onLoadDemoProject}
-              className="px-4 py-2 text-xs font-medium text-neutral-300 bg-neutral-800 rounded-lg hover:bg-neutral-700 hover:text-white transition-colors cursor-pointer"
+              className="px-5 py-2.5 text-xs font-medium text-neutral-300 bg-neutral-900 border border-neutral-800 rounded-lg hover:bg-neutral-800 hover:text-white transition-colors cursor-pointer"
             >
               Coba Sampel Demo
             </button>
           </div>
         </div>
       ) : (
-        <div className="bg-neutral-900 border border-neutral-800 rounded-md divide-y divide-neutral-800">
+        <div className="space-y-3.5">
           {filteredProjects.map((project) => {
             const isProcessing = ['queued', 'transcribing', 'analyzing', 'rendering'].includes(
               project.status
@@ -293,59 +303,58 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             return (
               <div
                 key={project.id}
-                className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-neutral-900/60 transition-colors"
+                className="p-5 sm:p-6 rounded-2xl bg-neutral-900/30 border border-neutral-800/80 hover:border-neutral-700/80 hover:bg-neutral-900/50 transition-all flex flex-col lg:flex-row lg:items-center justify-between gap-5"
               >
-                <div className="space-y-1.5 min-w-0">
-                  <div className="flex items-center gap-2.5">
+                <div className="space-y-2.5 min-w-0 flex-1">
+                  <div className="flex items-center gap-3">
                     {project.status === 'completed' && (
-                      <CheckCircle2 className="w-4 h-4 text-lime-400 shrink-0" />
+                      <CheckCircle2 className="w-5 h-5 text-lime-400 shrink-0" />
                     )}
                     {isProcessing && (
-                      <Loader2 className="w-4 h-4 text-amber-400 animate-spin shrink-0" />
+                      <Loader2 className="w-5 h-5 text-amber-400 animate-spin shrink-0" />
                     )}
                     {(project.status === 'failed' || project.status === 'cancelled') && (
-                      <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+                      <AlertTriangle className="w-5 h-5 text-red-400 shrink-0" />
                     )}
-                    <h3 className="text-sm font-semibold text-neutral-100 truncate">
+                    <h3 className="text-base font-semibold text-neutral-100 leading-snug">
                       {project.title}
                     </h3>
                   </div>
 
-                  {/* Unboxed clean metadata with typographic separators */}
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-400 font-mono tabular-nums">
+                  {/* Clean spacious metadata tags */}
+                  <div className="flex flex-wrap items-center gap-2.5 text-xs text-neutral-400 leading-relaxed font-mono">
                     {project.isDemo && (
-                      <>
-                        <span className="text-lime-400">SAMPEL DEMO</span>
-                        <span aria-hidden="true">·</span>
-                      </>
+                      <span className="px-2 py-0.5 rounded bg-lime-400/10 text-lime-400 border border-lime-400/20 font-bold">
+                        SAMPEL DEMO
+                      </span>
                     )}
-                    <span className="break-all">{project.sourceFilename}</span>
+                    <span className="text-neutral-300">{project.sourceFilename}</span>
+                    <span className="text-neutral-700">·</span>
                     {project.metadata?.filesizeBytes ? (
                       <>
-                        <span aria-hidden="true">·</span>
                         <span>
                           {project.sourceVideoDeleted
-                            ? 'Video Sumber Dihapus (Hemat Disk)'
+                            ? 'Video Asli Dihapus (Hemat Disk)'
                             : formatBytesHuman(project.metadata.filesizeBytes)}
                         </span>
+                        <span className="text-neutral-700">·</span>
                       </>
                     ) : null}
-                    <span aria-hidden="true">·</span>
                     <span>{formatDuration(project.metadata?.duration || 0)}</span>
-                    <span aria-hidden="true">·</span>
+                    <span className="text-neutral-700">·</span>
                     <span>Rasio {project.targetAspectRatio}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="text-neutral-300">{project.clips.length} klip</span>
-                    <span aria-hidden="true">·</span>
+                    <span className="text-neutral-700">·</span>
+                    <span className="text-neutral-200 font-semibold">{project.clips.length} klip</span>
+                    <span className="text-neutral-700">·</span>
                     <span>
                       Status:{' '}
                       <strong
                         className={
                           project.status === 'completed'
-                            ? 'text-lime-400 font-normal'
+                            ? 'text-lime-400 font-semibold'
                             : project.status === 'failed'
-                            ? 'text-red-400 font-normal'
-                            : 'text-amber-400 font-normal'
+                            ? 'text-red-400 font-semibold'
+                            : 'text-amber-400 font-semibold'
                         }
                       >
                         {project.currentStage}
@@ -355,14 +364,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 </div>
 
                 {/* Actions */}
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0 pt-2 lg:pt-0">
                   {isProcessing ? (
                     <button
                       type="button"
                       onClick={() => onSelectProject(project, 'processing')}
-                      className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-300 bg-neutral-950 border border-neutral-800 rounded hover:border-amber-400/50 transition-colors whitespace-nowrap cursor-pointer"
+                      className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-amber-300 bg-amber-950/40 border border-amber-800/60 rounded-lg hover:border-amber-400 transition-colors whitespace-nowrap cursor-pointer"
                     >
-                      <Clock className="w-3.5 h-3.5" />
+                      <Clock className="w-4 h-4" />
                       <span>Pantau Progres ({project.progress}%)</span>
                     </button>
                   ) : project.status === 'completed' ? (
@@ -370,67 +379,53 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       <button
                         type="button"
                         onClick={() => onSelectProject(project, 'workspace')}
-                        className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded hover:bg-lime-300 transition-colors whitespace-nowrap cursor-pointer"
+                        className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-lg hover:bg-lime-300 transition-colors whitespace-nowrap cursor-pointer shadow-sm"
                       >
                         <span>Review &amp; Edit Klip</span>
-                        <ArrowUpRight className="w-3.5 h-3.5" />
+                        <ArrowUpRight className="w-4 h-4" />
                       </button>
                       <button
                         type="button"
                         onClick={() => onSelectProject(project, 'export')}
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-200 bg-neutral-950 border border-neutral-800 rounded hover:border-neutral-700 transition-colors whitespace-nowrap cursor-pointer"
+                        className="flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-neutral-300 bg-neutral-900 border border-neutral-800 rounded-lg hover:bg-neutral-800 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>Ekspor MP4</span>
                       </button>
-                      {hasActiveSourceFile && onDeleteSourceVideo && (
-                        <button
-                          type="button"
-                          disabled={deletingSourceId === project.id}
-                          onClick={() => handleRemoveSourceVideo(project)}
-                          className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-neutral-300 bg-neutral-950 border border-neutral-800 rounded hover:text-amber-300 hover:border-amber-500/40 transition-colors whitespace-nowrap cursor-pointer"
-                          title="Hapus berkas video sumber asli untuk menghemat disk (klip hasil render tetap tersimpan)"
-                        >
-                          <HardDrive className="w-3.5 h-3.5" />
-                          <span>
-                            {deletingSourceId === project.id ? 'Menghapus...' : 'Hapus Video Sumber'}
-                          </span>
-                        </button>
-                      )}
                     </>
                   ) : (
-                    <>
-                      {!project.isDemo && (
-                        <button
-                          type="button"
-                          disabled={pendingProjectId !== null}
-                          onClick={() => void runProjectAction(project.id, () => onRetryJob(project.id))}
-                          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded hover:bg-lime-300 transition-colors whitespace-nowrap cursor-pointer"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" />
-                          <span>Coba Lagi</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => onSelectProject(project, 'processing')}
-                        className="px-3 py-1.5 text-xs font-medium text-red-300 bg-neutral-950 border border-neutral-800 rounded hover:border-red-500/40 transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        Lihat Log Error
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      onClick={() => onSelectProject(project, 'processing')}
+                      className="flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-neutral-300 bg-neutral-900 border border-neutral-800 rounded-lg hover:bg-neutral-800 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Terminal className="w-3.5 h-3.5" />
+                      <span>Detail Eror &amp; Log</span>
+                    </button>
                   )}
 
-                  <button
-                    type="button"
-                    disabled={pendingProjectId !== null}
-                    aria-label={`Hapus proyek ${project.title}`}
-                    onClick={() => void runProjectAction(project.id, () => onDeleteProject(project.id))}
-                    className="p-1.5 text-neutral-500 hover:text-red-400 transition-colors cursor-pointer"
-                    title="Hapus proyek beserta seluruh klip"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  {/* Context menu actions: Delete source / Delete project */}
+                  <div className="flex items-center gap-1.5 pl-2 border-l border-neutral-800">
+                    {hasActiveSourceFile && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSourceVideo(project)}
+                        disabled={deletingSourceId === project.id}
+                        className="p-2 rounded-lg text-neutral-400 hover:text-amber-300 hover:bg-neutral-900 transition-colors cursor-pointer"
+                        title="Hapus video sumber asli untuk hemat disk (klip MP4 tetap tersimpan)"
+                      >
+                        <HardDrive className="w-4 h-4" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onDeleteProject(project.id)}
+                      className="p-2 rounded-lg text-neutral-500 hover:text-red-400 hover:bg-neutral-900 transition-colors cursor-pointer"
+                      title="Hapus proyek ini"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
             );

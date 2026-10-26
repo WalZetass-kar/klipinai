@@ -259,20 +259,24 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6 min-w-0">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 min-w-0">
       {/* Top Workspace Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-800">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-neutral-400">
-            <span className="truncate">{project.title}</span>
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-6 border-b border-neutral-800/80">
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono text-neutral-400">
+            <span className="truncate max-w-sm">{project.title}</span>
             {project.isDemo && (
               <>
-                <span aria-hidden="true">·</span>
-                <span className="text-lime-400">SAMPEL DEMO</span>
+                <span aria-hidden="true" className="text-neutral-700">·</span>
+                <span className="text-lime-400 font-semibold">SAMPEL DEMO</span>
               </>
             )}
-            <span aria-hidden="true">·</span>
-            <span className={activeClip.isRendered && !hasUnsavedEdits ? 'text-lime-400' : 'text-amber-400'}>
+            <span aria-hidden="true" className="text-neutral-700">·</span>
+            <span className={`px-2 py-0.5 rounded-md text-xs font-mono font-semibold ${
+              activeClip.isRendered && !hasUnsavedEdits
+                ? 'bg-lime-400/10 text-lime-400 border border-lime-400/30'
+                : 'bg-amber-400/10 text-amber-300 border border-amber-400/30'
+            }`}>
               {project.isDemo
                 ? 'Pratinjau Live'
                 : activeClip.isRendered && !hasUnsavedEdits
@@ -282,14 +286,20 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                 : 'Pratinjau Live (Belum Di-render)'}
             </span>
           </div>
-          <h1 className="text-xl font-bold text-neutral-100 mt-0.5 truncate">{titleInput}</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-100 truncate">
+            {titleInput || 'Klip Tanpa Judul'}
+          </h1>
         </div>
 
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto">
-          {actionError && <span role="alert" className="col-span-2 w-full text-xs text-red-200 bg-red-950/40 border border-red-800 px-3 py-1.5 rounded">{actionError}</span>}
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          {actionError && (
+            <span role="alert" className="w-full text-xs text-red-200 bg-red-950/60 border border-red-800 px-3.5 py-2 rounded-xl">
+              {actionError}
+            </span>
+          )}
           {statusToast && (
-            <span role="status" aria-live="polite" className="col-span-2 text-xs font-mono text-lime-400 bg-neutral-900 border border-neutral-800 px-3 py-1.5 rounded flex items-center justify-center gap-1.5">
-              <Check className="w-3.5 h-3.5" />
+            <span role="status" aria-live="polite" className="w-full sm:w-auto text-xs font-mono text-lime-400 bg-neutral-900/90 border border-neutral-800 px-4 py-2 rounded-xl flex items-center justify-center gap-2 shadow-sm">
+              <Check className="w-4 h-4" />
               {statusToast}
             </span>
           )}
@@ -297,15 +307,15 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
             type="button"
             onClick={handleSaveChanges}
             disabled={isSaving}
-            className="px-3 py-2 text-xs font-medium text-neutral-200 bg-neutral-900 border border-neutral-700 rounded-lg hover:bg-neutral-800 transition-colors cursor-pointer text-center"
+            className="px-4 py-2.5 text-xs font-semibold text-neutral-200 bg-neutral-900 border border-neutral-800 rounded-xl hover:bg-neutral-800 hover:text-white transition-all cursor-pointer shadow-sm"
           >
-            {isSaving ? 'Menyimpan...' : 'Simpan'}
+            {isSaving ? 'Menyimpan...' : 'Simpan Klip'}
           </button>
           <button
             type="button"
             onClick={handleTriggerRerender}
             disabled={isRerendering}
-            className="flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-lg hover:bg-lime-300 disabled:opacity-50 transition-colors cursor-pointer"
+            className="flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-xl hover:bg-lime-300 disabled:opacity-50 transition-all cursor-pointer shadow-sm shadow-lime-400/20"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isRerendering ? 'animate-spin' : ''}`} />
             <span>
@@ -319,7 +329,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('export')}
-            className="flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-neutral-100 bg-neutral-800 rounded-lg hover:bg-neutral-700 transition-colors cursor-pointer"
+            className="flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-neutral-200 bg-neutral-900 border border-neutral-800 rounded-xl hover:bg-neutral-800 hover:text-white transition-all cursor-pointer shadow-sm"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Ekspor</span>
@@ -327,7 +337,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
           <button
             type="button"
             onClick={() => setShowSocialModal(true)}
-            className="flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-neutral-950 bg-gradient-to-r from-lime-400 to-emerald-400 rounded-lg hover:from-lime-300 hover:to-emerald-300 transition-all cursor-pointer shadow-sm shadow-lime-500/10"
+            className="flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-neutral-950 bg-gradient-to-r from-lime-400 to-emerald-400 rounded-xl hover:from-lime-300 hover:to-emerald-300 transition-all cursor-pointer shadow-sm shadow-lime-500/20"
             title="Buka AI Content Assistant dan Jadwalkan ke Instagram, TikTok, atau YouTube"
           >
             <Sparkles className="w-3.5 h-3.5 text-neutral-950" />
@@ -337,20 +347,20 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
       </div>
 
       {/* Main Split Workspace */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Column: Vertical Video Preview & Aspect Ratio Selector */}
-        <div className="lg:col-span-5 bg-neutral-900 border border-neutral-800 rounded-xl p-4 sm:p-5 flex flex-col items-center space-y-4">
-          <div className="w-full flex items-center justify-between border-b border-neutral-800 pb-3">
-            <span className="text-xs font-semibold text-neutral-300">Pratinjau Video</span>
-            <div className="flex items-center gap-1 bg-neutral-950 p-1 rounded-lg border border-neutral-800">
+        <div className="lg:col-span-5 bg-neutral-900/40 border border-neutral-800/80 rounded-2xl p-6 sm:p-7 flex flex-col items-center space-y-5 shadow-sm backdrop-blur-sm">
+          <div className="w-full flex items-center justify-between border-b border-neutral-800/80 pb-4">
+            <span className="text-xs font-semibold text-neutral-200 tracking-wide">Pratinjau Video</span>
+            <div className="flex items-center gap-1.5 bg-neutral-950 p-1.5 rounded-xl border border-neutral-800">
               {(['9:16', '1:1', '16:9'] as AspectRatio[]).map((ratio) => (
                 <button
                   key={ratio}
                   type="button"
                   onClick={() => setAspectRatio(ratio)}
-                  className={`px-2.5 py-1 text-[11px] font-mono rounded transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 text-xs font-mono rounded-lg transition-all cursor-pointer ${
                     aspectRatio === ratio
-                      ? 'bg-lime-400 text-neutral-950 font-bold'
+                      ? 'bg-lime-400 text-neutral-950 font-bold shadow-sm'
                       : 'text-neutral-400 hover:text-white'
                   }`}
                 >
@@ -380,9 +390,9 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         </div>
 
         {/* Right Column: Inspector Tabs */}
-        <div className="lg:col-span-7 bg-neutral-900 border border-neutral-800 rounded-xl overflow-hidden shadow-sm">
+        <div className="lg:col-span-7 bg-neutral-900/40 border border-neutral-800/80 rounded-2xl overflow-hidden shadow-sm backdrop-blur-sm">
           {/* Inspector Navigation Tabs */}
-          <div className="grid grid-cols-4 border-b border-neutral-800 bg-neutral-950 p-1.5 gap-1">
+          <div className="grid grid-cols-4 border-b border-neutral-800/80 bg-neutral-950/80 p-2 gap-2">
             {[
               { id: 'moments', label: 'Kandidat', fullLabel: 'Kandidat & Judul', icon: Sparkles },
               { id: 'trim', label: 'Potong', fullLabel: 'Durasi & Potong', icon: Scissors },
@@ -396,10 +406,10 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id as any)}
-                  className={`flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                  className={`flex items-center justify-center gap-2 py-2.5 px-3 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
                     isActive
                       ? 'bg-neutral-800 text-lime-400 shadow-sm'
-                      : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900'
+                      : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900/50'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -410,20 +420,20 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
             })}
           </div>
 
-          <div className="p-5 space-y-6">
+          <div className="p-6 sm:p-7 space-y-6">
             {/* TAB 1: MOMENTS & INDONESIAN TITLE */}
             {activeTab === 'moments' && (
               <div className="space-y-6">
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-medium text-neutral-300">
+                    <label className="text-xs font-semibold text-neutral-200">
                       Judul Klip Bahasa Indonesia
                     </label>
                     <button
                       type="button"
                       onClick={handleSuggestTitles}
                       disabled={isGeneratingTitles}
-                      className="flex items-center gap-1.5 text-xs text-lime-400 hover:underline cursor-pointer"
+                      className="flex items-center gap-1.5 text-xs text-lime-400 hover:underline cursor-pointer font-medium"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>
@@ -437,21 +447,21 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                     type="text"
                     value={titleInput}
                     onChange={(e) => setTitleInput(e.target.value)}
-                    className="w-full px-3.5 py-2 text-sm bg-neutral-950 border border-neutral-800 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+                    className="w-full px-4 py-2.5 text-sm bg-neutral-950 border border-neutral-800/80 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
                   />
 
                   {suggestedTitles.length > 0 && (
-                    <div className="bg-neutral-950 border border-neutral-800 rounded p-3 space-y-2 mt-2">
-                      <p className="text-[11px] font-mono text-neutral-400">
+                    <div className="bg-neutral-950 border border-neutral-800/80 rounded-xl p-4 space-y-3 mt-3">
+                      <p className="text-xs font-mono text-neutral-400">
                         Rekomendasi Judul ({titleSource}) — Klik untuk menerapkan:
                       </p>
-                      <div className="space-y-1.5">
+                      <div className="space-y-2">
                         {suggestedTitles.map((t, idx) => (
                           <button
                             key={idx}
                             type="button"
                             onClick={() => setTitleInput(t)}
-                            className="block w-full text-left px-2.5 py-1.5 text-xs text-neutral-200 bg-neutral-900 hover:bg-neutral-800 rounded transition-colors cursor-pointer"
+                            className="block w-full text-left px-3.5 py-2.5 text-xs text-neutral-200 bg-neutral-900/80 hover:bg-neutral-800 rounded-lg transition-colors cursor-pointer leading-relaxed"
                           >
                             {t}
                           </button>
@@ -462,11 +472,11 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                 </div>
 
                 {/* Candidate Clips List */}
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   <h3 className="text-xs font-semibold text-neutral-300">
                     Daftar Kandidat Momen ({project.clips.length} Klip)
                   </h3>
-                  <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                  <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
                     {project.clips.map((clip, index) => {
                       const isSelected = clip.id === activeClip.id;
                       return (
@@ -475,36 +485,36 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                           key={clip.id}
                           onClick={() => setSelectedClipId(clip.id)}
                           aria-pressed={isSelected}
-                          className={`p-3.5 rounded border cursor-pointer transition-colors ${
+                          className={`w-full p-4 sm:p-5 rounded-xl border text-left cursor-pointer transition-all ${
                             isSelected
-                              ? 'bg-neutral-950 border-lime-400'
-                              : 'bg-neutral-950/50 border-neutral-800 hover:border-neutral-700'
+                              ? 'bg-neutral-950 border-lime-400 ring-1 ring-lime-400/20'
+                              : 'bg-neutral-950/40 border-neutral-800/80 hover:border-neutral-700 hover:bg-neutral-950/70'
                           }`}
                         >
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="text-xs font-semibold text-neutral-100">
+                          <div className="flex items-start justify-between gap-3">
+                            <span className="text-sm font-semibold text-neutral-100">
                               0{index + 1}. {clip.titleId}
                             </span>
-                            <span className="text-xs font-mono tabular-nums text-lime-400 shrink-0">
+                            <span className="text-xs font-mono tabular-nums text-lime-400 shrink-0 font-semibold px-2 py-0.5 rounded bg-lime-400/10">
                               Skor Hook {clip.hookScore}/100
                             </span>
                           </div>
-                          <p className="text-xs text-neutral-400 mt-1 line-clamp-2">
+                          <p className="text-xs text-neutral-400 mt-2 line-clamp-2 leading-relaxed">
                             {clip.summaryId}
                           </p>
-                          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums text-neutral-500 mt-2">
+                          <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono tabular-nums text-neutral-400 mt-3 pt-2 border-t border-neutral-900">
                             <span>
                               {clip.startTime.toFixed(1)}s – {clip.endTime.toFixed(1)}s (
                               {clip.duration.toFixed(1)}s)
                             </span>
-                            <span aria-hidden="true">·</span>
+                            <span aria-hidden="true" className="text-neutral-700">·</span>
                             <span>Relevansi {clip.relevanceScore}%</span>
-                            <span aria-hidden="true">·</span>
+                            <span aria-hidden="true" className="text-neutral-700">·</span>
                             <span>Utuh {clip.completenessScore}%</span>
                             {!project.isDemo && (
                               <>
-                                <span aria-hidden="true">·</span>
-                                <span className={clip.isRendered ? 'text-lime-400' : 'text-neutral-500'}>
+                                <span aria-hidden="true" className="text-neutral-700">·</span>
+                                <span className={clip.isRendered ? 'text-lime-400 font-semibold' : 'text-neutral-500'}>
                                   {clip.isRendered ? 'MP4 Siap' : 'Belum Di-render'}
                                 </span>
                               </>
@@ -520,12 +530,12 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
             {/* TAB 2: TRIM START/END */}
             {activeTab === 'trim' && (
-              <div className="space-y-5">
+              <div className="space-y-6">
                 <div>
-                  <h3 className="text-sm font-semibold text-neutral-200">
-                    Rentang Waktu Klip (Start & End)
+                  <h3 className="text-base font-semibold text-neutral-100">
+                    Rentang Waktu Klip (Start &amp; End)
                   </h3>
-                  <p className="text-xs text-neutral-400 mt-0.5">
+                  <p className="text-xs text-neutral-400 mt-1 leading-relaxed">
                     Sesuaikan batas awal dan akhir klip agar kalimat pembuka dan penutup tidak terpotong (maksimal {maxVideoDuration.toFixed(1)}s).
                   </p>
                 </div>
@@ -638,10 +648,10 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
             {activeTab === 'subtitles' && (
               <div className="space-y-5">
                 <div>
-                  <label className="block text-xs font-medium text-neutral-300 mb-2">
+                  <label className="block text-xs font-semibold text-neutral-200 mb-3">
                     Preset Tema Subtitle
                   </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     {(Object.keys(SUBTITLE_PRESETS) as SubtitlePresetId[]).map((presetKey) => {
                       const preset = SUBTITLE_PRESETS[presetKey];
                       const isSelected = subtitleStyle.presetName === presetKey;
@@ -650,16 +660,16 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                           key={presetKey}
                           type="button"
                           onClick={() => setSubtitleStyle({ ...preset })}
-                          className={`p-3 rounded border text-left transition-colors cursor-pointer ${
+                          className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
                             isSelected
-                              ? 'bg-neutral-950 border-lime-400 text-lime-400'
-                              : 'bg-neutral-950/50 border-neutral-800 text-neutral-300 hover:border-neutral-700'
+                              ? 'bg-neutral-950 border-lime-400 text-lime-400 ring-1 ring-lime-400/20'
+                              : 'bg-neutral-950/40 border-neutral-800/80 text-neutral-300 hover:border-neutral-700 hover:bg-neutral-950/70'
                           }`}
                         >
-                          <div className="text-xs font-bold uppercase">
+                          <div className="text-xs font-bold uppercase tracking-wider">
                             {presetKey.replace('_', ' ')}
                           </div>
-                          <div className="text-[11px] text-neutral-500 mt-1 font-mono">
+                          <div className="text-xs text-neutral-400 mt-1.5 font-mono">
                             {preset.fontFamily} · {preset.fontSize}px
                           </div>
                         </button>
@@ -668,9 +678,9 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                  <div>
-                    <label className="block text-xs text-neutral-400 mb-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-3">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-neutral-300">
                       Ukuran Huruf ({subtitleStyle.fontSize}px)
                     </label>
                     <input
@@ -684,12 +694,12 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                           fontSize: Number(e.target.value),
                         })
                       }
-                      className="w-full accent-lime-400"
+                      className="w-full accent-lime-400 cursor-pointer"
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-xs text-neutral-400 mb-1">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-neutral-300">
                       Posisi Vertikal
                     </label>
                     <select
@@ -700,7 +710,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                           position: e.target.value as 'bottom' | 'middle' | 'top',
                         })
                       }
-                      className="w-full px-3 py-1.5 text-xs bg-neutral-950 border border-neutral-800 rounded text-neutral-100"
+                      className="w-full px-3.5 py-2.5 text-xs bg-neutral-950 border border-neutral-800/80 rounded-xl text-neutral-100"
                     >
                       <option value="bottom">Bawah (Safe Zone TikTok/Reels)</option>
                       <option value="middle">Tengah Layar</option>
@@ -708,8 +718,8 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                     </select>
                   </div>
 
-                  <div>
-                    <label className="block text-xs text-neutral-400 mb-1">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-neutral-300">
                       Warna Teks Utama
                     </label>
                     <input
@@ -718,12 +728,12 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                       onChange={(e) =>
                         setSubtitleStyle({ ...subtitleStyle, primaryColor: e.target.value })
                       }
-                      className="w-full h-9 bg-neutral-950 border border-neutral-800 rounded p-1 cursor-pointer"
+                      className="w-full h-10 bg-neutral-950 border border-neutral-800/80 rounded-xl p-1.5 cursor-pointer"
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-xs text-neutral-400 mb-1">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-neutral-300">
                       Warna Highlight Karaoke
                     </label>
                     <input
@@ -732,13 +742,13 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                       onChange={(e) =>
                         setSubtitleStyle({ ...subtitleStyle, highlightColor: e.target.value })
                       }
-                      className="w-full h-9 bg-neutral-950 border border-neutral-800 rounded p-1 cursor-pointer"
+                      className="w-full h-10 bg-neutral-950 border border-neutral-800/80 rounded-xl p-1.5 cursor-pointer"
                     />
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-6 pt-2">
-                  <label className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
+                <div className="flex flex-wrap items-center gap-6 pt-3">
+                  <label className="flex items-center gap-2.5 text-xs font-semibold text-neutral-300 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={subtitleStyle.karaokeEnabled}
@@ -749,12 +759,12 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                           mode: e.target.checked ? 'karaoke' : 'static',
                         })
                       }
-                      className="accent-lime-400"
+                      className="accent-lime-400 w-4 h-4 rounded"
                     />
                     <span>Highlight Kata demi Kata (Karaoke)</span>
                   </label>
 
-                  <label className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
+                  <label className="flex items-center gap-2.5 text-xs font-semibold text-neutral-300 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={subtitleStyle.allCaps}
@@ -764,18 +774,18 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                           allCaps: e.target.checked,
                         })
                       }
-                      className="accent-lime-400"
+                      className="accent-lime-400 w-4 h-4 rounded"
                     />
                     <span>Huruf Kapital Semua (ALL CAPS)</span>
                   </label>
                 </div>
 
                 {/* Animasi & Tipe Subtitle */}
-                <div className="pt-3 border-t border-neutral-800 space-y-2">
-                  <label className="block text-xs font-semibold text-neutral-300">
+                <div className="pt-4 border-t border-neutral-800/80 space-y-3">
+                  <label className="block text-xs font-semibold text-neutral-200">
                     Mode Tampilan Animasi
                   </label>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-3 gap-3">
                     {[
                       { id: 'karaoke', label: 'Karaoke', desc: 'Sorot kata aktif' },
                       { id: 'cumulative', label: 'Cumulative', desc: 'Kata bertumpuk' },
@@ -791,14 +801,14 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                             mode: m.id as any,
                             karaokeEnabled: m.id === 'karaoke',
                           })}
-                          className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
+                          className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
                             isCur
-                              ? 'bg-neutral-950 border-lime-400 text-lime-400 font-semibold'
-                              : 'bg-neutral-950/60 border-neutral-800 text-neutral-400 hover:text-neutral-200'
+                              ? 'bg-neutral-950 border-lime-400 text-lime-400 font-semibold ring-1 ring-lime-400/20'
+                              : 'bg-neutral-950/40 border-neutral-800/80 text-neutral-400 hover:text-neutral-200 hover:bg-neutral-950/70'
                           }`}
                         >
-                          <div className="text-xs">{m.label}</div>
-                          <div className="text-[10px] text-neutral-500">{m.desc}</div>
+                          <div className="text-xs font-bold">{m.label}</div>
+                          <div className="text-xs text-neutral-400 mt-1">{m.desc}</div>
                         </button>
                       );
                     })}
@@ -806,38 +816,38 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                 </div>
 
                 {/* Watermark / Brand Handle Overlay */}
-                <div className="pt-3 border-t border-neutral-800 space-y-3">
+                <div className="pt-4 border-t border-neutral-800/80 space-y-4">
                   <div className="flex items-center justify-between">
-                    <label className="flex items-center gap-2 text-xs font-semibold text-neutral-300 cursor-pointer">
+                    <label className="flex items-center gap-2.5 text-xs font-semibold text-neutral-200 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={watermark.enabled}
                         onChange={(e) => setWatermark({ ...watermark, enabled: e.target.checked })}
-                        className="accent-lime-400"
+                        className="accent-lime-400 w-4 h-4 rounded"
                       />
                       <span>Tampilkan Watermark / Brand Handle</span>
                     </label>
-                    <span className="text-[10px] text-neutral-500 font-mono">Pojok Video</span>
+                    <span className="text-xs text-neutral-400 font-mono">Pojok Video</span>
                   </div>
 
                   {watermark.enabled && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-neutral-950 p-3 rounded-lg border border-neutral-800">
-                      <div>
-                        <label className="block text-[11px] text-neutral-400 mb-1">Teks / Handle</label>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-neutral-950/80 p-4 rounded-xl border border-neutral-800/80">
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-medium text-neutral-400">Teks / Handle</label>
                         <input
                           type="text"
                           value={watermark.text || ''}
                           onChange={(e) => setWatermark({ ...watermark, text: e.target.value })}
                           placeholder="@username_anda"
-                          className="w-full px-2.5 py-1.5 text-xs font-mono bg-neutral-900 border border-neutral-800 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+                          className="w-full px-3 py-2 text-xs font-mono bg-neutral-900 border border-neutral-800 rounded-lg text-neutral-100 focus:outline-none focus:border-lime-400"
                         />
                       </div>
-                      <div>
-                        <label className="block text-[11px] text-neutral-400 mb-1">Posisi</label>
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-medium text-neutral-400">Posisi</label>
                         <select
                           value={watermark.position || 'bottom-right'}
                           onChange={(e) => setWatermark({ ...watermark, position: e.target.value as any })}
-                          className="w-full px-2.5 py-1.5 text-xs bg-neutral-900 border border-neutral-800 rounded text-neutral-100"
+                          className="w-full px-3 py-2 text-xs bg-neutral-900 border border-neutral-800 rounded-lg text-neutral-100"
                         >
                           <option value="bottom-right">Kanan Bawah</option>
                           <option value="bottom-left">Kiri Bawah</option>
@@ -845,8 +855,8 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                           <option value="top-left">Kiri Atas</option>
                         </select>
                       </div>
-                      <div>
-                        <label className="block text-[11px] text-neutral-400 mb-1">
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-medium text-neutral-400">
                           Transparansi ({Math.round((watermark.opacity || 0.8) * 100)}%)
                         </label>
                         <input
@@ -856,7 +866,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                           step={0.05}
                           value={watermark.opacity || 0.8}
                           onChange={(e) => setWatermark({ ...watermark, opacity: Number(e.target.value) })}
-                          className="w-full accent-lime-400"
+                          className="w-full accent-lime-400 cursor-pointer"
                         />
                       </div>
                     </div>
@@ -867,35 +877,35 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
             {/* TAB 4: EDITABLE TRANSCRIPT */}
             {activeTab === 'transcript' && (
-              <div className="space-y-3">
+              <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs text-neutral-400">
+                  <p className="text-xs text-neutral-400 leading-relaxed">
                     Klik waktu untuk melompat ke detik tersebut, atau sunting ejaan Bahasa Indonesia secara langsung.
                   </p>
                 </div>
 
-                <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
+                <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
                   {localTranscript.map((seg, idx) => {
                     const isWithinClip =
                       seg.end >= startTimeInput && seg.start <= endTimeInput;
                     return (
                       <div
                         key={seg.id}
-                        className={`p-3 rounded border space-y-1.5 ${
+                        className={`p-4 rounded-xl border space-y-2 transition-colors ${
                           isWithinClip
-                            ? 'bg-neutral-950 border-neutral-800'
+                            ? 'bg-neutral-950/80 border-neutral-800/80'
                             : 'bg-neutral-950/30 border-neutral-900 opacity-50'
                         }`}
                       >
-                        <div className="flex items-center justify-between text-[11px] font-mono">
+                        <div className="flex items-center justify-between text-xs font-mono">
                           <button
                             type="button"
                             onClick={() => setCurrentTime(seg.start)}
-                            className="text-lime-400 hover:underline cursor-pointer tabular-nums"
+                            className="text-lime-400 hover:underline cursor-pointer tabular-nums font-semibold"
                           >
                             [{seg.start.toFixed(1)}s – {seg.end.toFixed(1)}s]
                           </button>
-                          <span className="text-neutral-500">
+                          <span className="text-neutral-400 text-xs">
                             {isWithinClip ? 'Aktif di Klip' : 'Di Luar Rentang Klip'}
                           </span>
                         </div>
@@ -919,7 +929,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                             };
                             setLocalTranscript(updated);
                           }}
-                          className="w-full px-2.5 py-1.5 text-xs bg-neutral-900 border border-neutral-800 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+                          className="w-full px-3.5 py-2 text-xs bg-neutral-900 border border-neutral-800 rounded-lg text-neutral-100 focus:outline-none focus:border-lime-400 leading-relaxed"
                         />
                       </div>
                     );

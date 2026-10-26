@@ -106,32 +106,34 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   );
 
   return (
-    <div className="max-w-4xl mx-auto px-6 py-8 space-y-8">
-      <div className="border-b border-neutral-800 pb-4">
-        <h1 className="text-2xl font-bold text-neutral-100">Pengaturan & Konfigurasi Engine</h1>
-        <p className="text-xs text-neutral-400 mt-1">
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 min-w-0">
+      <div className="border-b border-neutral-800/80 pb-6 space-y-1.5">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-100">
+          Pengaturan &amp; Konfigurasi Engine
+        </h1>
+        <p className="text-sm text-neutral-400 leading-relaxed">
           Kelola preset subtitle default, format video output, koneksi layanan Python FastAPI, pembersihan berkas sementara, dan status kapabilitas sistem.
         </p>
       </div>
 
       {statusMessage && (
-        <div role={statusIsError ? 'alert' : 'status'} className={`p-3.5 bg-neutral-900 border rounded-md flex items-center gap-2 text-xs font-mono ${statusIsError ? 'border-red-800 text-red-200' : 'border-lime-400/50 text-lime-400'}`}>
+        <div role={statusIsError ? 'alert' : 'status'} className={`p-4 bg-neutral-900/60 border rounded-xl flex items-center gap-3 text-xs font-mono ${statusIsError ? 'border-red-800 text-red-200' : 'border-lime-400/50 text-lime-400'}`}>
           {!statusIsError && <CheckCircle2 className="w-4 h-4 shrink-0" />}
           <span>{statusMessage}</span>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <fieldset disabled={isSaving} className="min-w-0 space-y-6">
+      <form onSubmit={handleSubmit} className="space-y-8">
+        <fieldset disabled={isSaving} className="min-w-0 space-y-8">
         {/* Default Subtitle & Clip Preferences */}
-        <div className="bg-neutral-900 border border-neutral-800 rounded-md p-6 space-y-4">
-          <h2 className="text-sm font-semibold text-neutral-100">
-            1. Preferensi Subtitle & Format Output Default
+        <div className="bg-neutral-900/40 border border-neutral-800/80 rounded-2xl p-6 sm:p-7 space-y-6 shadow-sm backdrop-blur-sm">
+          <h2 className="text-base font-bold text-neutral-100 tracking-tight">
+            1. Preferensi Subtitle &amp; Format Output Default
           </h2>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs text-neutral-400 mb-1.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-neutral-300">
                 Preset Subtitle Default
               </label>
               <select
@@ -143,7 +145,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     defaultSubtitlePreset: e.target.value as SubtitlePresetId,
                   })
                 }
-                className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-800 rounded text-neutral-100"
+                className="w-full px-4 py-2.5 text-xs bg-neutral-950 border border-neutral-800/80 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
               >
                 {Object.keys(SUBTITLE_PRESETS).map((k) => (
                   <option key={k} value={k}>
@@ -153,8 +155,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </select>
             </div>
 
-            <div>
-              <label className="block text-xs text-neutral-400 mb-1.5">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-neutral-300">
                 Rasio Video Default
               </label>
               <select
@@ -166,7 +168,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     defaultAspectRatio: e.target.value as AspectRatio,
                   })
                 }
-                className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-800 rounded text-neutral-100"
+                className="w-full px-4 py-2.5 text-xs bg-neutral-950 border border-neutral-800/80 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
               >
                 <option value="9:16">9:16 Vertikal (1080x1920)</option>
                 <option value="1:1">1:1 Persegi (1080x1080)</option>
@@ -175,8 +177,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </select>
             </div>
 
-            <div>
-              <label className="block text-xs text-neutral-400 mb-1.5">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-neutral-300">
                 Font Subtitle Utama
               </label>
               <select
@@ -185,16 +187,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 onChange={(e) =>
                   setFormState({ ...formState, defaultFontFamily: e.target.value })
                 }
-                className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-800 rounded text-neutral-100"
+                className="w-full px-4 py-2.5 text-xs bg-neutral-950 border border-neutral-800/80 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
               >
-                <option value="Plus Jakarta Sans">Plus Jakarta Sans (Tegas & Modern)</option>
+                <option value="Plus Jakarta Sans">Plus Jakarta Sans (Tegas &amp; Modern)</option>
                 <option value="JetBrains Mono">JetBrains Mono (Teknis)</option>
                 <option value="Arial">Arial (Kompatibilitas Tinggi ASS)</option>
               </select>
             </div>
 
-            <div>
-              <label className="block text-xs text-neutral-400 mb-1.5">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-neutral-300">
                 Bahasa Transkripsi
               </label>
               <input
@@ -202,12 +204,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 type="text"
                 disabled
                 value="Bahasa Indonesia (id-ID)"
-                className="w-full px-3 py-2 text-xs bg-neutral-950/60 border border-neutral-800 rounded text-neutral-400"
+                className="w-full px-4 py-2.5 text-xs bg-neutral-950/60 border border-neutral-800/80 rounded-xl text-neutral-400"
               />
             </div>
 
-            <div>
-              <label className="block text-xs text-neutral-400 mb-1.5">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-neutral-300">
                 Warna Teks Default
               </label>
               <input
@@ -217,12 +219,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 onChange={(e) =>
                   setFormState({ ...formState, defaultPrimaryColor: e.target.value })
                 }
-                className="w-full h-9 bg-neutral-950 border border-neutral-800 rounded p-1 cursor-pointer"
+                className="w-full h-10 bg-neutral-950 border border-neutral-800/80 rounded-xl p-1.5 cursor-pointer"
               />
             </div>
 
-            <div>
-              <label className="block text-xs text-neutral-400 mb-1.5">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-neutral-300">
                 Warna Highlight Karaoke Default
               </label>
               <input
@@ -232,42 +234,44 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 onChange={(e) =>
                   setFormState({ ...formState, defaultHighlightColor: e.target.value })
                 }
-                className="w-full h-9 bg-neutral-950 border border-neutral-800 rounded p-1 cursor-pointer"
+                className="w-full h-10 bg-neutral-950 border border-neutral-800/80 rounded-xl p-1.5 cursor-pointer"
               />
             </div>
-            <label className="block text-xs text-neutral-400">Resolusi output
-              <select value={formState.outputResolution} onChange={(event) => setFormState({ ...formState, outputResolution: event.target.value as AppSettings['outputResolution'] })} className="w-full mt-1.5 px-3 py-2 bg-neutral-950 border border-neutral-800 rounded text-neutral-100">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-neutral-300">Resolusi Output</label>
+              <select value={formState.outputResolution} onChange={(event) => setFormState({ ...formState, outputResolution: event.target.value as AppSettings['outputResolution'] })} className="w-full px-4 py-2.5 bg-neutral-950 border border-neutral-800/80 rounded-xl text-neutral-100 text-xs focus:outline-none focus:border-lime-400">
                 <option value="1080p">1080p</option><option value="720p">720p</option>
               </select>
-            </label>
-            <label className="block text-xs text-neutral-400">Ukuran bagian unggahan
-              <select value={formState.chunkSizeMb || 8} onChange={(event) => setFormState({ ...formState, chunkSizeMb: Number(event.target.value) })} className="w-full mt-1.5 px-3 py-2 bg-neutral-950 border border-neutral-800 rounded text-neutral-100">
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-neutral-300">Ukuran Bagian Unggahan</label>
+              <select value={formState.chunkSizeMb || 8} onChange={(event) => setFormState({ ...formState, chunkSizeMb: Number(event.target.value) })} className="w-full px-4 py-2.5 bg-neutral-950 border border-neutral-800/80 rounded-xl text-neutral-100 text-xs focus:outline-none focus:border-lime-400">
                 {[1, 2, 4, 8, 16].map((size) => <option key={size} value={size}>{size} MB</option>)}
               </select>
-            </label>
+            </div>
           </div>
         </div>
 
         {/* Python FastAPI Service Configuration */}
-        <div className="bg-neutral-900 border border-neutral-800 rounded-md p-6 space-y-4">
-          <div className="flex flex-wrap gap-3 items-center justify-between">
-            <h2 className="text-sm font-semibold text-neutral-100">
-              2. Konfigurasi Layanan Pemrosesan Video (Python FastAPI & FFmpeg)
+        <div className="bg-neutral-900/40 border border-neutral-800/80 rounded-2xl p-6 sm:p-7 space-y-6 shadow-sm backdrop-blur-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h2 className="text-base font-bold text-neutral-100 tracking-tight">
+              2. Konfigurasi Layanan Pemrosesan Video (Python FastAPI &amp; FFmpeg)
             </h2>
             <button
               type="button"
               onClick={handleRefresh}
               disabled={isRefreshing || formState.pythonBackendUrl !== settings.pythonBackendUrl}
-              className="flex items-center gap-1.5 px-3 py-1 text-xs font-mono text-neutral-300 bg-neutral-950 border border-neutral-800 rounded hover:text-white cursor-pointer"
+              className="flex items-center gap-2 px-3.5 py-2 text-xs font-mono text-neutral-300 bg-neutral-950 border border-neutral-800 rounded-xl hover:text-white cursor-pointer self-start sm:self-auto transition-colors shadow-sm"
             >
-              <RefreshCw className="w-3 h-3" />
-              <span>{isRefreshing ? 'Memeriksa...' : 'Tes Koneksi Tersimpan'}</span>
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>{isRefreshing ? 'Memeriksa...' : 'Tes Koneksi'}</span>
             </button>
           </div>
 
-          <div>
-            <label className="block text-xs text-neutral-400 mb-1.5">
-              URL Base Layanan Python FastAPI (Jangan gunakan port 8000 di lingkungan sandbox)
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-neutral-300">
+              URL Base Layanan Python FastAPI (Default port 8085)
             </label>
             <input
               aria-label="URL layanan Python FastAPI"
@@ -278,24 +282,24 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 setFormState({ ...formState, pythonBackendUrl: e.target.value })
               }
               placeholder="http://127.0.0.1:8085"
-              className="w-full px-3.5 py-2 text-xs font-mono bg-neutral-950 border border-neutral-800 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+              className="w-full px-4 py-2.5 text-xs font-mono bg-neutral-950 border border-neutral-800/80 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
             />
           </div>
           {formState.pythonBackendUrl !== settings.pythonBackendUrl && <p className="text-xs text-amber-300">Simpan URL baru sebelum menguji koneksi.</p>}
           {health && !health.pythonBackendUrl && <p role="status" className="text-xs text-amber-300">{health.message}</p>}
 
           {health && (
-            <div className="bg-neutral-950 border border-neutral-800 rounded p-4 text-xs font-mono space-y-1.5 text-neutral-300">
+            <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-xl p-5 text-xs font-mono space-y-2 text-neutral-300 leading-relaxed">
               <div>
                 FFmpeg &amp; ffprobe Lokal:{' '}
-                <span className={health.localFfmpegAvailable ? 'text-lime-400' : 'text-red-400'}>
+                <span className={health.localFfmpegAvailable ? 'text-lime-400 font-semibold' : 'text-red-400'}>
                   {health.localFfmpegAvailable ? 'Tersedia' : 'Tidak ditemukan'}
                 </span>{' '}
                 {health.ffmpegVersion ? `(${health.ffmpegVersion})` : ''}
               </div>
               <div>
                 faster-whisper (Python):{' '}
-                <span className={health.fasterWhisperAvailable ? 'text-lime-400' : 'text-amber-400'}>
+                <span className={health.fasterWhisperAvailable ? 'text-lime-400 font-semibold' : 'text-amber-400'}>
                   {health.fasterWhisperAvailable
                     ? 'Terinstal & Siap (Mendukung Segmented Audio 1–3+ Jam)'
                     : 'Belum Terinstal (Membutuhkan pip install faster-whisper)'}
@@ -305,7 +309,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 Server Python FastAPI Eksternal:{' '}
                 <span
                   className={
-                    health.pythonServiceReachable ? 'text-lime-400' : 'text-amber-400'
+                    health.pythonServiceReachable ? 'text-lime-400 font-semibold' : 'text-amber-400'
                   }
                 >
                   {health.pythonServiceReachable
@@ -323,7 +327,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </div>
               <div>
                 Gemini AI Server-Side:{' '}
-                <span className={health.geminiConfigured ? 'text-lime-400' : 'text-neutral-400'}>
+                <span className={health.geminiConfigured ? 'text-lime-400 font-semibold' : 'text-neutral-400'}>
                   {health.geminiConfigured
                     ? 'Aktif (GEMINI_API_KEY Terkonfigurasi)'
                     : 'Tidak Aktif (Menggunakan Rule-Based Deterministik)'}
@@ -331,7 +335,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </div>
               {health.storageConfig && (
                 <>
-                  <div className="pt-2 mt-2 border-t border-neutral-800 text-lime-400 font-bold">
+                  <div className="pt-3 mt-2 border-t border-neutral-800/80 text-lime-400 font-bold font-sans">
                     Kapasitas Penyimpanan &amp; Infrastruktur Unggahan Besar:
                   </div>
                   <div>
@@ -373,13 +377,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           )}
 
           {/* Capability Matrix */}
-          <div className="bg-neutral-950 border border-neutral-800 rounded p-4 space-y-2.5 text-xs">
-            <h3 className="font-semibold text-neutral-200">
+          <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-xl p-5 space-y-3 text-xs leading-relaxed">
+            <h3 className="font-semibold text-neutral-200 text-sm">
               Matriks Kapabilitas Sistem (Siap Pakai vs Setup Eksternal)
             </h3>
-            <div className="space-y-1.5 text-neutral-400">
+            <div className="space-y-2 text-neutral-400">
               <div>
-                <strong className="text-lime-400 font-mono">[SIAP PAKAI]</strong> Validasi Magic Bytes Unggahan, Proteksi SSRF URL, Ekstraksi Metadata <code className="text-neutral-300">ffprobe</code>, Ekstraksi Audio WAV 16kHz, Deteksi Kalimat Utuh Deterministik, Generator Subtitle <code className="text-neutral-300">.ASS</code> Karaoke & <code className="text-neutral-300">.SRT</code>, serta Rendering/Reframing MP4 (<code className="text-neutral-300">9:16</code>, <code className="text-neutral-300">1:1</code>, <code className="text-neutral-300">16:9</code>) dengan <code className="text-neutral-300">FFmpeg</code>.
+                <strong className="text-lime-400 font-mono">[SIAP PAKAI]</strong> Validasi Magic Bytes Unggahan, Proteksi SSRF URL, Ekstraksi Metadata <code className="text-neutral-300">ffprobe</code>, Ekstraksi Audio WAV 16kHz, Deteksi Kalimat Utuh Deterministik, Generator Subtitle <code className="text-neutral-300">.ASS</code> Karaoke &amp; <code className="text-neutral-300">.SRT</code>, serta Rendering/Reframing MP4 (<code className="text-neutral-300">9:16</code>, <code className="text-neutral-300">1:1</code>, <code className="text-neutral-300">16:9</code>) dengan <code className="text-neutral-300">FFmpeg</code>.
               </div>
               <div>
                 <strong className="text-amber-400 font-mono">[SETUP EKSTERNAL]</strong> Transkripsi Speech-to-Text Otomatis membutuhkan instalasi <code className="text-neutral-300">pip install faster-whisper</code> (beserta unduhan bobot model Whisper) ATAU variabel lingkungan <code className="text-neutral-300">GEMINI_API_KEY</code> di sisi server. Tanpa keduanya, pekerjaan transkripsi video baru akan gagal secara transparan tanpa memalsukan transkrip.
@@ -387,12 +391,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
           </div>
 
-          <details className="bg-neutral-950 border border-neutral-800 rounded-lg p-3 space-y-2 group cursor-pointer">
-            <summary className="flex items-center gap-2 text-xs font-mono text-lime-400 select-none">
-              <Terminal className="w-3.5 h-3.5" />
+          <details className="bg-neutral-950/80 border border-neutral-800/80 rounded-xl p-4 space-y-3 group cursor-pointer">
+            <summary className="flex items-center gap-2 text-xs font-mono text-lime-400 select-none font-semibold">
+              <Terminal className="w-4 h-4" />
               <span>Instruksi Menjalankan Worker Python Terpisah (Opsional) ▾</span>
             </summary>
-            <pre className="text-[11px] font-mono text-neutral-400 overflow-x-auto leading-relaxed pt-2 border-t border-neutral-800 mt-2">
+            <pre className="text-xs font-mono text-neutral-400 overflow-x-auto leading-relaxed pt-3 border-t border-neutral-800/80 mt-3">
 {`# 1. Instal dependensi Python
 pip install -r backend_python/requirements.txt
 
@@ -403,15 +407,15 @@ python3 -m uvicorn backend_python.main:app --host 0.0.0.0 --port 8085`}
         </div>
 
         {/* 3. AI Cloud Keys (BYOK - Bring Your Own Key) */}
-        <div className="bg-neutral-900 border border-neutral-800 rounded-md p-6 space-y-5">
+        <div className="bg-neutral-900/40 border border-neutral-800/80 rounded-2xl p-6 sm:p-7 space-y-6 shadow-sm backdrop-blur-sm">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Key className="w-4 h-4 text-lime-400" />
-              <h2 className="text-sm font-semibold text-neutral-100">
+            <div className="flex items-center gap-2.5">
+              <Key className="w-5 h-5 text-lime-400" />
+              <h2 className="text-base font-bold text-neutral-100 tracking-tight">
                 3. Kunci API AI Cloud (BYOK - Bring Your Own Key)
               </h2>
             </div>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-lime-950/60 text-lime-400 border border-lime-800/40">
+            <span className="text-xs font-mono px-2.5 py-1 rounded-md bg-lime-950/60 text-lime-400 border border-lime-800/40">
               Opsional · Zero Cost Tier
             </span>
           </div>
@@ -420,10 +424,10 @@ python3 -m uvicorn backend_python.main:app --host 0.0.0.0 --port 8085`}
             Klipin AI dirancang mandiri tanpa ketergantungan wajib pada cloud. Namun untuk kecepatan transkripsi kilat (video 30 menit selesai dalam ~10 detik) dan kurasi AI otomatis terbaik, Anda dapat memasukkan kunci API Anda sendiri. Kunci disimpan aman di database lokal dan diteruskan ke worker via environment variable tanpa melalui server pihak ketiga.
           </p>
 
-          <div className="space-y-4 pt-2">
-            <div className="bg-neutral-950 border border-neutral-800/80 rounded-lg p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-neutral-200 flex items-center gap-1.5">
+          <div className="space-y-4 pt-1">
+            <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-xl p-5 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                <label className="text-xs font-semibold text-neutral-200 flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-lime-400 animate-pulse"></span>
                   Groq Cloud API Key (Whisper-large-v3 ~300x Real-time &amp; LLaMA 3.3 70B)
                 </label>
@@ -431,7 +435,7 @@ python3 -m uvicorn backend_python.main:app --host 0.0.0.0 --port 8085`}
                   href="https://console.groq.com/keys"
                   target="_blank"
                   rel="noreferrer"
-                  className="text-[11px] text-lime-400 hover:underline flex items-center gap-1"
+                  className="text-xs text-lime-400 hover:underline flex items-center gap-1 font-medium"
                 >
                   Dapatkan Kunci Gratis di console.groq.com ↗
                 </a>
@@ -445,15 +449,15 @@ python3 -m uvicorn backend_python.main:app --host 0.0.0.0 --port 8085`}
                   setFormState({ ...formState, groqApiKey: e.target.value })
                 }
                 placeholder="gsk_..."
-                className="w-full px-3.5 py-2 text-xs font-mono bg-neutral-900 border border-neutral-700/80 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+                className="w-full px-4 py-2.5 text-xs font-mono bg-neutral-900 border border-neutral-700/80 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
               />
-              <p className="text-[11px] text-neutral-500">
+              <p className="text-xs text-neutral-400 leading-relaxed">
                 ⭐ Rekomendasi Utama: Free tier Groq memberikan kuota transkripsi audio Whisper-large-v3 berkecepatan tinggi (~300x realtime) dengan timestamp kata presisi.
               </p>
             </div>
 
-            <div className="bg-neutral-950 border border-neutral-800/80 rounded-lg p-4 space-y-2">
-              <div className="flex items-center justify-between">
+            <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-xl p-5 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
                 <label className="text-xs font-semibold text-neutral-200">
                   Google Gemini API Key (Gemini 2.5 Flash / Pro)
                 </label>
@@ -461,7 +465,7 @@ python3 -m uvicorn backend_python.main:app --host 0.0.0.0 --port 8085`}
                   href="https://aistudio.google.com/app/apikey"
                   target="_blank"
                   rel="noreferrer"
-                  className="text-[11px] text-lime-400 hover:underline flex items-center gap-1"
+                  className="text-xs text-lime-400 hover:underline flex items-center gap-1 font-medium"
                 >
                   Dapatkan Kunci di aistudio.google.com ↗
                 </a>
@@ -475,27 +479,27 @@ python3 -m uvicorn backend_python.main:app --host 0.0.0.0 --port 8085`}
                   setFormState({ ...formState, geminiApiKey: e.target.value })
                 }
                 placeholder="AIzaSy..."
-                className="w-full px-3.5 py-2 text-xs font-mono bg-neutral-900 border border-neutral-700/80 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+                className="w-full px-4 py-2.5 text-xs font-mono bg-neutral-900 border border-neutral-700/80 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
               />
-              <p className="text-[11px] text-neutral-500">
+              <p className="text-xs text-neutral-400 leading-relaxed">
                 Digunakan untuk fallback transkripsi multimodal langsung dan generator judul/caption media sosial otomatis di halaman Workspace.
               </p>
             </div>
           </div>
         </div>
 
-        {/* 4. Storage & Cache Management (Comfort & Lightweight Storage) */}
-        <div className="bg-neutral-900 border border-neutral-800 rounded-md p-6 space-y-5">
+        {/* 4. Storage & Cache Management */}
+        <div className="bg-neutral-900/40 border border-neutral-800/80 rounded-2xl p-6 sm:p-7 space-y-6 shadow-sm backdrop-blur-sm">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <HardDrive className="w-4 h-4 text-lime-400" />
-              <h2 className="text-sm font-semibold text-neutral-100">
-                4. Manajemen Penyimpanan & Optimasi Ruang Disk
+            <div className="flex items-center gap-2.5">
+              <HardDrive className="w-5 h-5 text-lime-400" />
+              <h2 className="text-base font-bold text-neutral-100 tracking-tight">
+                4. Manajemen Penyimpanan &amp; Optimasi Ruang Disk
               </h2>
             </div>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-950/60 text-emerald-400 border border-emerald-800/40 flex items-center gap-1">
-              <ShieldCheck className="w-3 h-3" />
-              <span>Enteng & Otomatis</span>
+            <span className="text-xs font-mono px-3 py-1 rounded-md bg-emerald-950/60 text-emerald-400 border border-emerald-800/40 flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Enteng &amp; Otomatis</span>
             </span>
           </div>
 
@@ -504,48 +508,48 @@ python3 -m uvicorn backend_python.main:app --host 0.0.0.0 --port 8085`}
           </p>
 
           {/* Storage Metric Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-            <div className="bg-neutral-950 border border-neutral-800 p-3 rounded-lg">
-              <span className="text-[10px] text-neutral-500 block uppercase font-mono tracking-wider">Ruang Bebas</span>
-              <span className="text-sm font-bold text-lime-400 tabular-nums">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-1">
+            <div className="bg-neutral-950/80 border border-neutral-800/80 p-4 rounded-xl space-y-1">
+              <span className="text-xs text-neutral-500 block uppercase font-mono tracking-wider font-semibold">Ruang Bebas</span>
+              <span className="text-base font-bold text-lime-400 tabular-nums block">
                 {health?.storageConfig?.freeDiskGb ?? 0} GB
               </span>
-              <span className="text-[10px] text-neutral-500 block mt-0.5">Sisa di sistem host</span>
+              <span className="text-xs text-neutral-400 block">Sisa di sistem host</span>
             </div>
 
-            <div className="bg-neutral-950 border border-neutral-800 p-3 rounded-lg">
-              <span className="text-[10px] text-neutral-500 block uppercase font-mono tracking-wider">Total Terpakai</span>
-              <span className="text-sm font-bold text-neutral-200 tabular-nums">
+            <div className="bg-neutral-950/80 border border-neutral-800/80 p-4 rounded-xl space-y-1">
+              <span className="text-xs text-neutral-500 block uppercase font-mono tracking-wider font-semibold">Total Terpakai</span>
+              <span className="text-base font-bold text-neutral-200 tabular-nums block">
                 {(((health?.storageConfig?.usedStorageBytes ?? 0) / (1024 * 1024)).toFixed(1))} MB
               </span>
-              <span className="text-[10px] text-neutral-500 block mt-0.5">Seluruh aset Klipin AI</span>
+              <span className="text-xs text-neutral-400 block">Seluruh aset Klipin AI</span>
             </div>
 
-            <div className="bg-neutral-950 border border-neutral-800 p-3 rounded-lg">
-              <span className="text-[10px] text-neutral-500 block uppercase font-mono tracking-wider">Video &amp; Klip</span>
-              <span className="text-sm font-bold text-neutral-300 tabular-nums">
+            <div className="bg-neutral-950/80 border border-neutral-800/80 p-4 rounded-xl space-y-1">
+              <span className="text-xs text-neutral-500 block uppercase font-mono tracking-wider font-semibold">Video &amp; Klip</span>
+              <span className="text-base font-bold text-neutral-300 tabular-nums block">
                 {((((health?.storageConfig?.uploadsBytes ?? 0) + (health?.storageConfig?.clipsBytes ?? 0)) / (1024 * 1024)).toFixed(1))} MB
               </span>
-              <span className="text-[10px] text-neutral-500 block mt-0.5">MP4 + WebM aktif</span>
+              <span className="text-xs text-neutral-400 block">MP4 + WebM aktif</span>
             </div>
 
-            <div className="bg-neutral-950 border border-neutral-800 p-3 rounded-lg">
-              <span className="text-[10px] text-neutral-500 block uppercase font-mono tracking-wider">Berkas Yatim</span>
-              <span className={`text-sm font-bold tabular-nums ${(health?.storageConfig?.orphanedBytes || 0) > 0 ? 'text-amber-400' : 'text-neutral-400'}`}>
+            <div className="bg-neutral-950/80 border border-neutral-800/80 p-4 rounded-xl space-y-1">
+              <span className="text-xs text-neutral-500 block uppercase font-mono tracking-wider font-semibold">Berkas Yatim</span>
+              <span className={`text-base font-bold tabular-nums block ${(health?.storageConfig?.orphanedBytes || 0) > 0 ? 'text-amber-400' : 'text-neutral-400'}`}>
                 {(((health?.storageConfig?.orphanedBytes ?? 0) / (1024 * 1024)).toFixed(1))} MB
               </span>
-              <span className="text-[10px] text-neutral-500 block mt-0.5">
+              <span className="text-xs text-neutral-400 block">
                 {health?.storageConfig?.orphanedCount ?? 0} berkas siap dibersihkan
               </span>
             </div>
           </div>
 
           {/* Cleanup Actions */}
-          <div className="bg-neutral-950 border border-neutral-800/80 rounded-lg p-4 space-y-3.5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-xl p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
-                <h4 className="text-xs font-semibold text-neutral-200">Optimasi &amp; Kosongkan Ruang Disk</h4>
-                <p className="text-[11px] text-neutral-400 leading-relaxed">
+                <h4 className="text-sm font-semibold text-neutral-200">Optimasi &amp; Kosongkan Ruang Disk</h4>
+                <p className="text-xs text-neutral-400 leading-relaxed">
                   Hapus berkas sementara, potongan upload (.part) terputus, dan berkas video sisa proyek yang telah dihapus.
                 </p>
               </div>
@@ -554,45 +558,45 @@ python3 -m uvicorn backend_python.main:app --host 0.0.0.0 --port 8085`}
                 type="button"
                 onClick={handleCleanup}
                 disabled={isCleaning}
-                className="px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 hover:bg-lime-300 disabled:opacity-50 rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 shrink-0 shadow-sm"
+                className="px-5 py-2.5 text-xs font-semibold text-neutral-950 bg-lime-400 hover:bg-lime-300 disabled:opacity-50 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 shrink-0 shadow-sm shadow-lime-400/20"
               >
-                <Sparkles className="w-3.5 h-3.5" />
+                <Sparkles className="w-4 h-4" />
                 <span>{isCleaning ? 'Mengosongkan...' : '⚡ Optimasi Sekarang'}</span>
               </button>
             </div>
 
-            <div className="pt-2 border-t border-neutral-800/80 flex flex-wrap gap-4 text-xs text-neutral-400">
-              <label className="flex items-center gap-2 cursor-pointer select-none">
+            <div className="pt-3 border-t border-neutral-800/80 flex flex-wrap gap-5 text-xs text-neutral-400">
+              <label className="flex items-center gap-2.5 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={cleanOrphanedFiles}
                   onChange={(e) => setCleanOrphanedFiles(e.target.checked)}
-                  className="accent-lime-400"
+                  className="accent-lime-400 w-4 h-4 rounded"
                 />
-                <span className="text-neutral-300 font-medium">Hapus berkas video yatim piatu (tidak terhubung proyek)</span>
+                <span className="text-neutral-200 font-medium">Hapus berkas video yatim piatu (tidak terhubung proyek)</span>
               </label>
 
-              <label className="flex items-center gap-2 cursor-pointer select-none">
+              <label className="flex items-center gap-2.5 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={clearTranscriptCache}
                   onChange={(e) => setClearTranscriptCache(e.target.checked)}
-                  className="accent-lime-400"
+                  className="accent-lime-400 w-4 h-4 rounded"
                 />
-                <span>Hapus juga cache transkrip audio SHA-256</span>
+                <span className="text-neutral-300">Hapus juga cache transkrip audio SHA-256</span>
               </label>
             </div>
           </div>
         </div>
 
         {/* Save Footer */}
-        <div className="bg-neutral-900 border border-neutral-800 rounded-md p-4 flex items-center justify-end">
+        <div className="bg-neutral-900/40 border border-neutral-800/80 rounded-2xl p-5 flex items-center justify-end shadow-sm">
           <button
             type="submit"
             disabled={isSaving || !isDirty}
-            className="flex items-center justify-center gap-2 px-5 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 hover:bg-lime-300 disabled:opacity-50 rounded transition-colors cursor-pointer"
+            className="flex items-center justify-center gap-2 px-6 py-2.5 text-xs font-semibold text-neutral-950 bg-lime-400 hover:bg-lime-300 disabled:opacity-50 rounded-xl transition-all cursor-pointer shadow-sm shadow-lime-400/20"
           >
-            <Save className="w-3.5 h-3.5" />
+            <Save className="w-4 h-4" />
             <span>{isSaving ? 'Menyimpan...' : 'Simpan Pengaturan'}</span>
           </button>
         </div>

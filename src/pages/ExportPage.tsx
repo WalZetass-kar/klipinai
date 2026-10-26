@@ -331,38 +331,38 @@ export const ExportPage: React.FC<ExportPageProps> = ({
   ).length;
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-8 space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-neutral-800 pb-4">
-        <div className="space-y-1">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 min-w-0">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 border-b border-neutral-800/80 pb-6">
+        <div className="space-y-1.5 min-w-0">
           <button
             type="button"
             onClick={() => onNavigate('workspace')}
-            className="flex items-center gap-1.5 text-xs text-neutral-400 hover:text-neutral-200 mb-2 cursor-pointer"
+            className="flex items-center gap-2 text-xs text-neutral-400 hover:text-neutral-200 mb-2 transition-colors cursor-pointer group"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
+            <ArrowLeft className="w-3.5 h-3.5 transition-transform group-hover:-translate-x-0.5" />
             <span>Kembali ke Workspace Review</span>
           </button>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-xl sm:text-2xl font-bold text-neutral-100">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-100">
               Ekspor &amp; Unduh Klip
             </h1>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-mono font-semibold bg-neutral-900 border border-lime-400/40 text-lime-400 rounded-full">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-mono font-semibold bg-neutral-900/80 border border-lime-400/30 text-lime-400 rounded-lg">
               {isAutoSplit ? (
                 <>
-                  <Scissors className="w-3 h-3" />
+                  <Scissors className="w-3.5 h-3.5" />
                   <span>Auto Split</span>
                 </>
               ) : (
                 <>
-                  <Sparkles className="w-3 h-3" />
+                  <Sparkles className="w-3.5 h-3.5" />
                   <span>AI Highlight</span>
                 </>
               )}
             </span>
           </div>
 
-          <p className="text-xs text-neutral-400 font-mono">
+          <p className="text-xs text-neutral-400 font-mono pt-0.5">
             {project.title} · {renderedCount}/{project.clips.length} MP4 siap diunduh
           </p>
         </div>
@@ -372,7 +372,7 @@ export const ExportPage: React.FC<ExportPageProps> = ({
           <button
             type="button"
             onClick={() => setShowHelpGuide((v) => !v)}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-lime-400 bg-neutral-900 border border-neutral-800 rounded hover:border-lime-400/50 transition-colors cursor-pointer"
+            className="flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-lime-400 bg-neutral-900/80 border border-neutral-800 rounded-xl hover:border-lime-400/50 transition-colors cursor-pointer shadow-sm"
           >
             <BookOpen className="w-3.5 h-3.5" />
             <span>{showHelpGuide ? 'Tutup Panduan' : 'Panduan Ekspor'}</span>
@@ -383,15 +383,15 @@ export const ExportPage: React.FC<ExportPageProps> = ({
               <button
                 type="button"
                 onClick={() => setShowManifestModal((v) => !v)}
-                className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-neutral-200 bg-neutral-900 border border-neutral-800 rounded hover:border-neutral-700 transition-colors cursor-pointer"
+                className="flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-neutral-200 bg-neutral-900/80 border border-neutral-800 rounded-xl hover:border-neutral-700 transition-colors cursor-pointer shadow-sm"
               >
                 <FileJson className="w-3.5 h-3.5 text-lime-400" />
-                <span>{showManifestModal ? 'Sembunyikan Manifest' : 'Lihat Manifest'}</span>
+                <span>{showManifestModal ? 'Tutup Manifest' : 'Lihat Manifest'}</span>
               </button>
               <button
                 type="button"
                 onClick={handleDownloadManifestJson}
-                className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-neutral-200 bg-neutral-900 border border-neutral-800 rounded hover:border-neutral-700 transition-colors cursor-pointer"
+                className="flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-neutral-200 bg-neutral-900/80 border border-neutral-800 rounded-xl hover:border-neutral-700 transition-colors cursor-pointer shadow-sm"
               >
                 <Download className="w-3.5 h-3.5 text-lime-400" />
                 <span>Manifest (.JSON)</span>
@@ -403,7 +403,7 @@ export const ExportPage: React.FC<ExportPageProps> = ({
             <button
               type="button"
               onClick={handleBatchDownloadSrt}
-              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-neutral-200 bg-neutral-900 border border-neutral-800 rounded hover:border-neutral-700 transition-colors cursor-pointer"
+              className="flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-neutral-200 bg-neutral-900/80 border border-neutral-800 rounded-xl hover:border-neutral-700 transition-colors cursor-pointer shadow-sm"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Unduh Semua .SRT ({project.clips.length})</span>
@@ -417,7 +417,7 @@ export const ExportPage: React.FC<ExportPageProps> = ({
                   type="button"
                   onClick={handleRemoveSourceVideo}
                   disabled={isDeletingSource || isBatchRendering || isZipping}
-                  className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-neutral-300 bg-neutral-900 border border-neutral-800 rounded hover:text-amber-300 hover:border-amber-500/40 disabled:opacity-50 transition-colors cursor-pointer"
+                  className="flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-neutral-300 bg-neutral-900/80 border border-neutral-800 rounded-xl hover:text-amber-300 hover:border-amber-500/40 disabled:opacity-50 transition-colors cursor-pointer shadow-sm"
                   title="Hapus berkas video sumber asli dari server untuk menghemat disk (klip hasil render tetap tersimpan)"
                 >
                   <HardDrive className="w-3.5 h-3.5" />
@@ -429,7 +429,7 @@ export const ExportPage: React.FC<ExportPageProps> = ({
                 type="button"
                 onClick={handleBatchRenderAndDownloadAll}
                 disabled={isBatchRendering || isZipping}
-                className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-neutral-100 bg-neutral-800 border border-neutral-700 rounded hover:bg-neutral-700 disabled:opacity-50 transition-colors cursor-pointer"
+                className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-neutral-100 bg-neutral-800 border border-neutral-700 rounded-xl hover:bg-neutral-700 disabled:opacity-50 transition-colors cursor-pointer shadow-sm"
               >
                 <Layers className={`w-3.5 h-3.5 ${isBatchRendering ? 'animate-spin' : ''}`} />
                 <span>
@@ -441,19 +441,9 @@ export const ExportPage: React.FC<ExportPageProps> = ({
 
               <button
                 type="button"
-                onClick={handleDownloadAllRenderedMp4}
-                disabled={renderedCount === 0 || isZipping}
-                className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-neutral-200 bg-neutral-900 border border-neutral-700 rounded hover:border-lime-400/50 disabled:opacity-40 transition-colors cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Unduh MP4 ({renderedCount})</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={handleDownloadZipBundle}
                 disabled={isZipping || isBatchRendering}
-                className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded hover:bg-lime-300 disabled:opacity-50 transition-colors cursor-pointer"
+                className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-xl hover:bg-lime-300 disabled:opacity-50 transition-all cursor-pointer shadow-sm shadow-lime-400/20"
               >
                 <FolderArchive className={`w-3.5 h-3.5 ${isZipping ? 'animate-bounce' : ''}`} />
                 <span>
@@ -464,7 +454,7 @@ export const ExportPage: React.FC<ExportPageProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('publishing')}
-                className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-neutral-950 bg-gradient-to-r from-lime-400 to-emerald-400 rounded hover:from-lime-300 hover:to-emerald-300 transition-colors cursor-pointer shadow-sm shadow-lime-500/10"
+                className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-neutral-950 bg-gradient-to-r from-lime-400 to-emerald-400 rounded-xl hover:from-lime-300 hover:to-emerald-300 transition-all cursor-pointer shadow-sm shadow-lime-500/20"
               >
                 <Share2 className="w-3.5 h-3.5" />
                 <span>Publishing Studio</span>
@@ -613,14 +603,14 @@ export const ExportPage: React.FC<ExportPageProps> = ({
           return (
             <div
               key={clip.id}
-              className={`bg-neutral-900 border rounded-md p-4 flex flex-col justify-between space-y-4 ${
-                isFailedSeg ? 'border-red-500/60' : 'border-neutral-800'
+              className={`bg-neutral-900/40 border rounded-2xl p-6 sm:p-7 flex flex-col justify-between space-y-5 shadow-sm backdrop-blur-sm transition-all hover:border-neutral-700/80 ${
+                isFailedSeg ? 'border-red-500/60 ring-1 ring-red-500/20' : 'border-neutral-800/80'
               }`}
             >
-              <div className="space-y-3">
+              <div className="space-y-4">
                 {/* Numbered Header & Time Range */}
                 <div className="flex items-center justify-between text-xs font-mono">
-                  <span className="px-2 py-0.5 bg-neutral-950 border border-neutral-800 text-lime-400 font-bold rounded">
+                  <span className="px-2.5 py-1 bg-neutral-950 border border-neutral-800 text-lime-400 font-bold rounded-lg shadow-sm">
                     #{numberLabel} · {clip.startTime.toFixed(1)}s – {clip.endTime.toFixed(1)}s
                   </span>
                   <span className="text-neutral-400">
@@ -630,7 +620,7 @@ export const ExportPage: React.FC<ExportPageProps> = ({
 
                 {/* Individual Inline Video Preview */}
                 {previewVideoSrc && !project.isDemo ? (
-                  <div className="relative w-full bg-neutral-950 border border-neutral-800 rounded overflow-hidden aspect-video">
+                  <div className="relative w-full bg-neutral-950 border border-neutral-800/80 rounded-xl overflow-hidden aspect-video shadow-inner">
                     <video
                       key={previewVideoSrc}
                       src={previewVideoSrc}
@@ -640,53 +630,53 @@ export const ExportPage: React.FC<ExportPageProps> = ({
                     />
                   </div>
                 ) : (
-                  <div className="w-full bg-neutral-950 border border-neutral-800 rounded p-4 text-center text-xs text-neutral-500 font-mono">
+                  <div className="w-full bg-neutral-950/80 border border-neutral-800/80 rounded-xl p-5 text-center text-xs text-neutral-400 font-mono leading-relaxed">
                     {project.isDemo
                       ? 'Pratinjau MP4 tersedia untuk video unggahan asli'
                       : 'Klik Render / Retry untuk membuat pratinjau MP4'}
                   </div>
                 )}
 
-                <h3 className="text-sm font-bold text-neutral-100 leading-snug">
+                <h3 className="text-base font-bold text-neutral-100 leading-snug">
                   {clip.titleId}
                 </h3>
 
-                <p className="text-xs text-neutral-400 line-clamp-2">{clip.summaryId}</p>
+                <p className="text-xs text-neutral-400 line-clamp-2 leading-relaxed">{clip.summaryId}</p>
 
-                <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums text-neutral-400">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums text-neutral-400 pt-1 border-t border-neutral-900">
                   <span>
                     Rasio: {clip.aspectRatio === 'original' ? 'Asli (Tanpa Crop)' : clip.aspectRatio}
                   </span>
                   {!isAutoSplit && (
                     <>
-                      <span aria-hidden="true">·</span>
-                      <span>Hook {clip.hookScore}/100</span>
+                      <span aria-hidden="true" className="text-neutral-700">·</span>
+                      <span className="text-lime-400 font-semibold">Hook {clip.hookScore}/100</span>
                     </>
                   )}
                   {isFailedSeg && (
                     <>
-                      <span aria-hidden="true">·</span>
-                      <span className="text-red-400">Gagal Render</span>
+                      <span aria-hidden="true" className="text-neutral-700">·</span>
+                      <span className="text-red-400 font-semibold">Gagal Render</span>
                     </>
                   )}
                 </div>
 
                 {clip.segmentError && (
-                  <p className="text-[11px] font-mono text-red-300 bg-red-950/40 border border-red-800/60 rounded p-2">
+                  <p className="text-xs font-mono text-red-300 bg-red-950/40 border border-red-800/60 rounded-xl p-3 leading-relaxed">
                     {clip.segmentError}
                   </p>
                 )}
               </div>
 
-              <div className="space-y-2 pt-3 border-t border-neutral-800">
+              <div className="space-y-2.5 pt-4 border-t border-neutral-800/80">
                 {clip.isRendered && clip.downloadUrl && !project.isDemo ? (
                   <div className="flex items-center gap-2">
                     <a
                       href={clip.downloadUrl}
                       download={`${clip.titleId.replace(/\s+/g, '_')}.mp4`}
-                      className="flex-1 flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded hover:bg-lime-300 transition-colors"
+                      className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-xl hover:bg-lime-300 transition-all shadow-sm shadow-lime-400/20"
                     >
-                      <Download className="w-3.5 h-3.5" />
+                      <Download className="w-4 h-4" />
                       <span>Unduh MP4 (#{numberLabel})</span>
                     </a>
                     <button
@@ -694,9 +684,9 @@ export const ExportPage: React.FC<ExportPageProps> = ({
                       onClick={() => handleRenderAndDownload(clip, true)}
                       disabled={isRenderingThis}
                       title="Render ulang segmen ini"
-                      className="px-2.5 py-2 text-xs font-medium text-neutral-200 bg-neutral-950 border border-neutral-800 rounded hover:border-neutral-700 disabled:opacity-50 cursor-pointer"
+                      className="p-2.5 text-xs font-medium text-neutral-200 bg-neutral-950 border border-neutral-800 rounded-xl hover:border-neutral-700 disabled:opacity-50 cursor-pointer transition-colors shadow-sm"
                     >
-                      <RefreshCw className={`w-3.5 h-3.5 ${isRenderingThis ? 'animate-spin' : ''}`} />
+                      <RefreshCw className={`w-4 h-4 ${isRenderingThis ? 'animate-spin' : ''}`} />
                     </button>
                     {onDeleteClipFile && (
                       <button
@@ -704,9 +694,9 @@ export const ExportPage: React.FC<ExportPageProps> = ({
                         onClick={() => handleRemoveClipMp4(clip)}
                         disabled={deletingClipId === clip.id || isRenderingThis}
                         title="Hapus berkas MP4 klip ini dari penyimpanan server"
-                        className="px-2.5 py-2 text-xs font-medium text-neutral-400 bg-neutral-950 border border-neutral-800 rounded hover:text-red-400 hover:border-red-500/40 disabled:opacity-50 cursor-pointer"
+                        className="p-2.5 text-xs font-medium text-neutral-400 bg-neutral-950 border border-neutral-800 rounded-xl hover:text-red-400 hover:border-red-500/40 disabled:opacity-50 cursor-pointer transition-colors shadow-sm"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     )}
                   </div>
@@ -715,16 +705,16 @@ export const ExportPage: React.FC<ExportPageProps> = ({
                     type="button"
                     onClick={() => handleRenderAndDownload(clip, true)}
                     disabled={isRenderingThis}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded hover:bg-lime-300 disabled:opacity-50 transition-colors cursor-pointer"
+                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-xl hover:bg-lime-300 disabled:opacity-50 transition-all cursor-pointer shadow-sm shadow-lime-400/20"
                   >
                     {isRenderingThis ? (
                       <>
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        <RefreshCw className="w-4 h-4 animate-spin" />
                         <span>Me-render FFmpeg...</span>
                       </>
                     ) : (
                       <>
-                        <Film className="w-3.5 h-3.5" />
+                        <Film className="w-4 h-4" />
                         <span>
                           {project.isDemo
                             ? 'Unduh MP4 (Khusus Video Asli)'
@@ -737,46 +727,46 @@ export const ExportPage: React.FC<ExportPageProps> = ({
                   </button>
                 )}
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadSrt(clip)}
-                      className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-200 bg-neutral-950 border border-neutral-800 rounded hover:border-neutral-700 transition-colors cursor-pointer"
-                    >
-                      <FileText className="w-3.5 h-3.5" />
-                      <span>Unduh .SRT</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleCopyCaption(clip)}
-                      className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-200 bg-neutral-950 border border-neutral-800 rounded hover:border-neutral-700 transition-colors cursor-pointer"
-                    >
-                      {copiedId === clip.id ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-lime-400" />
-                          <span className="text-lime-400">Tersalin</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          <span>Salin Info</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadSrt(clip)}
+                    className="flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-medium text-neutral-200 bg-neutral-950 border border-neutral-800 rounded-xl hover:border-neutral-700 transition-colors cursor-pointer shadow-sm"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Unduh .SRT</span>
+                  </button>
 
                   <button
                     type="button"
-                    onClick={() => setSelectedClipForSocial(clip)}
-                    className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-neutral-950 bg-gradient-to-r from-lime-400 to-emerald-400 rounded hover:from-lime-300 hover:to-emerald-300 transition-colors cursor-pointer shadow-sm shadow-lime-500/10"
+                    onClick={() => handleCopyCaption(clip)}
+                    className="flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-medium text-neutral-200 bg-neutral-950 border border-neutral-800 rounded-xl hover:border-neutral-700 transition-colors cursor-pointer shadow-sm"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-neutral-950" />
-                    <span>AI Social Studio (IG, TikTok, Shorts)</span>
+                    {copiedId === clip.id ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-lime-400" />
+                        <span className="text-lime-400 font-semibold">Tersalin</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Salin Info</span>
+                      </>
+                    )}
                   </button>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedClipForSocial(clip)}
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-neutral-950 bg-gradient-to-r from-lime-400 to-emerald-400 rounded-xl hover:from-lime-300 hover:to-emerald-300 transition-all cursor-pointer shadow-sm shadow-lime-500/10"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-neutral-950" />
+                  <span>AI Social Studio (IG, TikTok, Shorts)</span>
+                </button>
               </div>
-            );
+            </div>
+          );
         })}
       </div>}
 
