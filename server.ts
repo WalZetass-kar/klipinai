@@ -1770,6 +1770,7 @@ async function renderClipWithFfmpeg(
     preserveOriginalFormat?: boolean;
     cropMode?: string;
     watermark?: WatermarkConfig;
+    skipWebm?: boolean;
   }
 ): Promise<void> {
   const {
@@ -1782,92 +1783,125 @@ async function renderClipWithFfmpeg(
     preserveOriginalFormat,
     cropMode,
     watermark,
+    skipWebm = false,
   } = params;
   const duration = Math.max(0.5, Number((endTime - startTime).toFixed(3)));
   const keepOriginal = preserveOriginalFormat === true || aspectRatio === 'original';
 
-  let vfFilter = '';
-  if (keepOriginal) {
-    vfFilter = '[0:v]scale=trunc(iw/2)*2:trunc(ih/2)*2[vbase]';
-  } else if (cropMode === 'smart_speaker_track' || cropMode === 'center_crop') {
-    vfFilter =
-      '[0:v]crop=ih*9/16:ih:(iw-ih*9/16)/2:0,scale=720:1280[vbase]';
-  } else if (aspectRatio === '9:16') {
-    vfFilter =
-      '[0:v]scale=180:320:force_original_aspect_ratio=increase,crop=180:320,boxblur=10:2,scale=720:1280[bg];[0:v]scale=720:-2:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2[vbase]';
-  } else if (aspectRatio === '1:1') {
-    vfFilter =
-      '[0:v]scale=720:720:force_original_aspect_ratio=decrease,pad=720:720:(ow-iw)/2:(oh-ih)/2:black[vbase]';
+  const canStreamCopy =
+    keepOriginal &&
+    (!assSubtitlePath || !fs.existsSync(assSubtitlePath)) &&
+    (!watermark?.enabled || !watermark?.text);
+
+  if (canStreamCopy) {
+    // Ultra-fast lossless stream copy (cuts 30s in ~0.2-0.5s with zero quality degradation)
+    await runTrackedCommand(
+      projectId,
+      'ffmpeg',
+      [
+        '-y',
+        '-ss',
+        String(startTime),
+        '-t',
+        String(duration),
+        '-i',
+        sourcePath,
+        '-c',
+        'copy',
+        '-map',
+        '0:v:0?',
+        '-map',
+        '0:a:0?',
+        '-movflags',
+        '+faststart',
+        outputPath,
+      ],
+      120000
+    );
   } else {
-    vfFilter =
-      '[0:v]scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:black[vbase]';
-  }
+    let vfFilter = '';
+    if (keepOriginal) {
+      vfFilter = '[0:v]scale=trunc(iw/2)*2:trunc(ih/2)*2[vbase]';
+    } else if (cropMode === 'smart_speaker_track' || cropMode === 'center_crop') {
+      vfFilter =
+        '[0:v]crop=ih*9/16:ih:(iw-ih*9/16)/2:0,scale=720:1280[vbase]';
+    } else if (aspectRatio === '9:16') {
+      vfFilter =
+        '[0:v]scale=180:320:force_original_aspect_ratio=increase,crop=180:320,boxblur=10:2,scale=720:1280[bg];[0:v]scale=720:-2:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2[vbase]';
+    } else if (aspectRatio === '1:1') {
+      vfFilter =
+        '[0:v]scale=720:720:force_original_aspect_ratio=decrease,pad=720:720:(ow-iw)/2:(oh-ih)/2:black[vbase]';
+    } else {
+      vfFilter =
+        '[0:v]scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:black[vbase]';
+    }
 
-  let mapV = '[vbase]';
-  if (assSubtitlePath && fs.existsSync(assSubtitlePath)) {
-    const escapedAss = assSubtitlePath.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
-    vfFilter += `;[vbase]ass='${escapedAss}'[vfinal]`;
-    mapV = '[vfinal]';
-  }
+    let mapV = '[vbase]';
+    if (assSubtitlePath && fs.existsSync(assSubtitlePath)) {
+      const escapedAss = assSubtitlePath.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
+      vfFilter += `;[vbase]ass='${escapedAss}'[vfinal]`;
+      mapV = '[vfinal]';
+    }
 
-  if (watermark?.enabled && watermark?.text) {
-    const wmText = watermark.text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/:/g, '\\:');
-    const pos = watermark.position || 'bottom-right';
-    let xy = 'x=w-tw-24:y=h-th-24';
-    if (pos === 'top-left') xy = 'x=24:y=24';
-    else if (pos === 'top-right') xy = 'x=w-tw-24:y=24';
-    else if (pos === 'bottom-left') xy = 'x=24:y=h-th-24';
-    const op = watermark.opacity || 0.8;
-    vfFilter += `;${mapV}drawtext=text='${wmText}':fontsize=18:fontcolor=white@${op}:shadowcolor=black@0.7:shadowx=2:shadowy=2:${xy}[vwm]`;
-    mapV = '[vwm]';
-  }
+    if (watermark?.enabled && watermark?.text) {
+      const wmText = watermark.text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/:/g, '\\:');
+      const pos = watermark.position || 'bottom-right';
+      let xy = 'x=w-tw-24:y=h-th-24';
+      if (pos === 'top-left') xy = 'x=24:y=24';
+      else if (pos === 'top-right') xy = 'x=w-tw-24:y=24';
+      else if (pos === 'bottom-left') xy = 'x=24:y=h-th-24';
+      const op = watermark.opacity || 0.8;
+      vfFilter += `;${mapV}drawtext=text='${wmText}':fontsize=18:fontcolor=white@${op}:shadowcolor=black@0.7:shadowx=2:shadowy=2:${xy}[vwm]`;
+      mapV = '[vwm]';
+    }
 
-  await runTrackedCommand(
-    projectId,
-    'ffmpeg',
-    [
-      '-y',
-      '-ss',
-      String(startTime),
-      '-t',
-      String(duration),
-      '-i',
-      sourcePath,
-      '-filter_complex',
-      vfFilter,
-      '-map',
-      mapV,
-      '-map',
-      '0:a:0?',
-      '-sn',
-      '-dn',
-      '-map_chapters',
-      '-1',
-      '-c:v',
-      'libx264',
-      '-preset',
-      'ultrafast',
-      '-crf',
-      '23',
-      '-pix_fmt',
-      'yuv420p',
-      '-c:a',
-      'aac',
-      '-b:a',
-      '128k',
-      '-movflags',
-      '+faststart',
-      outputPath,
-    ],
-    240000
-  );
+    await runTrackedCommand(
+      projectId,
+      'ffmpeg',
+      [
+        '-y',
+        '-ss',
+        String(startTime),
+        '-t',
+        String(duration),
+        '-i',
+        sourcePath,
+        '-filter_complex',
+        vfFilter,
+        '-map',
+        mapV,
+        '-map',
+        '0:a:0?',
+        '-sn',
+        '-dn',
+        '-map_chapters',
+        '-1',
+        '-c:v',
+        'libx264',
+        '-preset',
+        'ultrafast',
+        '-crf',
+        '23',
+        '-pix_fmt',
+        'yuv420p',
+        '-c:a',
+        'aac',
+        '-b:a',
+        '128k',
+        '-movflags',
+        '+faststart',
+        outputPath,
+      ],
+      240000
+    );
+  }
 
   if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size === 0) {
     throw new Error('FFmpeg selesai tetapi berkas MP4 hasil render kosong.');
   }
 
-  // Fast complementary WebM (VP8/Opus) transcode to ensure playback in Linux browsers (e.g. Firefox ESR without extra patent codecs)
-  if (outputPath.endsWith('.mp4')) {
+  // Fast complementary WebM (VP8/Opus) transcode only if requested (or on-demand for browser playback)
+  if (!skipWebm && outputPath.endsWith('.mp4')) {
     const webmPath = outputPath.replace(/\.mp4$/i, '.webm');
     try {
       await runTrackedCommand(
@@ -2296,6 +2330,7 @@ async function executeVideoPipeline(projectId: string, sourceFilepath: string) {
             preserveOriginalFormat,
             cropMode: initialProj.cropMode,
             watermark: clipObj.watermark || initialProj.watermark,
+            skipWebm: true,
           });
 
           const st = fs.statSync(entry.output_path);
@@ -2604,6 +2639,38 @@ export async function createAppServer(attachVite = true) {
   app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
   app.use('/storage/uploads', express.static(UPLOADS_DIR));
+  // Lazy on-demand WebM transcode for Linux browsers (e.g. Firefox ESR) requesting .webm
+  app.get('/storage/clips/:filename', async (req, res, next) => {
+    if (!req.params.filename.endsWith('.webm')) return next();
+    const webmPath = path.join(CLIPS_DIR, req.params.filename);
+    if (fs.existsSync(webmPath)) return next();
+
+    const mp4Path = path.join(CLIPS_DIR, req.params.filename.replace(/\.webm$/i, '.mp4'));
+    if (!fs.existsSync(mp4Path)) return next();
+
+    try {
+      await execFileAsync('ffmpeg', [
+        '-y',
+        '-i',
+        mp4Path,
+        '-c:v',
+        'libvpx',
+        '-b:v',
+        '1500k',
+        '-deadline',
+        'realtime',
+        '-cpu-used',
+        '8',
+        '-c:a',
+        'libopus',
+        webmPath,
+      ]);
+      return res.sendFile(webmPath);
+    } catch {
+      next();
+    }
+  });
+
   app.use('/storage/clips', express.static(CLIPS_DIR));
 
   // 1. Backend Health Check & Storage Capacity Info

@@ -1,15 +1,15 @@
 {
   "projects": [
     {
-      "id": "proj-mvoh71lr",
+      "id": "proj-mvoi6t8j",
       "title": "Rekomendasi HP TERBAIK buat OKTOBER 2026",
       "isDemo": false,
       "sourceType": "upload",
       "sourceFilename": "Rekomendasi HP TERBAIK buat OKTOBER 2026.mp4",
-      "videoUrl": "/storage/uploads/1792971932839_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4",
+      "videoUrl": "/storage/uploads/1792973601617_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4",
       "metadata": {
-        "filename": "1792971932839_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4",
-        "filepath": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/uploads/1792971932839_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4",
+        "filename": "1792973601617_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4",
+        "filepath": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/uploads/1792973601617_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4",
         "filesizeBytes": 227613845,
         "formatName": "mov,mp4,m4a,3gp,3g2,mj2",
         "duration": 1349.537324,
@@ -44,24 +44,43 @@
           "default": "Ternyata Ini Alasan Sebenarnya"
         }
       },
-      "status": "failed",
-      "progress": 57,
-      "currentStage": "Terhenti Saat Server Dimulai Ulang (Siap Dilanjutkan)",
-      "stageDetail": "Proses sebelumnya terputus karena restart worker. Klik \"Coba Lagi\" untuk melanjutkan dari segmen/tahap terakhir.",
-      "estimatedRemainingSeconds": 129,
+      "status": "rendering",
+      "progress": 76,
+      "currentStage": "Me-render Segmen 23/45 (FFmpeg)",
+      "stageDetail": "Memotong segmen #23 (660.0s – 690.0s, durasi 30.0s)...",
+      "estimatedRemainingSeconds": 69,
       "retryCount": 0,
       "logs": [
         "[INFO] Berkas Rekomendasi HP TERBAIK buat OKTOBER 2026.mp4 berhasil diunggah via Resumable Chunked Upload (217.07 MB, Durasi: 1349.5s, SHA-256: 9aa0c84011d5) — Mode: Auto Split (30d/segmen).",
-        "[19.45.32] Menjalankan ffprobe pada berkas 1792971932839_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4 (Mode: Auto Split Utuh)...",
-        "[19.45.32] Metadata terdeteksi: 1920x960 @ 25fps, durasi 1349.5s. Memulai ekstraksi & transkripsi audio...",
-        "[19.45.33] Manifest Auto Split dibuat: 45 segmen mencakup 0.0s hingga 1349.54s.",
-        "[19.45.33] Me-render segmen #1/45 (0.00s - 30.00s)...",
-        "[19.46.45] Me-render segmen #2/45 (30.00s - 60.00s)...",
-        "[19.48.32] Me-render segmen #3/45 (60.00s - 90.00s)...",
-        "[WARN] Status dipulihkan setelah restart worker. Siap dilanjutkan (resumable)."
+        "[20.13.21] Menjalankan ffprobe pada berkas 1792973601617_Rekomendasi_HP_TERBAIK_buat_OKTOBER_2026.mp4 (Mode: Auto Split Utuh)...",
+        "[20.13.21] Metadata terdeteksi: 1920x960 @ 25fps, durasi 1349.5s. Memulai ekstraksi & transkripsi audio...",
+        "[20.13.22] Manifest Auto Split dibuat: 45 segmen mencakup 0.0s hingga 1349.54s.",
+        "[20.13.22] Me-render segmen #1/45 (0.00s - 30.00s)...",
+        "[20.14.14] Me-render segmen #2/45 (30.00s - 60.00s)...",
+        "[20.14.56] Me-render segmen #3/45 (60.00s - 90.00s)...",
+        "[20.15.24] Me-render segmen #4/45 (90.00s - 120.00s)...",
+        "[20.15.53] Me-render segmen #5/45 (120.00s - 150.00s)...",
+        "[20.16.20] Me-render segmen #6/45 (150.00s - 180.00s)...",
+        "[20.16.48] Me-render segmen #7/45 (180.00s - 210.00s)...",
+        "[20.17.16] Me-render segmen #8/45 (210.00s - 240.00s)...",
+        "[20.17.44] Me-render segmen #9/45 (240.00s - 270.00s)...",
+        "[20.18.12] Me-render segmen #10/45 (270.00s - 300.00s)...",
+        "[20.18.42] Me-render segmen #11/45 (300.00s - 330.00s)...",
+        "[20.19.18] Me-render segmen #12/45 (330.00s - 360.00s)...",
+        "[20.20.15] Me-render segmen #13/45 (360.00s - 390.00s)...",
+        "[20.21.05] Me-render segmen #14/45 (390.00s - 420.00s)...",
+        "[20.21.36] Me-render segmen #15/45 (420.00s - 450.00s)...",
+        "[20.22.09] Me-render segmen #16/45 (450.00s - 480.00s)...",
+        "[20.22.57] Me-render segmen #17/45 (480.00s - 510.00s)...",
+        "[20.23.31] Me-render segmen #18/45 (510.00s - 540.00s)...",
+        "[20.24.02] Me-render segmen #19/45 (540.00s - 570.00s)...",
+        "[20.24.34] Me-render segmen #20/45 (570.00s - 600.00s)...",
+        "[20.25.08] Me-render segmen #21/45 (600.00s - 630.00s)...",
+        "[20.26.00] Me-render segmen #22/45 (630.00s - 660.00s)...",
+        "[20.27.05] Me-render segmen #23/45 (660.00s - 690.00s)..."
       ],
-      "createdAt": "2026-10-25T23:45:32.895Z",
-      "updatedAt": "2026-10-25T23:48:46.873Z",
+      "createdAt": "2026-10-26T00:13:21.667Z",
+      "updatedAt": "2026-10-26T00:27:05.902Z",
       "transcript": [
         {
           "id": 1,
@@ -20654,8 +20673,8 @@
             "maxWordsPerLine": 4
           },
           "isRendered": true,
-          "renderedUrl": "/storage/clips/proj-mvoh71lr_seg_001.mp4",
-          "downloadUrl": "/api/clips/download/proj-mvoh71lr_seg_001.mp4",
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_001.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_001.mp4",
           "filesizeBytes": 16075980,
           "segmentStatus": "completed"
         },
@@ -20686,8 +20705,8 @@
             "maxWordsPerLine": 4
           },
           "isRendered": true,
-          "renderedUrl": "/storage/clips/proj-mvoh71lr_seg_002.mp4",
-          "downloadUrl": "/api/clips/download/proj-mvoh71lr_seg_002.mp4",
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_002.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_002.mp4",
           "filesizeBytes": 18605952,
           "segmentStatus": "completed"
         },
@@ -20717,8 +20736,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_003.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_003.mp4",
+          "filesizeBytes": 17033796,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-004",
@@ -20746,8 +20768,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_004.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_004.mp4",
+          "filesizeBytes": 24987570,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-005",
@@ -20775,8 +20800,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_005.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_005.mp4",
+          "filesizeBytes": 24281671,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-006",
@@ -20804,8 +20832,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_006.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_006.mp4",
+          "filesizeBytes": 20245338,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-007",
@@ -20833,8 +20864,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_007.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_007.mp4",
+          "filesizeBytes": 29206748,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-008",
@@ -20862,8 +20896,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_008.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_008.mp4",
+          "filesizeBytes": 27986467,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-009",
@@ -20891,8 +20928,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_009.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_009.mp4",
+          "filesizeBytes": 24279347,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-010",
@@ -20920,8 +20960,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_010.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_010.mp4",
+          "filesizeBytes": 24006212,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-011",
@@ -20949,8 +20992,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_011.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_011.mp4",
+          "filesizeBytes": 24348958,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-012",
@@ -20978,8 +21024,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_012.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_012.mp4",
+          "filesizeBytes": 22049827,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-013",
@@ -21007,8 +21056,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_013.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_013.mp4",
+          "filesizeBytes": 27485907,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-014",
@@ -21036,8 +21088,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_014.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_014.mp4",
+          "filesizeBytes": 28108629,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-015",
@@ -21065,8 +21120,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_015.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_015.mp4",
+          "filesizeBytes": 27575666,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-016",
@@ -21094,8 +21152,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_016.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_016.mp4",
+          "filesizeBytes": 23263089,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-017",
@@ -21123,8 +21184,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_017.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_017.mp4",
+          "filesizeBytes": 20023045,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-018",
@@ -21152,8 +21216,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_018.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_018.mp4",
+          "filesizeBytes": 16199229,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-019",
@@ -21181,8 +21248,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_019.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_019.mp4",
+          "filesizeBytes": 29413003,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-020",
@@ -21210,8 +21280,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_020.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_020.mp4",
+          "filesizeBytes": 21096823,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-021",
@@ -21239,8 +21312,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_021.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_021.mp4",
+          "filesizeBytes": 26456744,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-022",
@@ -21268,8 +21344,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_022.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_022.mp4",
+          "filesizeBytes": 28981761,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-023",
@@ -21939,11 +22018,11 @@
           "segmentStatus": "pending"
         }
       ],
-      "stageStartedAt": "2026-10-25T23:48:32.217Z",
+      "stageStartedAt": "2026-10-26T00:27:05.902Z",
       "transcriptCached": true,
       "estimatedSegmentCount": 45,
       "manifest": {
-        "job_id": "proj-mvoh71lr",
+        "job_id": "proj-mvoi6t8j",
         "split_mode": "auto_split",
         "source_duration": 1349.54,
         "target_segment_duration": 30,
@@ -21956,9 +22035,9 @@
             "start_time": 0,
             "end_time": 30,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_001.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_001.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_001.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_001.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_001.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_001.mp4",
             "status": "completed",
             "filesize_bytes": 16075980
           },
@@ -21967,9 +22046,9 @@
             "start_time": 30,
             "end_time": 60,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_002.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_002.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_002.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_002.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_002.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_002.mp4",
             "status": "completed",
             "filesize_bytes": 18605952
           },
@@ -21978,209 +22057,229 @@
             "start_time": 60,
             "end_time": 90,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_003.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_003.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_003.mp4",
-            "status": "pending"
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_003.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_003.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_003.mp4",
+            "status": "completed",
+            "filesize_bytes": 17033796
           },
           {
             "index": 4,
             "start_time": 90,
             "end_time": 120,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_004.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_004.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_004.mp4",
-            "status": "pending"
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_004.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_004.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_004.mp4",
+            "status": "completed",
+            "filesize_bytes": 24987570
           },
           {
             "index": 5,
             "start_time": 120,
             "end_time": 150,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_005.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_005.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_005.mp4",
-            "status": "pending"
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_005.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_005.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_005.mp4",
+            "status": "completed",
+            "filesize_bytes": 24281671
           },
           {
             "index": 6,
             "start_time": 150,
             "end_time": 180,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_006.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_006.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_006.mp4",
-            "status": "pending"
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_006.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_006.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_006.mp4",
+            "status": "completed",
+            "filesize_bytes": 20245338
           },
           {
             "index": 7,
             "start_time": 180,
             "end_time": 210,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_007.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_007.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_007.mp4",
-            "status": "pending"
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_007.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_007.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_007.mp4",
+            "status": "completed",
+            "filesize_bytes": 29206748
           },
           {
             "index": 8,
             "start_time": 210,
             "end_time": 240,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_008.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_008.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_008.mp4",
-            "status": "pending"
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_008.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_008.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_008.mp4",
+            "status": "completed",
+            "filesize_bytes": 27986467
           },
           {
             "index": 9,
             "start_time": 240,
             "end_time": 270,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_009.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_009.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_009.mp4",
-            "status": "pending"
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_009.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_009.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_009.mp4",
+            "status": "completed",
+            "filesize_bytes": 24279347
           },
           {
             "index": 10,
             "start_time": 270,
             "end_time": 300,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_010.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_010.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_010.mp4",
-            "status": "pending"
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_010.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_010.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_010.mp4",
+            "status": "completed",
+            "filesize_bytes": 24006212
           },
           {
             "index": 11,
             "start_time": 300,
             "end_time": 330,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_011.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_011.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_011.mp4",
-            "status": "pending"
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_011.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_011.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_011.mp4",
+            "status": "completed",
+            "filesize_bytes": 24348958
           },
           {
             "index": 12,
             "start_time": 330,
             "end_time": 360,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_012.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_012.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_012.mp4",
-            "status": "pending"
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_012.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_012.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_012.mp4",
+            "status": "completed",
+            "filesize_bytes": 22049827
           },
           {
             "index": 13,
             "start_time": 360,
             "end_time": 390,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_013.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_013.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_013.mp4",
-            "status": "pending"
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_013.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_013.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_013.mp4",
+            "status": "completed",
+            "filesize_bytes": 27485907
           },
           {
             "index": 14,
             "start_time": 390,
             "end_time": 420,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_014.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_014.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_014.mp4",
-            "status": "pending"
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_014.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_014.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_014.mp4",
+            "status": "completed",
+            "filesize_bytes": 28108629
           },
           {
             "index": 15,
             "start_time": 420,
             "end_time": 450,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_015.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_015.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_015.mp4",
-            "status": "pending"
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_015.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_015.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_015.mp4",
+            "status": "completed",
+            "filesize_bytes": 27575666
           },
           {
             "index": 16,
             "start_time": 450,
             "end_time": 480,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_016.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_016.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_016.mp4",
-            "status": "pending"
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_016.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_016.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_016.mp4",
+            "status": "completed",
+            "filesize_bytes": 23263089
           },
           {
             "index": 17,
             "start_time": 480,
             "end_time": 510,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_017.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_017.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_017.mp4",
-            "status": "pending"
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_017.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_017.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_017.mp4",
+            "status": "completed",
+            "filesize_bytes": 20023045
           },
           {
             "index": 18,
             "start_time": 510,
             "end_time": 540,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_018.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_018.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_018.mp4",
-            "status": "pending"
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_018.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_018.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_018.mp4",
+            "status": "completed",
+            "filesize_bytes": 16199229
           },
           {
             "index": 19,
             "start_time": 540,
             "end_time": 570,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_019.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_019.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_019.mp4",
-            "status": "pending"
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_019.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_019.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_019.mp4",
+            "status": "completed",
+            "filesize_bytes": 29413003
           },
           {
             "index": 20,
             "start_time": 570,
             "end_time": 600,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_020.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_020.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_020.mp4",
-            "status": "pending"
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_020.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_020.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_020.mp4",
+            "status": "completed",
+            "filesize_bytes": 21096823
           },
           {
             "index": 21,
             "start_time": 600,
             "end_time": 630,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_021.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_021.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_021.mp4",
-            "status": "pending"
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_021.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_021.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_021.mp4",
+            "status": "completed",
+            "filesize_bytes": 26456744
           },
           {
             "index": 22,
             "start_time": 630,
             "end_time": 660,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_022.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_022.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_022.mp4",
-            "status": "pending"
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_022.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_022.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_022.mp4",
+            "status": "completed",
+            "filesize_bytes": 28981761
           },
           {
             "index": 23,
             "start_time": 660,
             "end_time": 690,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_023.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_023.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_023.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_023.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_023.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_023.mp4",
             "status": "pending"
           },
           {
@@ -22188,9 +22287,9 @@
             "start_time": 690,
             "end_time": 720,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_024.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_024.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_024.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_024.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_024.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_024.mp4",
             "status": "pending"
           },
           {
@@ -22198,9 +22297,9 @@
             "start_time": 720,
             "end_time": 750,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_025.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_025.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_025.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_025.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_025.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_025.mp4",
             "status": "pending"
           },
           {
@@ -22208,9 +22307,9 @@
             "start_time": 750,
             "end_time": 780,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_026.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_026.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_026.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_026.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_026.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_026.mp4",
             "status": "pending"
           },
           {
@@ -22218,9 +22317,9 @@
             "start_time": 780,
             "end_time": 810,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_027.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_027.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_027.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_027.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_027.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_027.mp4",
             "status": "pending"
           },
           {
@@ -22228,9 +22327,9 @@
             "start_time": 810,
             "end_time": 840,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_028.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_028.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_028.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_028.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_028.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_028.mp4",
             "status": "pending"
           },
           {
@@ -22238,9 +22337,9 @@
             "start_time": 840,
             "end_time": 870,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_029.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_029.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_029.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_029.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_029.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_029.mp4",
             "status": "pending"
           },
           {
@@ -22248,9 +22347,9 @@
             "start_time": 870,
             "end_time": 900,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_030.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_030.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_030.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_030.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_030.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_030.mp4",
             "status": "pending"
           },
           {
@@ -22258,9 +22357,9 @@
             "start_time": 900,
             "end_time": 930,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_031.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_031.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_031.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_031.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_031.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_031.mp4",
             "status": "pending"
           },
           {
@@ -22268,9 +22367,9 @@
             "start_time": 930,
             "end_time": 960,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_032.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_032.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_032.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_032.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_032.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_032.mp4",
             "status": "pending"
           },
           {
@@ -22278,9 +22377,9 @@
             "start_time": 960,
             "end_time": 990,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_033.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_033.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_033.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_033.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_033.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_033.mp4",
             "status": "pending"
           },
           {
@@ -22288,9 +22387,9 @@
             "start_time": 990,
             "end_time": 1020,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_034.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_034.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_034.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_034.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_034.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_034.mp4",
             "status": "pending"
           },
           {
@@ -22298,9 +22397,9 @@
             "start_time": 1020,
             "end_time": 1050,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_035.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_035.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_035.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_035.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_035.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_035.mp4",
             "status": "pending"
           },
           {
@@ -22308,9 +22407,9 @@
             "start_time": 1050,
             "end_time": 1080,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_036.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_036.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_036.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_036.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_036.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_036.mp4",
             "status": "pending"
           },
           {
@@ -22318,9 +22417,9 @@
             "start_time": 1080,
             "end_time": 1110,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_037.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_037.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_037.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_037.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_037.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_037.mp4",
             "status": "pending"
           },
           {
@@ -22328,9 +22427,9 @@
             "start_time": 1110,
             "end_time": 1140,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_038.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_038.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_038.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_038.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_038.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_038.mp4",
             "status": "pending"
           },
           {
@@ -22338,9 +22437,9 @@
             "start_time": 1140,
             "end_time": 1170,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_039.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_039.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_039.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_039.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_039.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_039.mp4",
             "status": "pending"
           },
           {
@@ -22348,9 +22447,9 @@
             "start_time": 1170,
             "end_time": 1200,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_040.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_040.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_040.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_040.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_040.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_040.mp4",
             "status": "pending"
           },
           {
@@ -22358,9 +22457,9 @@
             "start_time": 1200,
             "end_time": 1230,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_041.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_041.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_041.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_041.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_041.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_041.mp4",
             "status": "pending"
           },
           {
@@ -22368,9 +22467,9 @@
             "start_time": 1230,
             "end_time": 1260,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_042.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_042.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_042.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_042.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_042.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_042.mp4",
             "status": "pending"
           },
           {
@@ -22378,9 +22477,9 @@
             "start_time": 1260,
             "end_time": 1290,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_043.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_043.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_043.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_043.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_043.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_043.mp4",
             "status": "pending"
           },
           {
@@ -22388,9 +22487,9 @@
             "start_time": 1290,
             "end_time": 1320,
             "duration": 30,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_044.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_044.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_044.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_044.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_044.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_044.mp4",
             "status": "pending"
           },
           {
@@ -22398,15 +22497,14 @@
             "start_time": 1320,
             "end_time": 1349.54,
             "duration": 29.54,
-            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoh71lr_seg_045.mp4",
-            "rendered_url": "/storage/clips/proj-mvoh71lr_seg_045.mp4",
-            "download_url": "/api/clips/download/proj-mvoh71lr_seg_045.mp4",
+            "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_045.mp4",
+            "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_045.mp4",
+            "download_url": "/api/clips/download/proj-mvoi6t8j_seg_045.mp4",
             "status": "pending"
           }
         ]
       },
-      "activeClipId": "seg-001",
-      "errorMessage": "Proses pemrosesan terhenti saat worker dimulai ulang. Klik \"Coba Lagi\" untuk melanjutkan tanpa mengulang segmen yang sudah selesai."
+      "activeClipId": "seg-001"
     }
   ],
   "settings": {

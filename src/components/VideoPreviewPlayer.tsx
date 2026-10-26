@@ -494,8 +494,8 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
             }}
             className="w-full h-full object-contain"
           >
-            {activeWebmUrl && <source src={activeWebmUrl} type="video/webm" />}
             {activeVideoUrl && <source src={activeVideoUrl} type="video/mp4" />}
+            {activeWebmUrl && <source src={activeWebmUrl} type="video/webm" />}
           </video>
         ) : (
           <canvas
