@@ -91,44 +91,79 @@ function getFileSessionKey(file: File, chunkSizeBytes: number): string {
   return `klipin_upload_v2_${file.name}_${file.size}_${file.lastModified}_${chunkSizeBytes}`;
 }
 
+async function parseJsonResponse<T>(
+  res: Response,
+  defaultErrorMessage = 'Permintaan gagal'
+): Promise<T> {
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    if (
+      contentType.includes('text/html') ||
+      res.status === 404 ||
+      res.status === 502 ||
+      res.status === 503
+    ) {
+      throw new Error(
+        `Backend server belum terhubung atau sedang offline (menerima respons HTML / status ${res.status}). Pastikan backend server aktif.`
+      );
+    }
+    throw new Error(`Respons server bukan format JSON yang valid (${contentType || 'tipe kosong'})`);
+  }
+
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || `${defaultErrorMessage} (${res.status})`);
+  }
+
+  try {
+    return await res.json();
+  } catch {
+    throw new Error('Gagal memproses data JSON dari server.');
+  }
+}
+
 export class ApiClient {
   private baseUrl: string;
 
   constructor(baseUrl = '') {
-    this.baseUrl = baseUrl;
+    const envUrl = typeof import.meta !== 'undefined' ? (import.meta as any).env?.VITE_API_URL : '';
+    const storedUrl = typeof window !== 'undefined' ? localStorage.getItem('klipin_backend_url') : '';
+    this.baseUrl = (baseUrl || storedUrl || envUrl || '').replace(/\/+$/, '');
+  }
+
+  setBaseUrl(url: string) {
+    this.baseUrl = (url || '').replace(/\/+$/, '');
+    if (typeof window !== 'undefined') {
+      if (this.baseUrl) {
+        localStorage.setItem('klipin_backend_url', this.baseUrl);
+      } else {
+        localStorage.removeItem('klipin_backend_url');
+      }
+    }
+  }
+
+  getBaseUrl(): string {
+    return this.baseUrl;
   }
 
   async checkBackendHealth(): Promise<BackendHealth> {
     const res = await fetch(`${this.baseUrl}/api/backend-health`);
-    if (!res.ok) {
-      throw new Error(`Gagal memeriksa status backend (${res.status})`);
-    }
-    return res.json();
+    return parseJsonResponse<BackendHealth>(res, 'Gagal memeriksa status backend');
   }
 
   async getStorageStatus(): Promise<StorageConfigInfo> {
     const res = await fetch(`${this.baseUrl}/api/storage/status`);
-    if (!res.ok) {
-      throw new Error(`Gagal memuat status penyimpanan (${res.status})`);
-    }
-    return res.json();
+    return parseJsonResponse<StorageConfigInfo>(res, 'Gagal memuat status penyimpanan');
   }
 
   async listProjects(): Promise<Project[]> {
     const res = await fetch(`${this.baseUrl}/api/projects`);
-    if (!res.ok) {
-      throw new Error('Gagal memuat daftar proyek');
-    }
-    return res.json();
+    return parseJsonResponse<Project[]>(res, 'Gagal memuat daftar proyek');
   }
 
   async getProject(projectId: string): Promise<Project> {
     const res = await fetch(`${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}`);
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ error: 'Proyek tidak ditemukan' }));
-      throw new Error(err.error || 'Gagal memuat proyek');
-    }
-    return res.json();
+    return parseJsonResponse<Project>(res, 'Gagal memuat proyek');
   }
 
   async planAutoSplit(params: {
@@ -796,10 +831,7 @@ export class ApiClient {
 
   async getSettings(): Promise<AppSettings> {
     const res = await fetch(`${this.baseUrl}/api/settings`);
-    if (!res.ok) {
-      throw new Error('Gagal memuat pengaturan');
-    }
-    return res.json();
+    return parseJsonResponse<AppSettings>(res, 'Gagal memuat pengaturan');
   }
 
   async updateSettings(settings: Partial<AppSettings>): Promise<AppSettings> {
@@ -808,10 +840,7 @@ export class ApiClient {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(settings),
     });
-    if (!res.ok) {
-      throw new Error('Gagal menyimpan pengaturan');
-    }
-    return res.json();
+    return parseJsonResponse<AppSettings>(res, 'Gagal menyimpan pengaturan');
   }
 
   async cleanupTempFiles(

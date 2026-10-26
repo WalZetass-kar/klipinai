@@ -166,7 +166,12 @@ export default function App() {
       });
       setActiveProjectId((id) => id || serverProjects[0]?.id || '');
     } catch (error) {
-      setProjectsError(error instanceof Error ? error.message : 'Gagal memuat daftar proyek.');
+      // Graceful fallback for Vercel / standalone frontend mode:
+      // If server is not reachable, load DEMO_PROJECTS so dashboard displays rich sample projects
+      setProjects((prev) => (prev.length > 0 ? prev : DEMO_PROJECTS));
+      setActiveProjectId((id) => id || DEMO_PROJECTS[0]?.id || '');
+      const errMsg = error instanceof Error ? error.message : 'Gagal memuat daftar proyek.';
+      setProjectsError(errMsg);
     } finally {
       isPollingRef.current = false;
       if (!background) setProjectsLoading(false);
@@ -176,9 +181,14 @@ export default function App() {
   const fetchSettings = useCallback(async () => {
     setSettingsLoading(true);
     setSettingsError(null);
-    try { setSettings(await api.getSettings()); }
-    catch (error) { setSettingsError(error instanceof Error ? error.message : 'Gagal memuat pengaturan.'); }
-    finally { setSettingsLoading(false); }
+    try {
+      setSettings(await api.getSettings());
+    } catch (error) {
+      setSettings(DEFAULT_SETTINGS);
+      setSettingsError(error instanceof Error ? error.message : 'Gagal memuat pengaturan.');
+    } finally {
+      setSettingsLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -459,9 +469,36 @@ export default function App() {
 
       <main id="main-content" tabIndex={-1} className="flex-1 min-w-0">
         {projectsError && (
-          <div role="alert" className="max-w-6xl mx-auto m-4 p-3 bg-red-950/40 border border-red-800 rounded text-sm text-red-200">
-            {projectsError} Data yang tampil mungkin belum terbaru.
-            <button type="button" onClick={() => void fetchAllProjects()} disabled={projectsLoading} className="ml-3 underline">Coba lagi</button>
+          <div
+            role="alert"
+            className="max-w-6xl mx-auto m-4 p-3.5 bg-neutral-900/90 border border-amber-500/40 rounded-xl text-xs font-mono text-neutral-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg backdrop-blur"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0 animate-pulse" />
+              <span className="leading-relaxed">
+                {projectsError.includes('Backend server belum terhubung') ||
+                projectsError.includes('HTML')
+                  ? 'Mode Sampel Demo Aktif: Backend server belum terhubung ke domain ini. Anda dapat mencoba seluruh fitur Studio menggunakan data demo.'
+                  : `${projectsError} Data yang tampil mungkin belum terbaru.`}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+              <button
+                type="button"
+                onClick={() => void fetchAllProjects()}
+                disabled={projectsLoading}
+                className="px-2.5 py-1 text-xs bg-neutral-800 hover:bg-neutral-700 text-lime-400 font-semibold rounded cursor-pointer transition-colors"
+              >
+                Coba Lagi
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('settings')}
+                className="px-2.5 py-1 text-xs bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded cursor-pointer transition-colors"
+              >
+                Pengaturan
+              </button>
+            </div>
           </div>
         )}
         <AnimatePresence mode="wait">
