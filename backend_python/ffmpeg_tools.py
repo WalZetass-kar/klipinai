@@ -254,6 +254,9 @@ def create_ass_subtitles(
     hook_line3: Optional[str] = None,
     hook_default: Optional[str] = None,
     hook_duration: float = 4.5,
+    watermark_text: Optional[str] = None,
+    watermark_position: str = "bottom-right",
+    watermark_opacity: float = 0.8,
 ) -> str:
     """
     Generate an Advanced SubStation Alpha (.ass) file synchronized to a clip's
@@ -288,6 +291,16 @@ def create_ass_subtitles(
     l2_margin = pos_v
     l3_margin = max(40, pos_v - int(60 * hook_scale))
 
+    wm_align = 3
+    if watermark_position == "bottom-left":
+        wm_align = 1
+    elif watermark_position == "top-left":
+        wm_align = 7
+    elif watermark_position == "top-right":
+        wm_align = 9
+
+    alpha_hex = format(int(round((1.0 - max(0.1, min(1.0, float(watermark_opacity or 0.8)))) * 255)), "02X")
+
     header = f"""[Script Info]
 Title: Klipin AI Synchronized Subtitles with Hook Overlay
 ScriptType: v4.00+
@@ -303,12 +316,19 @@ Style: HookL1,{font_name},{int(42 * hook_scale)},&H00FFFFFF,&H00FFFFFF,&H0000000
 Style: HookL2,{font_name},{int(68 * hook_scale)},{hook_color_bgr},{hook_color_bgr},&H00000000,&H90000000,-1,0,0,0,100,100,2,0,1,5,3,2,40,40,{l2_margin},1
 Style: HookL3,{font_name},{int(42 * hook_scale)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,3,2,2,40,40,{l3_margin},1
 Style: HookDefault,{font_name},{int(48 * hook_scale)},&H00000000,&H00000000,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,1,0,3,4,0,2,40,40,{pos_v},1
+Style: Watermark,{font_name},32,&H{alpha_hex}FFFFFF,&H{alpha_hex}FFFFFF,&H80000000,&H90000000,1,0,0,0,100,100,0,0,1,2,2,{wm_align},48,48,48,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
 
     events: List[str] = []
+
+    # Render anti-copas watermark across the entire clip duration
+    if watermark_text and watermark_text.strip():
+        eff_clip_dur = clip_duration if clip_duration is not None else 3600.0
+        wm_end_str = format_ass_time(eff_clip_dur)
+        events.append(f"Dialogue: 2,0:00:00.00,{wm_end_str},Watermark,,0,0,0,,{_sanitize_ass_token(watermark_text)}")
 
     # Render prominent Hook Graphic Overlay during the opening seconds
     if hook_style:

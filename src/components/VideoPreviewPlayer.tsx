@@ -48,6 +48,11 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
   const [previewMode, setPreviewMode] = useState<'rendered' | 'live'>(
     isRendered && renderedClipUrl && !isDemo ? 'rendered' : 'live'
   );
+  const [hoverScrub, setHoverScrub] = useState<{
+    percent: number;
+    time: number;
+    spokenText?: string;
+  } | null>(null);
   const animRef = useRef<number | null>(null);
   const lastTickRef = useRef<number>(performance.now());
 
@@ -663,11 +668,50 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
       </div>
 
       {/* Transport Controls */}
-      <div className="w-full max-w-[380px] mt-3 bg-neutral-900 border border-neutral-800 rounded-md p-2.5">
+      <div className="w-full max-w-[380px] mt-3 bg-neutral-900 border border-neutral-800 rounded-md p-2.5 relative">
+        {/* Floating Hover Thumbnail / Seeker Preview */}
+        {hoverScrub && (
+          <div
+            style={{
+              left: `${Math.max(14, Math.min(86, hoverScrub.percent))}%`,
+            }}
+            className="absolute -top-20 -translate-x-1/2 z-30 pointer-events-none flex flex-col items-center select-none"
+          >
+            <div className="w-36 bg-neutral-950/95 border border-lime-400/60 rounded-xl shadow-2xl p-2 flex flex-col justify-between backdrop-blur-md">
+              <div className="flex items-center justify-between text-[10px] font-mono border-b border-neutral-800/80 pb-1 mb-1">
+                <span className="text-lime-400 font-bold">{formatTimecode(hoverScrub.time)}</span>
+                <span className="text-neutral-500 font-semibold">{aspectRatio}</span>
+              </div>
+              <p className="text-[10px] text-neutral-200 line-clamp-2 leading-tight font-medium text-center">
+                {hoverScrub.spokenText || clipTitle}
+              </p>
+              <div className="w-full bg-neutral-800 h-1 rounded-full overflow-hidden mt-1.5">
+                <div
+                  style={{ width: `${hoverScrub.percent}%` }}
+                  className="h-full bg-lime-400"
+                />
+              </div>
+            </div>
+            <div className="w-2 h-2 bg-neutral-950 border-r border-b border-lime-400/60 rotate-45 -mt-1" />
+          </div>
+        )}
+
         {/* Scrubbing Bar */}
         <button
           type="button"
           aria-label="Geser posisi video"
+          onMouseMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            const target = startTime + ratio * (endTime - startTime);
+            const spoken = transcript.find((s) => target >= s.start && target <= s.end);
+            setHoverScrub({
+              percent: ratio * 100,
+              time: target,
+              spokenText: spoken?.text || clipTitle,
+            });
+          }}
+          onMouseLeave={() => setHoverScrub(null)}
           onClick={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
             const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
@@ -679,7 +723,7 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
                 : target;
             }
           }}
-          className="w-full h-3 bg-neutral-800 rounded-sm overflow-hidden cursor-pointer mb-2.5 relative"
+          className="w-full h-3 bg-neutral-800 rounded-sm overflow-hidden cursor-pointer mb-2.5 relative group"
         >
           <div
             style={{ width: `${clipProgress}%` }}

@@ -17,9 +17,16 @@ import {
   Play,
   XCircle,
   Gauge,
+  Music,
+  Volume2,
+  Video,
+  Radio,
 } from 'lucide-react';
 import {
   AspectRatio,
+  AudioMixConfig,
+  BgMusicTrack,
+  BRollConfig,
   CropMode,
   HookConfig,
   PageRoute,
@@ -196,6 +203,16 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
     text: '',
     position: 'bottom-right',
     opacity: 0.8,
+  });
+  const [audioMix, setAudioMix] = useState<AudioMixConfig>({
+    bgMusic: 'none',
+    bgMusicVolume: 0.25,
+    audioDucking: true,
+    soundFx: false,
+  });
+  const [brollConfig, setBrollConfig] = useState<BRollConfig>({
+    enabled: false,
+    frequency: 'medium',
   });
   const [normalizeAudio, setNormalizeAudio] = useState<boolean>(true);
   const [autoRenderAllClips, setAutoRenderAllClips] = useState<boolean>(true);
@@ -506,6 +523,8 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
       cropMode,
       hookConfig,
       watermark: watermark.enabled && watermark.text?.trim() ? watermark : undefined,
+      audioMix: audioMix.bgMusic && audioMix.bgMusic !== 'none' ? audioMix : undefined,
+      brollConfig: brollConfig.enabled ? brollConfig : undefined,
       normalizeAudio,
       autoRenderAllClips,
     };
@@ -1514,6 +1533,134 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                         className="w-full accent-lime-400 cursor-pointer"
                       />
                     </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Background Music & Audio Ducking */}
+              <div className="p-5 bg-neutral-950/80 border border-neutral-800/80 rounded-2xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="text-xs font-bold text-white tracking-wide uppercase flex items-center gap-2">
+                      <Music className="w-3.5 h-3.5 text-lime-400" />
+                      <span>Musik Latar &amp; Smart Audio Ducking</span>
+                    </h4>
+                    <p className="text-[11px] text-neutral-400">
+                      Pilih musik latar royalty-free. Fitur sidechain ducking akan otomatis menurunkan volume saat suara vokal aktif.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {[
+                    { id: 'none', label: 'Tanpa Musik', desc: 'Audio Vokal Murni' },
+                    { id: 'lofi_chill', label: 'Lo-Fi Chill', desc: 'Santai, Tips & Trik' },
+                    { id: 'tech_upbeat', label: 'Tech Upbeat', desc: 'Modern & Enerjik' },
+                    { id: 'cinematic_ambient', label: 'Cinematic', desc: 'Narasi & Cerita Epik' },
+                  ].map((track) => {
+                    const isSel = (audioMix.bgMusic || 'none') === track.id;
+                    return (
+                      <button
+                        key={track.id}
+                        type="button"
+                        onClick={() =>
+                          setAudioMix({ ...audioMix, bgMusic: track.id as BgMusicTrack })
+                        }
+                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                          isSel
+                            ? 'bg-neutral-900 border-lime-400 text-lime-400 font-semibold ring-1 ring-lime-400/20'
+                            : 'bg-neutral-950/60 border-neutral-800/80 text-neutral-400 hover:text-white'
+                        }`}
+                      >
+                        <div className="text-xs font-bold truncate">{track.label}</div>
+                        <div className="text-[10px] text-neutral-500 mt-1 truncate">{track.desc}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {audioMix.bgMusic && audioMix.bgMusic !== 'none' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-neutral-800/80">
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-[11px] font-semibold text-neutral-300">
+                        <span>Volume Musik ({Math.round((audioMix.bgMusicVolume ?? 0.25) * 100)}%)</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.05}
+                        max={0.8}
+                        step={0.05}
+                        value={audioMix.bgMusicVolume ?? 0.25}
+                        onChange={(e) =>
+                          setAudioMix({ ...audioMix, bgMusicVolume: Number(e.target.value) })
+                        }
+                        className="w-full accent-lime-400 cursor-pointer"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between p-3 bg-neutral-900/60 rounded-xl border border-neutral-800">
+                      <div>
+                        <div className="text-xs font-semibold text-neutral-200">Sidechain Ducking</div>
+                        <div className="text-[10px] text-neutral-400">-18dB otomatis saat vokal bicara</div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={audioMix.audioDucking ?? true}
+                        onChange={(e) =>
+                          setAudioMix({ ...audioMix, audioDucking: e.target.checked })
+                        }
+                        className="accent-lime-400 w-4 h-4 rounded cursor-pointer"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Auto B-Roll Cutaway Overlay */}
+              <div className="p-5 bg-neutral-950/80 border border-neutral-800/80 rounded-2xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="text-xs font-bold text-white tracking-wide uppercase flex items-center gap-2">
+                      <Video className="w-3.5 h-3.5 text-lime-400" />
+                      <span>Auto B-Roll Cutaway Overlay</span>
+                    </h4>
+                    <p className="text-[11px] text-neutral-400">
+                      Sisipkan footage pendukung (cutaway 2.5s) secara dinamis agar video klip tetap interaktif.
+                    </p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={brollConfig.enabled}
+                      onChange={(e) => setBrollConfig({ ...brollConfig, enabled: e.target.checked })}
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-neutral-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-lime-400"></div>
+                  </label>
+                </div>
+
+                {brollConfig.enabled && (
+                  <div className="grid grid-cols-3 gap-2.5 pt-3 border-t border-neutral-800/80">
+                    {[
+                      { id: 'low', label: 'Minimal', desc: '1 cutaway' },
+                      { id: 'medium', label: 'Seimbang', desc: 'Tiap 10-15s' },
+                      { id: 'high', label: 'Dinamis', desc: 'Tiap 5-8s' },
+                    ].map((freq) => (
+                      <button
+                        key={freq.id}
+                        type="button"
+                        onClick={() =>
+                          setBrollConfig({ ...brollConfig, frequency: freq.id as any })
+                        }
+                        className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                          (brollConfig.frequency || 'medium') === freq.id
+                            ? 'bg-neutral-900 border-lime-400 text-lime-400 font-semibold'
+                            : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:text-white'
+                        }`}
+                      >
+                        <div className="text-xs font-semibold">{freq.label}</div>
+                        <div className="text-[10px] text-neutral-500">{freq.desc}</div>
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>

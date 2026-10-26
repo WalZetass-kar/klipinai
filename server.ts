@@ -1482,6 +1482,7 @@ async function generateSynchronizedAss(
     hookConfig?: any;
     hook3Lines?: any;
     hookDefault?: string;
+    watermark?: WatermarkConfig;
   }
 ): Promise<string> {
   const payloadPath = `${params.outputAssPath}.${Date.now()}.json`;
@@ -1499,6 +1500,7 @@ segs = [SubtitleSegment(**s) for s in data["segments"]]
 st = data["style"]
 hk = data.get("hookConfig") or {}
 h3 = data.get("hook3Lines") or {}
+wm = data.get("watermark") or {}
 
 create_ass_subtitles(
     subtitles=segs,
@@ -1521,6 +1523,9 @@ create_ass_subtitles(
     hook_line2=h3.get("line2"),
     hook_line3=h3.get("line3"),
     hook_default=data.get("hookDefault"),
+    watermark_text=wm.get("text") if wm.get("enabled") else None,
+    watermark_position=wm.get("position", "bottom-right"),
+    watermark_opacity=float(wm.get("opacity", 0.8)),
 )
 `;
   try {
@@ -1840,6 +1845,8 @@ async function renderClipWithFfmpeg(
     cropMode?: string;
     watermark?: WatermarkConfig;
     normalizeAudio?: boolean;
+    audioMix?: AudioMixConfig;
+    brollConfig?: BRollConfig;
     skipWebm?: boolean;
   }
 ): Promise<void> {
@@ -1854,6 +1861,8 @@ async function renderClipWithFfmpeg(
     cropMode,
     watermark,
     normalizeAudio = true,
+    audioMix,
+    brollConfig,
     skipWebm = false,
   } = params;
   const duration = Math.max(0.5, Number((endTime - startTime).toFixed(3)));
@@ -1911,23 +1920,22 @@ async function renderClipWithFfmpeg(
         '[0:v]scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:black[vbase]';
     }
 
-    let mapV = '[vbase]';
-    if (assSubtitlePath && fs.existsSync(assSubtitlePath)) {
-      const escapedAss = assSubtitlePath.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
-      vfFilter += `;[vbase]ass='${escapedAss}'[vfinal]`;
-      mapV = '[vfinal]';
-    }
+    // Check for optional BGM audio input
+    let bgmIndex = -1;
+    const bgmTrack = audioMix?.bgMusic;
+    const bgmPath =
+      bgmTrack && bgmTrack !== 'none'
+        ? path.join(__dirname, 'storage', 'audio', `${bgmTrack}.mp3`)
+        : null;
 
-    if (watermark?.enabled && watermark?.text) {
-      const wmText = watermark.text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/:/g, '\\:');
-      const pos = watermark.position || 'bottom-right';
-      let xy = 'x=w-tw-24:y=h-th-24';
-      if (pos === 'top-left') xy = 'x=24:y=24';
-      else if (pos === 'top-right') xy = 'x=w-tw-24:y=24';
-      else if (pos === 'bottom-left') xy = 'x=24:y=h-th-24';
-      const op = watermark.opacity || 0.8;
-      vfFilter += `;${mapV}drawtext=text='${wmText}':fontsize=18:fontcolor=white@${op}:shadowcolor=black@0.7:shadowx=2:shadowy=2:${xy}[vwm]`;
-      mapV = '[vwm]';
+    // Check for optional B-Roll cutaway visual input
+    let brollIndex = -1;
+    let brollPath: string | null = null;
+    if (brollConfig?.enabled) {
+      const candidateBroll = path.join(__dirname, 'storage', 'broll', 'broll_tech.mp4');
+      if (fs.existsSync(candidateBroll)) {
+        brollPath = candidateBroll;
+      }
     }
 
     const ffmpegArgs = [
@@ -1938,12 +1946,59 @@ async function renderClipWithFfmpeg(
       String(duration),
       '-i',
       sourcePath,
+    ];
+
+    let currentInputIdx = 1;
+    if (bgmPath && fs.existsSync(bgmPath)) {
+      ffmpegArgs.push('-stream_loop', '-1', '-i', bgmPath);
+      bgmIndex = currentInputIdx++;
+    }
+    if (brollPath && fs.existsSync(brollPath)) {
+      ffmpegArgs.push('-stream_loop', '-1', '-i', brollPath);
+      brollIndex = currentInputIdx++;
+    }
+
+    let mapV = '[vbase]';
+    // Overlay B-roll if active
+    if (brollIndex !== -1 && duration >= 6) {
+      const brollStart = Math.min(3, duration * 0.2);
+      const brollEnd = Math.min(brollStart + 2.5, duration - 1);
+      vfFilter += `;[${brollIndex}:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,format=yuv420p[broll_scaled];${mapV}[broll_scaled]overlay=0:0:enable='between(t,${brollStart.toFixed(1)},${brollEnd.toFixed(1)})'[vbroll]`;
+      mapV = '[vbroll]';
+    }
+
+    if (assSubtitlePath && fs.existsSync(assSubtitlePath)) {
+      const escapedAss = assSubtitlePath.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
+      vfFilter += `;${mapV}ass='${escapedAss}'[vfinal]`;
+      mapV = '[vfinal]';
+    }
+
+    let mapA = '0:a:0?';
+    if (bgmIndex !== -1) {
+      const ducking = audioMix?.audioDucking !== false;
+      const vol = audioMix?.bgMusicVolume || 0.18;
+      let afFilter = '';
+      if (ducking) {
+        afFilter = `[${bgmIndex}:a]volume=${vol}[bgm_in];[bgm_in][0:a]sidechaincompress=threshold=0.06:ratio=5:attack=15:release=250[bgm_ducked];[0:a][bgm_ducked]amix=inputs=2:duration=first[amixed]`;
+      } else {
+        afFilter = `[${bgmIndex}:a]volume=${vol}[bgm_in];[0:a][bgm_in]amix=inputs=2:duration=first[amixed]`;
+      }
+      if (normalizeAudio) {
+        afFilter += `;[amixed]loudnorm=I=-16:TP=-1.5:LRA=11[afinal]`;
+        mapA = '[afinal]';
+      } else {
+        mapA = '[amixed]';
+      }
+      vfFilter += ';' + afFilter;
+    }
+
+    ffmpegArgs.push(
       '-filter_complex',
       vfFilter,
       '-map',
       mapV,
       '-map',
-      '0:a:0?',
+      mapA,
       '-sn',
       '-dn',
       '-map_chapters',
@@ -1959,10 +2014,10 @@ async function renderClipWithFfmpeg(
       '-c:a',
       'aac',
       '-b:a',
-      '128k',
-    ];
+      '128k'
+    );
 
-    if (normalizeAudio) {
+    if (normalizeAudio && bgmIndex === -1) {
       ffmpegArgs.push('-af', 'loudnorm=I=-16:TP=-1.5:LRA=11');
     }
 
@@ -2588,6 +2643,7 @@ async function executeVideoPipeline(projectId: string, sourceFilepath: string) {
         hookConfig: proj.hookConfig,
         hook3Lines: currentClip.hook3Lines,
         hookDefault: currentClip.hookDefault || currentClip.titleId,
+        watermark: currentClip.watermark || proj.watermark,
       });
 
       await renderClipWithFfmpeg(projectId, {
@@ -2600,6 +2656,8 @@ async function executeVideoPipeline(projectId: string, sourceFilepath: string) {
         cropMode: proj.cropMode,
         watermark: currentClip.watermark || proj.watermark,
         normalizeAudio: proj.normalizeAudio !== false,
+        audioMix: currentClip.audioMix || proj.audioMix,
+        brollConfig: currentClip.brollConfig || proj.brollConfig,
       });
 
       if (fs.existsSync(clipOutPath)) {
@@ -3028,6 +3086,32 @@ export async function createAppServer(attachVite = true) {
       } catch {}
     }
 
+    let audioMix: AudioMixConfig | undefined = undefined;
+    if (body?.audioMix) {
+      try {
+        const am = typeof body.audioMix === 'string' ? JSON.parse(body.audioMix) : body.audioMix;
+        audioMix = {
+          bgMusic: ['none', 'lofi_chill', 'tech_upbeat', 'cinematic_ambient'].includes(am?.bgMusic)
+            ? am.bgMusic
+            : 'none',
+          bgMusicVolume: Math.max(0.05, Math.min(0.5, Number(am?.bgMusicVolume) || 0.18)),
+          audioDucking: am?.audioDucking !== false && am?.audioDucking !== 'false',
+          soundFx: am?.soundFx !== false && am?.soundFx !== 'false',
+        };
+      } catch {}
+    }
+
+    let brollConfig: BRollConfig | undefined = undefined;
+    if (body?.brollConfig) {
+      try {
+        const br = typeof body.brollConfig === 'string' ? JSON.parse(body.brollConfig) : body.brollConfig;
+        brollConfig = {
+          enabled: br?.enabled === true || br?.enabled === 'true',
+          frequency: ['low', 'medium', 'high'].includes(br?.frequency) ? br.frequency : 'medium',
+        };
+      } catch {}
+    }
+
     const normalizeAudio =
       body?.normalizeAudio === true ||
       body?.normalizeAudio === 'true' ||
@@ -3048,6 +3132,8 @@ export async function createAppServer(attachVite = true) {
       hookConfig,
       watermark,
       normalizeAudio,
+      audioMix,
+      brollConfig,
     };
   };
 
@@ -3290,6 +3376,8 @@ export async function createAppServer(attachVite = true) {
         hookConfig: cfg.hookConfig,
         watermark: cfg.watermark,
         normalizeAudio: cfg.normalizeAudio,
+        audioMix: cfg.audioMix,
+        brollConfig: cfg.brollConfig,
         status: 'queued',
         progress: 5,
         currentStage: 'Dalam Antrean',
@@ -3585,6 +3673,8 @@ export async function createAppServer(attachVite = true) {
         hookConfig: cfg.hookConfig,
         watermark: cfg.watermark,
         normalizeAudio: cfg.normalizeAudio,
+        audioMix: cfg.audioMix,
+        brollConfig: cfg.brollConfig,
         status: 'queued',
         progress: 5,
         currentStage: 'Dalam Antrean',
@@ -3748,6 +3838,8 @@ export async function createAppServer(attachVite = true) {
         hookConfig: cfg.hookConfig,
         watermark: cfg.watermark,
         normalizeAudio: cfg.normalizeAudio,
+        audioMix: cfg.audioMix,
+        brollConfig: cfg.brollConfig,
         status: 'queued',
         progress: 10,
         currentStage: 'Mengunduh & Memvalidasi URL Video',
@@ -3990,6 +4082,9 @@ export async function createAppServer(attachVite = true) {
       endTime,
       aspectRatio,
       subtitleStyle,
+      watermark,
+      audioMix,
+      brollConfig,
       transcript,
       activeClipId,
     } = req.body;
@@ -4027,6 +4122,18 @@ export async function createAppServer(attachVite = true) {
     }
     if (subtitleStyle !== undefined) {
       clip.subtitleStyle = { ...clip.subtitleStyle, ...subtitleStyle };
+      needsRerender = true;
+    }
+    if (watermark !== undefined) {
+      clip.watermark = watermark;
+      needsRerender = true;
+    }
+    if (audioMix !== undefined) {
+      clip.audioMix = audioMix;
+      needsRerender = true;
+    }
+    if (brollConfig !== undefined) {
+      clip.brollConfig = brollConfig;
       needsRerender = true;
     }
     if (Array.isArray(transcript)) {
@@ -4083,6 +4190,7 @@ export async function createAppServer(attachVite = true) {
           style: clip.subtitleStyle,
           clipOffset: clip.startTime,
           clipDuration: clip.duration,
+          watermark: clip.watermark || proj.watermark,
         });
       }
 
@@ -4098,6 +4206,8 @@ export async function createAppServer(attachVite = true) {
         cropMode: proj.cropMode,
         watermark: clip.watermark || proj.watermark,
         normalizeAudio: proj.normalizeAudio !== false,
+        audioMix: clip.audioMix || proj.audioMix,
+        brollConfig: clip.brollConfig || proj.brollConfig,
       });
 
       const stat = fs.statSync(outPath);
@@ -4196,6 +4306,7 @@ export async function createAppServer(attachVite = true) {
               style: clip.subtitleStyle,
               clipOffset: clip.startTime,
               clipDuration: clip.duration,
+              watermark: clip.watermark || proj.watermark,
             });
           }
 
@@ -4211,6 +4322,8 @@ export async function createAppServer(attachVite = true) {
             cropMode: proj.cropMode,
             watermark: clip.watermark || proj.watermark,
             normalizeAudio: proj.normalizeAudio !== false,
+            audioMix: clip.audioMix || proj.audioMix,
+            brollConfig: clip.brollConfig || proj.brollConfig,
           });
 
           const stat = fs.statSync(outPath);

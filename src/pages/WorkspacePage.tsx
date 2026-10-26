@@ -9,9 +9,20 @@ import {
   Check,
   AlertCircle,
   Layers,
+  Music,
+  Volume2,
+  Share2,
+  Copy,
+  CheckCheck,
+  Video,
+  Radio,
+  Flame,
 } from 'lucide-react';
 import {
   AspectRatio,
+  AudioMixConfig,
+  BgMusicTrack,
+  BRollConfig,
   ClipCandidate,
   PageRoute,
   Project,
@@ -20,6 +31,7 @@ import {
   SubtitlePresetId,
   SubtitleStyle,
   TranscriptSegment,
+  WatermarkConfig,
 } from '../types';
 import { SUBTITLE_PRESETS } from '../data/demoData';
 import { VideoPreviewPlayer } from '../components/VideoPreviewPlayer';
@@ -55,9 +67,9 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
   const [selectedClipId, setSelectedClipId] = useState<string>(
     project.activeClipId || project.clips[0]?.id || ''
   );
-  const [activeTab, setActiveTab] = useState<'moments' | 'trim' | 'subtitles' | 'transcript'>(
-    'moments'
-  );
+  const [activeTab, setActiveTab] = useState<
+    'moments' | 'trim' | 'subtitles' | 'audio_broll' | 'social_copy' | 'transcript'
+  >('moments');
 
   const activeClip =
     project.clips.find((c) => c.id === selectedClipId) || project.clips[0];
@@ -73,6 +85,14 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
   const [watermark, setWatermark] = useState<WatermarkConfig>(
     activeClip?.watermark || project.watermark || { enabled: false, text: '', position: 'bottom-right', opacity: 0.8 }
   );
+  const [audioMix, setAudioMix] = useState<AudioMixConfig>(
+    activeClip?.audioMix || project.audioMix || { bgMusic: 'none', bgMusicVolume: 0.25, audioDucking: true, soundFx: false }
+  );
+  const [brollConfig, setBrollConfig] = useState<BRollConfig>(
+    activeClip?.brollConfig || project.brollConfig || { enabled: false, frequency: 'medium' }
+  );
+  const [socialPlatform, setSocialPlatform] = useState<'tiktok' | 'reels' | 'shorts'>('tiktok');
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [localTranscript, setLocalTranscript] = useState<TranscriptSegment[]>(
     project.transcript || []
   );
@@ -127,6 +147,8 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
       setAspectRatio(activeClip.aspectRatio);
       setSubtitleStyle(activeClip.subtitleStyle);
       setWatermark(activeClip.watermark || project.watermark || { enabled: false, text: '', position: 'bottom-right', opacity: 0.8 });
+      setAudioMix(activeClip.audioMix || project.audioMix || { bgMusic: 'none', bgMusicVolume: 0.25, audioDucking: true, soundFx: false });
+      setBrollConfig(activeClip.brollConfig || project.brollConfig || { enabled: false, frequency: 'medium' });
       setCurrentTime(activeClip.startTime);
       setBoundaryError(null);
     }
@@ -142,7 +164,9 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
     Math.abs(endTimeInput - activeClip.endTime) > 0.05 ||
     aspectRatio !== activeClip.aspectRatio ||
     JSON.stringify(subtitleStyle) !== JSON.stringify(activeClip.subtitleStyle) ||
-    JSON.stringify(watermark) !== JSON.stringify(activeClip.watermark || project.watermark || { enabled: false, text: '', position: 'bottom-right', opacity: 0.8 })
+    JSON.stringify(watermark) !== JSON.stringify(activeClip.watermark || project.watermark || { enabled: false, text: '', position: 'bottom-right', opacity: 0.8 }) ||
+    JSON.stringify(audioMix) !== JSON.stringify(activeClip.audioMix || project.audioMix || { bgMusic: 'none', bgMusicVolume: 0.25, audioDucking: true, soundFx: false }) ||
+    JSON.stringify(brollConfig) !== JSON.stringify(activeClip.brollConfig || project.brollConfig || { enabled: false, frequency: 'medium' })
   ));
   useNavigationGuard(hasUnsavedEdits, 'Perubahan workspace belum disimpan. Tinggalkan halaman dan buang perubahan?');
 
@@ -202,10 +226,12 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         aspectRatio,
         subtitleStyle,
         watermark,
+        audioMix,
+        brollConfig,
         transcript: localTranscript,
         activeClipId: activeClip.id,
       });
-      showToast('Perubahan klip & transkrip tersimpan.');
+      showToast('Perubahan klip, audio & B-roll tersimpan.');
     } catch (err: any) {
       setActionError(err.message || 'Gagal menyimpan perubahan');
     } finally {
@@ -233,11 +259,13 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         aspectRatio,
         subtitleStyle,
         watermark,
+        audioMix,
+        brollConfig,
         transcript: localTranscript,
         activeClipId: activeClip.id,
       });
       await onRerenderClip(project.id, activeClip.id);
-      showToast('Klip MP4 berhasil di-render ulang dengan FFmpeg.');
+      showToast('Klip MP4 berhasil di-render ulang dengan BGM & B-roll!');
     } catch (err: any) {
       setActionError(err.message || 'Gagal me-render klip');
     } finally {
@@ -442,6 +470,8 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
               { id: 'moments', label: 'Kandidat', fullLabel: 'Kandidat & Judul', icon: Sparkles },
               { id: 'trim', label: 'Potong', fullLabel: 'Durasi & Potong', icon: Scissors },
               { id: 'subtitles', label: 'Subtitle', fullLabel: 'Gaya Subtitle', icon: Type },
+              { id: 'audio_broll', label: 'Audio & B-Roll', fullLabel: 'Audio & B-Roll', icon: Music },
+              { id: 'social_copy', label: 'Caption AI', fullLabel: 'Caption & Tag Viral', icon: Share2 },
               { id: 'transcript', label: 'Transkrip', fullLabel: 'Transkrip Kata', icon: FileText },
             ].map((tab) => {
               const Icon = tab.icon;
@@ -917,6 +947,360 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                     </div>
                   )}
                 </div>
+              </div>
+            )}
+
+            {/* TAB: AUDIO & B-ROLL OVERLAY */}
+            {activeTab === 'audio_broll' && (
+              <div className="space-y-6">
+                {/* Background Music Selector */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-xs font-bold text-neutral-200 tracking-wide uppercase flex items-center gap-2">
+                        <Music className="w-3.5 h-3.5 text-lime-400" />
+                        <span>Musik Latar (Royalty-Free Loop)</span>
+                      </h3>
+                      <p className="text-[11px] text-neutral-400 mt-0.5">
+                        Pilih musik latar bebas hak cipta untuk meningkatkan retensi penonton.
+                      </p>
+                    </div>
+                    {audioMix.bgMusic && audioMix.bgMusic !== 'none' && (
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-lime-400/10 text-lime-400 border border-lime-400/30">
+                        {audioMix.bgMusic.replace('_', ' ').toUpperCase()}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    {[
+                      { id: 'none', label: 'Tanpa Musik', desc: 'Audio Asli Bersih' },
+                      { id: 'lofi_chill', label: 'Lo-Fi Chill', desc: 'Santai, Podcast, Tips' },
+                      { id: 'tech_upbeat', label: 'Tech Upbeat', desc: 'Modern, Edukasi Cepat' },
+                      { id: 'cinematic_ambient', label: 'Cinematic', desc: 'Inspirasi, Narasi Epik' },
+                    ].map((track) => {
+                      const isSel = (audioMix.bgMusic || 'none') === track.id;
+                      return (
+                        <button
+                          key={track.id}
+                          type="button"
+                          onClick={() =>
+                            setAudioMix({
+                              ...audioMix,
+                              bgMusic: track.id as BgMusicTrack,
+                            })
+                          }
+                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                            isSel
+                              ? 'bg-neutral-950 border-lime-400 text-lime-400 font-semibold ring-1 ring-lime-400/20 shadow-sm'
+                              : 'bg-neutral-950/40 border-neutral-800/80 text-neutral-400 hover:text-neutral-200 hover:bg-neutral-950/70'
+                          }`}
+                        >
+                          <div className="text-xs font-bold truncate">{track.label}</div>
+                          <div className="text-[10px] text-neutral-500 mt-1 truncate">{track.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Music Volume & Ducking Configuration */}
+                {audioMix.bgMusic && audioMix.bgMusic !== 'none' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-neutral-950/80 rounded-xl border border-neutral-800/80">
+                    <div className="space-y-2">
+                      <div className="flex justify-between items-center text-xs font-semibold text-neutral-300">
+                        <span className="flex items-center gap-1.5">
+                          <Volume2 className="w-3.5 h-3.5 text-neutral-400" />
+                          <span>Volume Musik Latar</span>
+                        </span>
+                        <span className="font-mono text-lime-400">
+                          {Math.round((audioMix.bgMusicVolume ?? 0.25) * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.05}
+                        max={0.8}
+                        step={0.05}
+                        value={audioMix.bgMusicVolume ?? 0.25}
+                        onChange={(e) =>
+                          setAudioMix({ ...audioMix, bgMusicVolume: Number(e.target.value) })
+                        }
+                        className="w-full accent-lime-400 cursor-pointer"
+                      />
+                      <p className="text-[10px] text-neutral-500">
+                        Disarankan 20-30% agar suara narasi tetap terdengar paling jernih.
+                      </p>
+                    </div>
+
+                    <div className="space-y-2 border-t sm:border-t-0 sm:border-l border-neutral-800/80 pt-3 sm:pt-0 sm:pl-4">
+                      <label className="flex items-center justify-between cursor-pointer">
+                        <span className="text-xs font-semibold text-neutral-300 flex items-center gap-1.5">
+                          <Radio className="w-3.5 h-3.5 text-lime-400" />
+                          <span>Smart Audio Ducking</span>
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={audioMix.audioDucking ?? true}
+                          onChange={(e) =>
+                            setAudioMix({ ...audioMix, audioDucking: e.target.checked })
+                          }
+                          className="accent-lime-400 w-4 h-4 rounded cursor-pointer"
+                        />
+                      </label>
+                      <p className="text-[11px] text-neutral-400 leading-relaxed">
+                        FFmpeg otomatis menurunkan volume musik ke <span className="text-lime-400 font-mono">-18dB</span> saat pembicara bicara dan kembali naik saat jeda hening.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Auto B-Roll Cutaway Overlay */}
+                <div className="pt-4 border-t border-neutral-800/80 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-xs font-bold text-neutral-200 tracking-wide uppercase flex items-center gap-2">
+                        <Video className="w-3.5 h-3.5 text-lime-400" />
+                        <span>Auto B-Roll &amp; Visual Cutaways</span>
+                      </h3>
+                      <p className="text-[11px] text-neutral-400 mt-0.5">
+                        Menyisipkan klip visual tambahan (b-roll cutaway) untuk memperkuat pesan dan mencegah penonton bosan.
+                      </p>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={brollConfig.enabled}
+                        onChange={(e) =>
+                          setBrollConfig({ ...brollConfig, enabled: e.target.checked })
+                        }
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-neutral-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-lime-400"></div>
+                    </label>
+                  </div>
+
+                  {brollConfig.enabled && (
+                    <div className="space-y-4 p-4 bg-neutral-950/80 rounded-xl border border-neutral-800/80">
+                      <div className="space-y-2">
+                        <label className="block text-xs font-semibold text-neutral-300">
+                          Frekuensi Sisipan Cutaway
+                        </label>
+                        <div className="grid grid-cols-3 gap-2.5">
+                          {[
+                            { id: 'low', label: 'Minimal', desc: '1 cutaway per klip' },
+                            { id: 'medium', label: 'Seimbang', desc: 'Tiap 10-15 detik' },
+                            { id: 'high', label: 'Dinamis', desc: 'Tiap 5-8 detik' },
+                          ].map((freq) => {
+                            const isFreq = (brollConfig.frequency || 'medium') === freq.id;
+                            return (
+                              <button
+                                key={freq.id}
+                                type="button"
+                                onClick={() =>
+                                  setBrollConfig({ ...brollConfig, frequency: freq.id as any })
+                                }
+                                className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                                  isFreq
+                                    ? 'bg-neutral-900 border-lime-400 text-lime-400 font-semibold'
+                                    : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:text-white'
+                                }`}
+                              >
+                                <div className="text-xs font-semibold">{freq.label}</div>
+                                <div className="text-[10px] text-neutral-500">{freq.desc}</div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="pt-2 border-t border-neutral-900 flex items-center justify-between text-[11px] text-neutral-400">
+                        <span>Pustaka B-Roll Terpasang:</span>
+                        <span className="font-mono text-lime-400">Teknologi, Finansial, Pertumbuhan Startup</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Transition Sound FX */}
+                <div className="pt-4 border-t border-neutral-800/80 flex items-center justify-between">
+                  <div>
+                    <h4 className="text-xs font-semibold text-neutral-200">
+                      Sound FX Whoosh / Ding Transition
+                    </h4>
+                    <p className="text-[11px] text-neutral-400">
+                      Efek suara gesekan halus saat kalimat pembuka (hook) atau segmen berpindah.
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={audioMix.soundFx ?? false}
+                    onChange={(e) => setAudioMix({ ...audioMix, soundFx: e.target.checked })}
+                    className="accent-lime-400 w-4 h-4 rounded cursor-pointer"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* TAB: AI VIRAL CAPTION & HASHTAG GENERATOR */}
+            {activeTab === 'social_copy' && (
+              <div className="space-y-6">
+                {/* Platform Selector */}
+                <div className="flex items-center justify-between border-b border-neutral-800/80 pb-3">
+                  <div>
+                    <h3 className="text-xs font-bold text-neutral-200 tracking-wide uppercase flex items-center gap-2">
+                      <Flame className="w-3.5 h-3.5 text-lime-400" />
+                      <span>Generator Caption &amp; Tag Viral</span>
+                    </h3>
+                    <p className="text-[11px] text-neutral-400 mt-0.5">
+                      Caption otomatis siap pakai yang disesuaikan dengan algoritma tiap platform.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 bg-neutral-950 p-1 rounded-xl border border-neutral-800">
+                    {[
+                      { id: 'tiktok', label: 'TikTok' },
+                      { id: 'reels', label: 'Reels' },
+                      { id: 'shorts', label: 'Shorts' },
+                    ].map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setSocialPlatform(p.id as any)}
+                        className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                          socialPlatform === p.id
+                            ? 'bg-lime-400 text-neutral-950 shadow-sm'
+                            : 'text-neutral-400 hover:text-white'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Generated Platform Copy */}
+                {(() => {
+                  const clipTitle = titleInput || activeClip.titleId || 'Klip Edukasi Menarik';
+                  const quote = activeClip.keyQuote ? `"${activeClip.keyQuote}"` : '';
+
+                  let captionHeadline = '';
+                  let captionBody = '';
+                  let captionCta = '';
+                  let hashtags: string[] = [];
+
+                  if (socialPlatform === 'tiktok') {
+                    captionHeadline = `🔥 ${clipTitle}!\n\n${quote ? `${quote}\n\n` : ''}`;
+                    captionBody = `Banyak yang belum sadar pentingnya hal ini padahal ngaruh banget buat hasil akhirnya. Tonton sampai habis biar ga salah paham! 👀`;
+                    captionCta = `\n\nKira-kira kalian setuju gak sama poin ini? Drop pendapat kalian di kolom komentar ya! 👇`;
+                    hashtags = ['#fyp', '#serunyabelajar', '#bisnis', '#edukasi', '#tipsandtricks', '#videoviral', '#klipinai'];
+                  } else if (socialPlatform === 'reels') {
+                    captionHeadline = `✨ ${clipTitle.toUpperCase()}\n\n`;
+                    captionBody = `${quote ? `${quote}\n\n` : ''}Key takeaway penting untuk diingat:\n✅ Fokus pada nilai utama yang ingin dicapai\n✅ Jangan abaikan detail eksekusi di awal\n✅ Terus konsisten dan evaluasi berkala`;
+                    captionCta = `\n\n📌 Simpan postingan ini agar bisa kamu baca lagi nanti, dan bagikan ke teman yang butuh insight ini! 🚀`;
+                    hashtags = ['#reelsindonesia', '#kontenkreator', '#edukasi', '#produktif', '#mindset', '#bisnisonline', '#klipinai'];
+                  } else {
+                    captionHeadline = `${clipTitle} #shorts\n\n`;
+                    captionBody = `${quote ? `${quote}\n\n` : ''}Highlight penting dari pembahasan lengkap.`;
+                    captionCta = `\n\nKlik Like & Subscribe untuk insight penting berikutnya setiap hari! 🔔`;
+                    hashtags = ['#shorts', '#trending', '#edukasi', '#klipinai', '#indonesia'];
+                  }
+
+                  const fullText = `${captionHeadline}${captionBody}${captionCta}\n\n${hashtags.join(' ')}`;
+
+                  const handleCopy = async (text: string, key: string) => {
+                    try {
+                      await navigator.clipboard.writeText(text);
+                      setCopiedKey(key);
+                      setTimeout(() => setCopiedKey(null), 2500);
+                      showToast('Teks berhasil disalin ke clipboard!');
+                    } catch {
+                      showToast('Gagal menyalin secara otomatis');
+                    }
+                  };
+
+                  return (
+                    <div className="space-y-4">
+                      {/* Copy Preview Box */}
+                      <div className="p-4 bg-neutral-950 border border-neutral-800 rounded-xl space-y-3 font-sans">
+                        <div className="flex items-center justify-between text-xs text-neutral-400 border-b border-neutral-900 pb-2">
+                          <span className="font-mono text-lime-400">
+                            Pratinjau Format {socialPlatform.toUpperCase()}
+                          </span>
+                          <span className="font-mono text-neutral-500">
+                            {fullText.length} karakter
+                          </span>
+                        </div>
+                        <div className="text-xs text-neutral-200 whitespace-pre-wrap leading-relaxed max-h-48 overflow-y-auto pr-2">
+                          {fullText}
+                        </div>
+                      </div>
+
+                      {/* Action Buttons */}
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(fullText, 'full')}
+                          className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 hover:bg-lime-300 rounded-xl transition-all cursor-pointer shadow-sm shadow-lime-400/20"
+                        >
+                          {copiedKey === 'full' ? (
+                            <>
+                              <CheckCheck className="w-3.5 h-3.5 text-neutral-950" />
+                              <span>Tersalin ke Clipboard!</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5 text-neutral-950" />
+                              <span>Salin Seluruh Caption &amp; Tag</span>
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(hashtags.join(' '), 'tags')}
+                          className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-neutral-300 bg-neutral-900 border border-neutral-800 hover:border-neutral-700 hover:text-white rounded-xl transition-all cursor-pointer"
+                        >
+                          {copiedKey === 'tags' ? (
+                            <>
+                              <CheckCheck className="w-3.5 h-3.5 text-lime-400" />
+                              <span>Tag Tersalin!</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5 text-neutral-400" />
+                              <span>Salin Tag Saja</span>
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setShowSocialModal(true)}
+                          className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-neutral-300 bg-neutral-900 border border-neutral-800 hover:border-lime-400/50 hover:text-white rounded-xl transition-all cursor-pointer ml-auto"
+                        >
+                          <Share2 className="w-3.5 h-3.5 text-lime-400" />
+                          <span>Jadwalkan di AI Studio</span>
+                        </button>
+                      </div>
+
+                      {/* Hashtag Badges */}
+                      <div className="p-3 bg-neutral-950/60 border border-neutral-800/80 rounded-xl space-y-1.5">
+                        <div className="text-[11px] font-semibold text-neutral-400">Target Hashtag Algoritma:</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {hashtags.map((tag, idx) => (
+                            <span
+                              key={idx}
+                              className="px-2 py-0.5 rounded-md bg-neutral-900 border border-neutral-800 text-[11px] font-mono text-neutral-300"
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             )}
 

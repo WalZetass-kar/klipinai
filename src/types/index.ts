@@ -248,6 +248,20 @@ export interface SplitManifest {
   segments: SplitManifestEntry[];
 }
 
+export type BgMusicTrack = 'none' | 'lofi_chill' | 'tech_upbeat' | 'cinematic_ambient';
+
+export interface AudioMixConfig {
+  bgMusic?: BgMusicTrack;
+  bgMusicVolume?: number;
+  audioDucking?: boolean;
+  soundFx?: boolean;
+}
+
+export interface BRollConfig {
+  enabled: boolean;
+  frequency?: 'low' | 'medium' | 'high';
+}
+
 export interface ClipCandidate {
   id: string;
   segmentIndex?: number;
@@ -270,6 +284,8 @@ export interface ClipCandidate {
   hookDefault?: string;
   hookConfig?: HookConfig;
   watermark?: WatermarkConfig;
+  audioMix?: AudioMixConfig;
+  brollConfig?: BRollConfig;
   renderedUrl?: string;
   downloadUrl?: string;
   isRendered: boolean;
@@ -302,6 +318,8 @@ export interface Project {
   hookConfig?: HookConfig;
   watermark?: WatermarkConfig;
   normalizeAudio?: boolean;
+  audioMix?: AudioMixConfig;
+  brollConfig?: BRollConfig;
   estimatedSegmentCount?: number;
   manifest?: SplitManifest;
   status: JobStage;

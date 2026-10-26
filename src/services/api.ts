@@ -24,6 +24,8 @@ import {
   UploadSessionStatus,
   WatermarkConfig,
   CropMode,
+  AudioMixConfig,
+  BRollConfig,
 } from '../types';
 
 export interface ProjectCreationOptions {
@@ -40,6 +42,8 @@ export interface ProjectCreationOptions {
   normalizeAudio?: boolean;
   autoRenderAllClips?: boolean;
   audioEnhance?: boolean;
+  audioMix?: AudioMixConfig;
+  brollConfig?: BRollConfig;
 }
 
 export interface UploadProgressInfo {
