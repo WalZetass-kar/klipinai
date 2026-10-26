@@ -21,12 +21,22 @@ import {
   ShieldCheck,
   ChevronRight,
   Info,
+  KeyRound,
+  FlaskConical,
+  Lock,
+  Eye,
+  EyeOff,
+  Zap,
+  Globe,
+  Copy,
 } from 'lucide-react';
 import {
   PageRoute,
   PlatformSetupChecklist,
   PublishingJob,
   SocialAccount,
+  SocialOAuthCredentials,
+  SocialOAuthCredentialsStatus,
   SocialPlatform,
   SocialPublishStatus,
 } from '../types';
@@ -37,6 +47,25 @@ import { fromWibInput, toWibInput } from '../utils/schedule';
 interface PublishingPageProps {
   onNavigate?: (route: PageRoute) => void;
   onNavigateToWorkspace?: () => void;
+}
+
+function formatCountdown(scheduledIso?: string): { text: string; urgent: boolean } | null {
+  if (!scheduledIso) return null;
+  const target = new Date(scheduledIso).getTime();
+  const now = Date.now();
+  const diffMs = target - now;
+  if (diffMs <= 0) return { text: 'Siap Terbit', urgent: true };
+  const diffSec = Math.floor(diffMs / 1000);
+  const hours = Math.floor(diffSec / 3600);
+  const mins = Math.floor((diffSec % 3600) / 60);
+  if (hours > 24) {
+    const days = Math.floor(hours / 24);
+    return { text: `${days} hari lagi`, urgent: false };
+  }
+  if (hours > 0) {
+    return { text: `${hours} jam ${mins} mnt lagi`, urgent: hours < 2 };
+  }
+  return { text: `${mins} mnt lagi`, urgent: true };
 }
 
 export const PublishingPage: React.FC<PublishingPageProps> = ({
@@ -56,9 +85,27 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
   const [activeChecklistModal, setActiveChecklistModal] = useState<PlatformSetupChecklist | null>(
     null
   );
-  const [statusMessage, setStatusMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(
+  const [showCredentialsModal, setShowCredentialsModal] = useState<boolean>(false);
+  const [credentialsTab, setCredentialsTab] = useState<SocialPlatform>('youtube');
+  const [credentialsStatus, setCredentialsStatus] = useState<SocialOAuthCredentialsStatus | null>(
     null
   );
+  const [credentialsForm, setCredentialsForm] = useState<SocialOAuthCredentials>({
+    youtubeClientId: '',
+    youtubeClientSecret: '',
+    metaAppId: '',
+    metaAppSecret: '',
+    tiktokClientKey: '',
+    tiktokClientSecret: '',
+  });
+  const [showSecrets, setShowSecrets] = useState<{ [key: string]: boolean }>({});
+  const [savingCredentials, setSavingCredentials] = useState<boolean>(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const [statusMessage, setStatusMessage] = useState<{
+    text: string;
+    type: 'success' | 'error';
+  } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const loadingRef = React.useRef(false);
 
@@ -66,14 +113,16 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
     if (loadingRef.current) return;
     loadingRef.current = true;
     try {
-      const [platformStatus, connectedAccs, queueList] = await Promise.all([
+      const [platformStatus, connectedAccs, queueList, credsStatus] = await Promise.all([
         api.getSocialPlatformStatus(),
         api.getSocialAccounts(),
         api.getSocialQueue(),
+        api.getSocialCredentials().catch(() => null),
       ]);
       setChecklists(platformStatus);
       setAccounts(connectedAccs);
       setJobs(queueList);
+      if (credsStatus) setCredentialsStatus(credsStatus);
       setLoadError(null);
     } catch (e: any) {
       setLoadError(e.message || 'Gagal memuat data publishing.');
@@ -93,12 +142,16 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
   useEffect(() => {
     const handleAuthMessage = (event: MessageEvent) => {
       const origin = event.origin;
-      if (!origin.endsWith('.run.app') && !origin.includes('localhost') && !origin.includes('127.0.0.1')) {
+      if (
+        !origin.endsWith('.run.app') &&
+        !origin.includes('localhost') &&
+        !origin.includes('127.0.0.1')
+      ) {
         return;
       }
       if (event.data?.type === 'OAUTH_AUTH_SUCCESS') {
         setStatusMessage({
-          text: `Akun ${event.data.platform?.toUpperCase() || ''} berhasil terhubung!`,
+          text: `Akun ${event.data.platform?.toUpperCase() || ''} (${event.data.accountName || ''}) berhasil terhubung secara resmi!`,
           type: 'success',
         });
         loadData();
@@ -129,14 +182,46 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
     }
   };
 
+  const handleConnectSandbox = async (platform: SocialPlatform) => {
+    setActionLoading(true);
+    try {
+      const res = await api.connectSandboxSocialAccount(platform);
+      setStatusMessage({
+        text: res.message || `Akun Sandbox ${platform.toUpperCase()} berhasil terhubung!`,
+        type: 'success',
+      });
+      loadData();
+    } catch (err: any) {
+      setStatusMessage({ text: err.message, type: 'error' });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleDisconnect = async (platform: SocialPlatform) => {
     if (!confirm(`Yakin ingin memutuskan koneksi akun ${platform.toUpperCase()}?`)) return;
     try {
       await api.disconnectSocialAccount(platform);
-      setStatusMessage({ text: `Akun ${platform.toUpperCase()} diputuskan.`, type: 'success' });
+      setStatusMessage({ text: `Akun ${platform.toUpperCase()} berhasil diputuskan.`, type: 'success' });
       loadData();
     } catch (err: any) {
       setStatusMessage({ text: err.message, type: 'error' });
+    }
+  };
+
+  const handleSaveCredentials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingCredentials(true);
+    try {
+      const res = await api.saveSocialCredentials(credentialsForm);
+      setCredentialsStatus(res.status);
+      setStatusMessage({ text: res.message, type: 'success' });
+      setShowCredentialsModal(false);
+      loadData();
+    } catch (err: any) {
+      setStatusMessage({ text: err.message, type: 'error' });
+    } finally {
+      setSavingCredentials(false);
     }
   };
 
@@ -144,7 +229,10 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
     setActionLoading(true);
     try {
       await api.publishSocialJobNow(jobId);
-      setStatusMessage({ text: 'Publikasi klip sedang dikirim ke platform!', type: 'success' });
+      setStatusMessage({
+        text: 'Publikasi klip berhasil dikirim ke server platform media sosial!',
+        type: 'success',
+      });
       loadData();
     } catch (err: any) {
       setStatusMessage({ text: err.message, type: 'error' });
@@ -157,7 +245,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
     setActionLoading(true);
     try {
       await api.retrySocialJob(jobId);
-      setStatusMessage({ text: 'Mencoba ulang publikasi klip...', type: 'success' });
+      setStatusMessage({ text: 'Mencoba ulang proses publikasi klip...', type: 'success' });
       loadData();
     } catch (err: any) {
       setStatusMessage({ text: err.message, type: 'error' });
@@ -167,7 +255,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
   };
 
   const handleDeleteJob = async (jobId: string) => {
-    if (!confirm('Hapus tugas ini dari antrean publikasi?')) return;
+    if (!confirm('Hapus tugas publikasi ini dari antrean?')) return;
     try {
       await api.deleteSocialJob(jobId);
       loadData();
@@ -203,7 +291,12 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
     });
   };
 
-  // Filtered lists
+  const copyToClipboard = (text: string, keyName: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedKey(keyName);
+    setTimeout(() => setCopiedKey(null), 2000);
+  };
+
   const filteredJobs = jobs.filter((j) => {
     if (statusFilter !== 'all' && j.status !== statusFilter) return false;
     if (platformFilter !== 'all' && j.platform !== platformFilter) return false;
@@ -213,23 +306,54 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
 
   const getPlatformIcon = (platform: SocialPlatform) => {
     if (platform === 'instagram') return <Instagram className="w-4 h-4 text-pink-400" />;
-    if (platform === 'tiktok') return <span className="font-mono text-sm leading-none text-cyan-400">♪</span>;
+    if (platform === 'tiktok')
+      return <span className="font-mono text-sm leading-none font-bold text-cyan-400">♪</span>;
     return <Youtube className="w-4 h-4 text-red-500" />;
   };
 
   const getStatusBadge = (status: SocialPublishStatus) => {
     const config: Record<SocialPublishStatus, { label: string; color: string; bg: string }> = {
-      queued: { label: 'Dalam Antrean', color: 'text-amber-400', bg: 'bg-amber-400/10 border-amber-400/20' },
-      scheduled: { label: 'Terjadwal', color: 'text-blue-400', bg: 'bg-blue-400/10 border-blue-400/20' },
-      uploading: { label: 'Mengunggah...', color: 'text-cyan-400', bg: 'bg-cyan-400/10 border-cyan-400/20' },
-      processing: { label: 'Memproses di Server Medsos...', color: 'text-purple-400', bg: 'bg-purple-400/10 border-purple-400/20' },
-      published: { label: 'Berhasil Terbit', color: 'text-lime-400', bg: 'bg-lime-400/10 border-lime-400/20' },
-      failed: { label: 'Gagal', color: 'text-red-400', bg: 'bg-red-400/10 border-red-400/20' },
-      cancelled: { label: 'Dibatalkan', color: 'text-neutral-400', bg: 'bg-neutral-800 border-neutral-700' },
+      queued: {
+        label: 'Dalam Antrean',
+        color: 'text-amber-300',
+        bg: 'bg-amber-400/10 border-amber-400/20',
+      },
+      scheduled: {
+        label: 'Terjadwal',
+        color: 'text-sky-300',
+        bg: 'bg-sky-400/10 border-sky-400/20',
+      },
+      uploading: {
+        label: 'Mengunggah...',
+        color: 'text-cyan-300',
+        bg: 'bg-cyan-400/10 border-cyan-400/20',
+      },
+      processing: {
+        label: 'Memproses di Platform...',
+        color: 'text-purple-300',
+        bg: 'bg-purple-400/10 border-purple-400/20',
+      },
+      published: {
+        label: 'Berhasil Terbit',
+        color: 'text-lime-300',
+        bg: 'bg-lime-400/10 border-lime-400/20',
+      },
+      failed: {
+        label: 'Gagal',
+        color: 'text-rose-300',
+        bg: 'bg-rose-400/10 border-rose-400/20',
+      },
+      cancelled: {
+        label: 'Dibatalkan',
+        color: 'text-neutral-400',
+        bg: 'bg-neutral-800 border-neutral-700',
+      },
     };
     const c = config[status] || config.queued;
     return (
-      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-full border ${c.bg} ${c.color}`}>
+      <span
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-full border ${c.bg} ${c.color}`}
+      >
         {status === 'uploading' || status === 'processing' ? (
           <RotateCw className="w-3 h-3 animate-spin" />
         ) : status === 'published' ? (
@@ -245,158 +369,289 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
   };
 
   return (
-    <div className="min-h-[calc(100vh-61px)] bg-neutral-950 text-neutral-100 p-6 md:p-8 space-y-8 max-w-7xl mx-auto">
-      {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-neutral-800">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-lime-400/10 border border-lime-400/20 rounded-lg text-lime-400">
+    <div className="min-h-[calc(100vh-65px)] bg-[#090a0f] text-neutral-100 p-6 sm:p-8 md:p-10 space-y-8 max-w-7xl mx-auto font-sans">
+      {/* Header Banner - Obsidian Linear style */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-6 border-b border-neutral-800/80">
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-lime-400/10 border border-lime-400/20 rounded-xl text-lime-400 shadow-sm shadow-lime-400/5">
               <Share2 className="w-5 h-5" />
             </div>
-            <h1 className="text-xl md:text-2xl font-bold tracking-tight text-white">
-              AI Social Publishing Studio
-            </h1>
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+                  AI Social Publishing Studio
+                </h1>
+                <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-lime-400/10 text-lime-400 border border-lime-400/20">
+                  <Zap className="w-3 h-3" /> Auto Post (WIB)
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-neutral-400 leading-relaxed mt-0.5">
+                Publikasikan klip langsung ke YouTube Shorts, TikTok, dan Instagram Reels dengan
+                jadwal otomatis zona waktu Indonesia (WIB) & enkripsi AES-256.
+              </p>
+            </div>
           </div>
-          <p className="text-xs md:text-sm text-neutral-400 mt-1">
-            Publikasikan klip langsung ke Instagram Reels, TikTok, dan YouTube Shorts dengan metadata AI & penjadwalan otomatis WIB (Asia/Jakarta).
-          </p>
         </div>
 
-        {onNavigateToWorkspace && (
+        <div className="flex flex-wrap items-center gap-3 self-start lg:self-auto">
           <button
             type="button"
-            onClick={onNavigateToWorkspace}
-            className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-neutral-200 bg-neutral-900 border border-neutral-800 rounded-lg hover:border-lime-400/50 hover:text-white transition-colors cursor-pointer self-start md:self-auto"
+            onClick={() => setShowCredentialsModal(true)}
+            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-neutral-200 bg-neutral-900/90 border border-neutral-800 rounded-xl hover:border-lime-400/40 hover:text-white transition-all cursor-pointer shadow-sm"
           >
-            <Film className="w-4 h-4 text-lime-400" />
-            <span>Pilih Klip dari Workspace</span>
+            <KeyRound className="w-4 h-4 text-lime-400" />
+            <span>Kunci API & OAuth (BYOK)</span>
+            {(credentialsStatus?.youtubeConfigured ||
+              credentialsStatus?.metaConfigured ||
+              credentialsStatus?.tiktokConfigured) && (
+              <span className="w-2 h-2 rounded-full bg-lime-400 inline-block ml-0.5" />
+            )}
           </button>
-        )}
+
+          {onNavigateToWorkspace && (
+            <button
+              type="button"
+              onClick={onNavigateToWorkspace}
+              className="flex items-center gap-2 px-4 py-2 text-xs font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 rounded-xl transition-all cursor-pointer shadow-md shadow-lime-400/10"
+            >
+              <Film className="w-4 h-4" />
+              <span>Pilih Klip dari Workspace</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {statusMessage && (
         <div
-          className={`p-3.5 rounded-lg border text-xs flex items-center justify-between gap-3 ${
+          role="status"
+          className={`p-4 rounded-xl border text-xs sm:text-sm flex items-center justify-between gap-3 shadow-lg ${
             statusMessage.type === 'success'
-              ? 'bg-lime-950/40 border-lime-800 text-lime-300'
-              : 'bg-red-950/40 border-red-800 text-red-300'
+              ? 'bg-lime-950/30 border-lime-800/60 text-lime-200'
+              : 'bg-rose-950/30 border-rose-800/60 text-rose-200'
           }`}
         >
-          <span role="status">{statusMessage.text}</span>
+          <div className="flex items-center gap-2.5">
+            {statusMessage.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-lime-400 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            )}
+            <span className="leading-relaxed">{statusMessage.text}</span>
+          </div>
           <button
             type="button"
             onClick={() => setStatusMessage(null)}
-            className="text-neutral-400 hover:text-white cursor-pointer"
+            className="text-neutral-400 hover:text-white cursor-pointer p-1"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
-      {loadError && <div role="alert" className="p-3.5 rounded-lg border border-red-800 bg-red-950/40 text-xs text-red-200">{loadError} <button type="button" onClick={() => void loadData()} className="ml-2 underline">Coba lagi</button></div>}
 
-      {/* Zone 1: Connected Social Accounts Cards */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-bold text-neutral-300 uppercase tracking-wider flex items-center gap-2">
+      {loadError && (
+        <div
+          role="alert"
+          className="p-4 rounded-xl border border-rose-800/60 bg-rose-950/30 text-xs sm:text-sm text-rose-200 flex items-center justify-between"
+        >
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            className="ml-3 font-semibold text-lime-400 underline hover:no-underline"
+          >
+            Coba lagi
+          </button>
+        </div>
+      )}
+
+      {/* Zone 1: Social Platform Connections Cards */}
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
             <ShieldCheck className="w-4 h-4 text-lime-400" />
-            <span>Koneksi Akun Resmi Media Sosial</span>
-          </h2>
-          <span className="text-[11px] text-neutral-400">
-            Menggunakan OAuth resmi & enkripsi AES-256 server-side
+            <h2 className="text-xs sm:text-sm font-bold text-neutral-200 tracking-wide uppercase">
+              Koneksi Platform Resmi
+            </h2>
+          </div>
+          <span className="text-[11px] sm:text-xs text-neutral-400">
+            Pilih <span className="text-lime-400 font-medium">OAuth Resmi</span> atau gunakan{' '}
+            <span className="text-cyan-400 font-medium">Sandbox 1-Klik</span> untuk pengujian cepat.
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {loading && checklists.length === 0 ? <p role="status" className="p-6 text-sm text-neutral-300">Memuat koneksi akun...</p> : checklists.length === 0 ? <p className="p-6 text-sm text-neutral-400">Belum ada informasi koneksi platform.</p> : checklists.map((item) => {
-            const isConnected = item.connected && item.account;
-            return (
-              <div
-                key={item.platform}
-                className={`p-4 rounded-xl border transition-all ${
-                  isConnected
-                    ? 'bg-neutral-900/80 border-lime-500/30'
-                    : 'bg-neutral-900/40 border-neutral-800'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-3 mb-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2 rounded-lg bg-neutral-950 border border-neutral-800">
-                      {getPlatformIcon(item.platform)}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {loading && checklists.length === 0 ? (
+            <div className="col-span-full p-8 text-center bg-neutral-900/40 border border-neutral-800 rounded-2xl">
+              <RotateCw className="w-6 h-6 animate-spin text-lime-400 mx-auto mb-2" />
+              <p className="text-xs text-neutral-400">Memeriksa status integrasi media sosial...</p>
+            </div>
+          ) : (
+            checklists.map((item) => {
+              const isConnected = item.connected && item.account;
+              const isConfigured = item.configured;
+              return (
+                <div
+                  key={item.platform}
+                  className={`p-5 rounded-2xl border transition-all flex flex-col justify-between gap-4 ${
+                    isConnected
+                      ? 'bg-neutral-900/80 border-lime-500/40 shadow-lg shadow-lime-950/20'
+                      : 'bg-neutral-900/40 border-neutral-800/80 hover:border-neutral-700'
+                  }`}
+                >
+                  <div className="space-y-3.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-neutral-950 border border-neutral-800 shadow-inner">
+                          {getPlatformIcon(item.platform)}
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-bold text-white tracking-tight leading-snug">
+                            {item.name}
+                          </h3>
+                          <p className="text-[11px] text-neutral-400 truncate max-w-[170px]">
+                            {isConnected ? item.account?.accountHandle : 'Belum Terhubung'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span
+                        className={`text-[10px] font-semibold px-2.5 py-1 rounded-full border ${
+                          isConnected
+                            ? 'bg-lime-400/10 text-lime-400 border-lime-400/25'
+                            : isConfigured
+                            ? 'bg-sky-400/10 text-sky-400 border-sky-400/25'
+                            : 'bg-neutral-800 text-neutral-400 border-neutral-700'
+                        }`}
+                      >
+                        {isConnected
+                          ? item.account?.accountType?.includes('Sandbox')
+                            ? 'Sandbox Aktif'
+                            : 'Terhubung'
+                          : isConfigured
+                          ? 'Siap Hubungkan'
+                          : 'Belum Ada Kunci'}
+                      </span>
                     </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-white">{item.name}</h3>
-                      <p className="text-[11px] text-neutral-400">
-                        {isConnected ? item.account?.accountHandle : 'Belum Terhubung'}
-                      </p>
+
+                    {isConnected && item.account && (
+                      <div className="p-3 bg-neutral-950/80 border border-neutral-800/80 rounded-xl flex items-center gap-3">
+                        {item.account.avatarUrl ? (
+                          <img
+                            src={item.account.avatarUrl}
+                            alt={item.account.accountName}
+                            className="w-8 h-8 rounded-full object-cover border border-neutral-700"
+                          />
+                        ) : (
+                          <div className="w-8 h-8 rounded-full bg-lime-400/20 border border-lime-400/30 flex items-center justify-center text-xs font-bold text-lime-400">
+                            {item.account.accountName.slice(0, 1).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-bold text-white truncate">
+                            {item.account.accountName}
+                          </p>
+                          <p className="text-[10px] text-neutral-400 truncate">
+                            {item.account.accountType || 'Akun Resmi'}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="pt-3 border-t border-neutral-800/80 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setActiveChecklistModal(item)}
+                        className="text-neutral-400 hover:text-neutral-200 flex items-center gap-1.5 cursor-pointer text-[11px] transition-colors"
+                      >
+                        <Info className="w-3.5 h-3.5 text-lime-400" />
+                        <span>Panduan Setup</span>
+                      </button>
+
+                      {!isConfigured && !isConnected && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCredentialsTab(item.platform);
+                            setShowCredentialsModal(true);
+                          }}
+                          className="text-[11px] font-semibold text-lime-400 hover:text-lime-300 underline cursor-pointer"
+                        >
+                          Atur Kunci API
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      {isConnected ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleDisconnect(item.platform)}
+                            className="col-span-2 px-3 py-2 text-xs font-semibold text-rose-300 hover:text-rose-200 bg-rose-950/30 hover:bg-rose-900/40 rounded-xl border border-rose-800/40 transition-all cursor-pointer text-center"
+                          >
+                            Putuskan Koneksi
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleConnectOAuth(item.platform)}
+                            disabled={!isConfigured}
+                            className="px-3 py-2 text-xs font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 disabled:opacity-30 disabled:cursor-not-allowed rounded-xl transition-all cursor-pointer text-center truncate shadow-sm"
+                            title={
+                              isConfigured
+                                ? 'Buka OAuth Login Resmi'
+                                : 'Konfigurasi Kunci API terlebih dahulu di menu BYOK'
+                            }
+                          >
+                            Hubungkan OAuth
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleConnectSandbox(item.platform)}
+                            disabled={actionLoading}
+                            className="px-3 py-2 text-xs font-semibold text-cyan-300 bg-cyan-950/40 hover:bg-cyan-900/50 border border-cyan-800/40 rounded-xl transition-all cursor-pointer text-center truncate flex items-center justify-center gap-1.5"
+                            title="Hubungkan akun sandbox tanpa perlu verifikasi app review developer"
+                          >
+                            <FlaskConical className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                            <span>Uji Sandbox</span>
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
-                  <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                      isConnected
-                        ? 'bg-lime-400/10 text-lime-400 border-lime-400/20'
-                        : 'bg-neutral-800 text-neutral-400 border-neutral-700'
-                    }`}
-                  >
-                    {isConnected ? 'Terhubung' : 'Offline'}
-                  </span>
                 </div>
-
-                <div className="pt-2 border-t border-neutral-800/80 flex items-center justify-between text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setActiveChecklistModal(item)}
-                    className="text-neutral-400 hover:text-neutral-200 flex items-center gap-1 cursor-pointer"
-                  >
-                    <Info className="w-3.5 h-3.5 text-lime-400" />
-                    <span>Panduan Setup</span>
-                  </button>
-
-                  {isConnected ? (
-                    <button
-                      type="button"
-                      onClick={() => handleDisconnect(item.platform)}
-                      className="px-2.5 py-1 text-xs text-red-400 hover:text-red-300 hover:bg-red-950/30 rounded border border-red-900/40 transition-colors cursor-pointer"
-                    >
-                      Putuskan
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => handleConnectOAuth(item.platform)}
-                      disabled={!item.configured}
-                      className="px-3 py-1.5 text-xs font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 disabled:opacity-40 disabled:cursor-not-allowed rounded transition-colors cursor-pointer"
-                    >
-                      Hubungkan Akun
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+              );
+            })
+          )}
         </div>
       </div>
 
-      {/* Zone 2: Navigation Tabs (Queue, Calendar, History) */}
-      <div className="border-b border-neutral-800 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-6">
+      {/* Zone 2: Navigation Tabs & Filters */}
+      <div className="border-b border-neutral-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
+        <div className="flex items-center gap-4 sm:gap-6 overflow-x-auto pb-1 sm:pb-0">
           <button
             type="button"
             onClick={() => setActiveTab('queue')}
-            className={`py-3 text-xs md:text-sm font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-2 ${
+            className={`py-3 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
               activeTab === 'queue'
                 ? 'border-lime-400 text-lime-400'
                 : 'border-transparent text-neutral-400 hover:text-white'
             }`}
           >
             <span>Antrean & Jadwal</span>
-            <span className="px-1.5 py-0.5 rounded-full bg-neutral-800 text-[10px] text-neutral-300 font-mono">
+            <span className="px-2 py-0.5 rounded-full bg-neutral-800 text-[10px] text-neutral-300 font-mono">
               {jobs.filter((j) => j.status !== 'published').length}
             </span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('calendar')}
-            className={`py-3 text-xs md:text-sm font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-2 ${
+            className={`py-3 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
               activeTab === 'calendar'
                 ? 'border-lime-400 text-lime-400'
                 : 'border-transparent text-neutral-400 hover:text-white'
@@ -408,35 +663,35 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('history')}
-            className={`py-3 text-xs md:text-sm font-bold border-b-2 transition-colors cursor-pointer flex items-center gap-2 ${
+            className={`py-3 text-xs sm:text-sm font-bold border-b-2 transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
               activeTab === 'history'
                 ? 'border-lime-400 text-lime-400'
                 : 'border-transparent text-neutral-400 hover:text-white'
             }`}
           >
             <span>Riwayat Terbit</span>
-            <span className="px-1.5 py-0.5 rounded-full bg-neutral-800 text-[10px] text-neutral-300 font-mono">
+            <span className="px-2 py-0.5 rounded-full bg-neutral-800 text-[10px] text-neutral-300 font-mono">
               {jobs.filter((j) => j.status === 'published').length}
             </span>
           </button>
         </div>
 
         {/* Filters */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 pb-2 sm:pb-0">
           <select
             value={platformFilter}
             onChange={(e) => setPlatformFilter(e.target.value)}
-            className="px-2.5 py-1 text-xs bg-neutral-900 border border-neutral-800 rounded text-neutral-300 focus:outline-none focus:border-lime-400"
+            className="px-3 py-1.5 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-300 focus:outline-none focus:border-lime-400"
           >
             <option value="all">Semua Platform</option>
-            <option value="instagram">Instagram</option>
+            <option value="youtube">YouTube Shorts</option>
             <option value="tiktok">TikTok</option>
-            <option value="youtube">YouTube</option>
+            <option value="instagram">Instagram</option>
           </select>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-2.5 py-1 text-xs bg-neutral-900 border border-neutral-800 rounded text-neutral-300 focus:outline-none focus:border-lime-400"
+            className="px-3 py-1.5 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-300 focus:outline-none focus:border-lime-400"
           >
             <option value="all">Semua Status</option>
             <option value="queued">Dalam Antrean</option>
@@ -450,16 +705,17 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
 
       {/* Batch Action Bar */}
       {selectedJobIds.size > 0 && (
-        <div className="p-3 bg-neutral-900 border border-lime-400/40 rounded-xl flex items-center justify-between gap-4">
-          <span className="text-xs font-semibold text-neutral-200">
-            {selectedJobIds.size} klip dipilih
-          </span>
-          <div className="flex items-center gap-2">
+        <div className="p-4 bg-neutral-900/95 border border-lime-400/40 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xl">
+          <div className="flex items-center gap-2 text-xs font-semibold text-neutral-200">
+            <span className="w-2.5 h-2.5 rounded-full bg-lime-400 animate-pulse" />
+            <span>{selectedJobIds.size} klip dipilih untuk aksi batch</span>
+          </div>
+          <div className="flex items-center gap-2.5 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => handleBatchAction('publish_now')}
               disabled={actionLoading}
-              className="px-3 py-1.5 text-xs font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 rounded transition-colors cursor-pointer"
+              className="flex-1 sm:flex-none px-4 py-2 text-xs font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 rounded-xl transition-all cursor-pointer shadow-md"
             >
               Terbitkan Sekarang (Batch)
             </button>
@@ -467,7 +723,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
               type="button"
               onClick={() => handleBatchAction('delete')}
               disabled={actionLoading}
-              className="px-3 py-1.5 text-xs font-bold text-red-400 bg-red-950/40 hover:bg-red-900/60 border border-red-800 rounded transition-colors cursor-pointer"
+              className="flex-1 sm:flex-none px-4 py-2 text-xs font-semibold text-rose-300 bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800 rounded-xl transition-all cursor-pointer"
             >
               Hapus
             </button>
@@ -477,90 +733,113 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
 
       {/* Zone 3: Main Tab Content */}
       {activeTab === 'calendar' ? (
-        <div className="p-6 bg-neutral-900/50 border border-neutral-800 rounded-xl space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-lime-400" />
-              <span>Kalender Jadwal Publikasi (Zona Waktu Asia/Jakarta)</span>
-            </h3>
+        <div className="p-6 sm:p-7 bg-neutral-900/40 border border-neutral-800/80 rounded-2xl space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <Calendar className="w-5 h-5 text-lime-400" />
+              <h3 className="text-sm sm:text-base font-bold text-white">
+                Kalender Jadwal Publikasi (Asia/Jakarta, WIB)
+              </h3>
+            </div>
             <span className="text-xs text-neutral-400">
-              Menampilkan klip yang terjadwal dan telah terbit
+              Menampilkan klip terjadwal dan riwayat penerbitan otomatis
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {jobs
               .filter((j) => j.scheduledAt || j.publishedAt)
               .map((job) => {
                 const dateStr = job.scheduledAt || job.publishedAt || '';
                 const d = new Date(dateStr);
+                const countdown = job.status === 'scheduled' ? formatCountdown(job.scheduledAt) : null;
                 return (
                   <div
                     key={job.id}
-                    className="p-3.5 bg-neutral-950 border border-neutral-800 rounded-lg space-y-2"
+                    className="p-4 bg-neutral-950 border border-neutral-800 rounded-2xl space-y-3 hover:border-neutral-700 transition-all flex flex-col justify-between"
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5">
-                        {getPlatformIcon(job.platform)}
-                        <span className="text-xs font-bold capitalize text-neutral-200">
-                          {job.platform}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <div className="p-1.5 rounded-lg bg-neutral-900 border border-neutral-800">
+                            {getPlatformIcon(job.platform)}
+                          </div>
+                          <span className="text-xs font-bold capitalize text-neutral-200">
+                            {job.platform}
+                          </span>
+                        </div>
+                        {getStatusBadge(job.status)}
+                      </div>
+
+                      <p className="text-xs font-semibold text-white line-clamp-2 leading-relaxed">
+                        {job.metadata.selectedTitle || job.clipTitle}
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5 pt-2 border-t border-neutral-800/80">
+                      <div className="text-[11px] text-neutral-400 flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-lime-400" />
+                        <span>
+                          {d.toLocaleDateString('id-ID', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                            timeZone: 'Asia/Jakarta',
+                          })}{' '}
+                          -{' '}
+                          {d.toLocaleTimeString('id-ID', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            timeZone: 'Asia/Jakarta',
+                          })}{' '}
+                          WIB
                         </span>
                       </div>
-                      {getStatusBadge(job.status)}
-                    </div>
-                    <p className="text-xs font-semibold text-white line-clamp-2">
-                      {job.metadata.selectedTitle || job.clipTitle}
-                    </p>
-                    <div className="text-[11px] text-neutral-400 flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-lime-400" />
-                      <span>
-                        {d.toLocaleDateString('id-ID', {
-                          day: 'numeric',
-                          month: 'short',
-                          year: 'numeric',
-                          timeZone: 'Asia/Jakarta',
-                        })}{' '}
-                        -{' '}
-                        {d.toLocaleTimeString('id-ID', {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                          timeZone: 'Asia/Jakarta',
-                        })}{' '}
-                        WIB
-                      </span>
+
+                      {countdown && (
+                        <div className="text-[10px] font-semibold text-lime-400 bg-lime-400/10 px-2 py-0.5 rounded-full inline-block">
+                          ⏳ {countdown.text}
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
               })}
             {jobs.filter((j) => j.scheduledAt || j.publishedAt).length === 0 && (
-              <div className="col-span-full py-12 text-center text-xs text-neutral-400">
-                Belum ada jadwal publikasi di kalender. Pilih klip dari Workspace lalu klik "AI Social Studio" untuk menjadwalkan.
+              <div className="col-span-full py-16 text-center text-xs sm:text-sm text-neutral-400 space-y-2">
+                <Calendar className="w-8 h-8 text-neutral-600 mx-auto" />
+                <p>Belum ada jadwal publikasi di kalender.</p>
+                <p className="text-neutral-500 text-xs">
+                  Buka tab Workspace lalu klik tombol "AI Social Studio" untuk menjadwalkan klip.
+                </p>
               </div>
             )}
           </div>
         </div>
       ) : (
         /* Queue & History Card List */
-        <div className="space-y-3">
+        <div className="space-y-4">
           {filteredJobs.length === 0 ? (
-            <div className="py-20 text-center border border-dashed border-neutral-800 rounded-2xl bg-neutral-900/20 space-y-3">
-              <div className="w-12 h-12 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center mx-auto text-neutral-400">
-                <Share2 className="w-6 h-6" />
+            <div className="py-20 text-center border border-dashed border-neutral-800 rounded-3xl bg-neutral-900/20 space-y-4 p-8">
+              <div className="w-14 h-14 rounded-2xl bg-neutral-900 border border-neutral-800 flex items-center justify-center mx-auto text-neutral-400">
+                <Share2 className="w-7 h-7 text-neutral-500" />
               </div>
-              <h3 className="text-sm font-bold text-neutral-200">
-                {activeTab === 'history'
-                  ? 'Belum ada riwayat publikasi.'
-                  : 'Antrean publikasi saat ini kosong.'}
-              </h3>
-              <p className="text-xs text-neutral-400 max-w-md mx-auto">
-                Buka tab "Workspace Klip" atau "Ekspor MP4", lalu klik tombol "AI Social Studio" pada
-                klip yang ingin Anda jadwalkan atau publikasikan ke media sosial.
-              </p>
+              <div className="space-y-1 max-w-md mx-auto">
+                <h3 className="text-base font-bold text-neutral-200">
+                  {activeTab === 'history'
+                    ? 'Belum ada riwayat publikasi.'
+                    : 'Antrean publikasi saat ini kosong.'}
+                </h3>
+                <p className="text-xs sm:text-sm text-neutral-400 leading-relaxed">
+                  Buka tab "Workspace Klip", pilih klip hasil potong otomatis, lalu klik tombol "AI
+                  Social Studio" untuk menjadwalkan atau mempublikasikan video ke media sosial.
+                </p>
+              </div>
               {onNavigateToWorkspace && (
                 <button
                   type="button"
                   onClick={onNavigateToWorkspace}
-                  className="px-4 py-2 text-xs font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-2"
+                  className="px-5 py-2.5 text-xs font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 rounded-xl transition-all cursor-pointer inline-flex items-center gap-2 shadow-md shadow-lime-400/10"
                 >
                   <Film className="w-4 h-4" />
                   <span>Buka Workspace Klip</span>
@@ -570,25 +849,28 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
           ) : (
             filteredJobs.map((job) => {
               const isSelected = selectedJobIds.has(job.id);
+              const countdown =
+                job.status === 'scheduled' ? formatCountdown(job.scheduledAt) : null;
+
               return (
                 <div
                   key={job.id}
-                  className={`p-4 rounded-xl border transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-4 ${
+                  className={`p-5 rounded-2xl border transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-5 ${
                     isSelected
-                      ? 'bg-neutral-900/90 border-lime-400/50'
-                      : 'bg-neutral-900/40 border-neutral-800 hover:border-neutral-700'
+                      ? 'bg-neutral-900/90 border-lime-400/50 shadow-lg shadow-lime-950/20'
+                      : 'bg-neutral-900/40 border-neutral-800/80 hover:border-neutral-700/90'
                   }`}
                 >
-                  <div className="flex items-start gap-3.5 flex-1 min-w-0">
+                  <div className="flex items-start gap-4 flex-1 min-w-0">
                     <input
                       type="checkbox"
                       checked={isSelected}
                       onChange={() => toggleSelectJob(job.id)}
-                      className="mt-1 accent-lime-400 cursor-pointer rounded"
+                      className="mt-1.5 accent-lime-400 cursor-pointer rounded w-4 h-4"
                     />
 
                     {/* Clip preview thumbnail */}
-                    <div className="relative w-20 h-28 bg-neutral-950 border border-neutral-800 rounded-lg overflow-hidden shrink-0 flex items-center justify-center">
+                    <div className="relative w-20 sm:w-24 h-28 sm:h-32 bg-neutral-950 border border-neutral-800 rounded-xl overflow-hidden shrink-0 flex items-center justify-center shadow-inner">
                       {job.renderedUrl ? (
                         <video
                           src={job.renderedUrl}
@@ -598,25 +880,36 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                       ) : (
                         <Film className="w-6 h-6 text-neutral-700" />
                       )}
-                      <div className="absolute top-1 left-1 p-1 bg-black/60 rounded">
+                      <div className="absolute top-1.5 left-1.5 p-1 bg-black/70 backdrop-blur-sm rounded-lg">
                         {getPlatformIcon(job.platform)}
                       </div>
                       {job.metadata?.coverText && (
-                        <div className="absolute bottom-1 inset-x-1 bg-black/80 text-[8px] font-bold text-lime-400 text-center truncate px-1 py-0.5 rounded">
+                        <div className="absolute bottom-1.5 inset-x-1.5 bg-black/85 text-[8px] font-bold text-lime-400 text-center truncate px-1 py-0.5 rounded-md">
                           {job.metadata.coverText}
                         </div>
                       )}
                     </div>
 
-                    <div className="space-y-1.5 flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-bold text-white truncate max-w-md">
+                    <div className="space-y-2 flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="text-sm font-bold text-white truncate max-w-md">
                           {job.metadata.selectedTitle || job.clipTitle}
                         </span>
                         {getStatusBadge(job.status)}
+                        {countdown && (
+                          <span
+                            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                              countdown.urgent
+                                ? 'bg-amber-400/10 text-amber-300 border border-amber-400/25'
+                                : 'bg-neutral-800 text-neutral-300 border border-neutral-700'
+                            }`}
+                          >
+                            ⏳ {countdown.text}
+                          </span>
+                        )}
                       </div>
 
-                      <p className="text-xs text-neutral-400 line-clamp-2 font-sans">
+                      <p className="text-xs sm:text-sm text-neutral-300 line-clamp-2 leading-relaxed">
                         {job.platform === 'instagram'
                           ? job.metadata.instagramCaption
                           : job.platform === 'tiktok'
@@ -624,15 +917,15 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                           : job.metadata.youtubeDescription}
                       </p>
 
-                      <div className="flex flex-wrap items-center gap-3 text-[11px] text-neutral-400 pt-1">
-                        <span className="flex items-center gap-1 text-neutral-300">
+                      <div className="flex flex-wrap items-center gap-3.5 text-xs text-neutral-400 pt-1">
+                        <span className="flex items-center gap-1.5 text-neutral-300 font-medium">
                           {getPlatformIcon(job.platform)}
-                          <span className="capitalize font-semibold">{job.platform}</span>
-                          <span className="text-neutral-500">({job.accountName})</span>
+                          <span className="capitalize">{job.platform}</span>
+                          <span className="text-neutral-500 font-normal">({job.accountName})</span>
                         </span>
 
                         {job.scheduledAt && (
-                          <span className="flex items-center gap-1 text-blue-400">
+                          <span className="flex items-center gap-1 text-sky-400 font-medium">
                             <Clock className="w-3.5 h-3.5" />
                             <span>
                               Jadwal:{' '}
@@ -649,7 +942,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                         )}
 
                         {job.publishedAt && (
-                          <span className="flex items-center gap-1 text-lime-400">
+                          <span className="flex items-center gap-1 text-lime-400 font-medium">
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             <span>
                               Terbit:{' '}
@@ -670,16 +963,18 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
 
                       {/* Error details callout if failed */}
                       {job.errorDetails && (
-                        <div className="p-2.5 bg-red-950/30 border border-red-900/60 rounded text-xs text-red-300 flex items-start gap-2 mt-1.5">
-                          <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                        <div className="p-3 bg-rose-950/30 border border-rose-900/60 rounded-xl text-xs text-rose-300 flex items-start gap-2.5 mt-2">
+                          <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
                           <div className="flex-1 min-w-0">
                             <p className="font-semibold">Gagal Mempublikasikan:</p>
-                            <p className="text-[11px] text-red-400">{job.errorDetails}</p>
+                            <p className="text-[11px] text-rose-300 leading-relaxed mt-0.5">
+                              {job.errorDetails}
+                            </p>
                           </div>
                           <button
                             type="button"
                             onClick={() => handleRetryJob(job.id)}
-                            className="px-2.5 py-1 text-xs font-bold text-neutral-950 bg-red-400 hover:bg-red-300 rounded shrink-0 cursor-pointer"
+                            className="px-3 py-1 text-xs font-bold text-neutral-950 bg-rose-400 hover:bg-rose-300 rounded-lg shrink-0 cursor-pointer"
                           >
                             Coba Lagi
                           </button>
@@ -695,17 +990,17 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                         href={job.platformPostUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-lime-400 hover:text-lime-300 bg-lime-950/20 border border-lime-800/40 rounded-lg transition-colors cursor-pointer"
+                        className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-lime-400 hover:text-lime-300 bg-lime-950/20 border border-lime-800/40 rounded-xl transition-all cursor-pointer"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
-                        <span>Lihat Postingan</span>
+                        <span>Lihat Post</span>
                       </a>
                     )}
 
                     <button
                       type="button"
                       onClick={() => setSelectedJobForEdit(job)}
-                      className="p-2 text-neutral-400 hover:text-white bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-lg transition-colors cursor-pointer"
+                      className="p-2.5 text-neutral-400 hover:text-white bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-xl transition-all cursor-pointer"
                       title="Sunting Metadata"
                     >
                       <Edit3 className="w-4 h-4" />
@@ -716,17 +1011,17 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                         type="button"
                         onClick={() => handlePublishNow(job.id)}
                         disabled={actionLoading}
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 rounded-lg transition-colors cursor-pointer"
+                        className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 rounded-xl transition-all cursor-pointer shadow-md shadow-lime-400/10"
                       >
                         <Send className="w-3.5 h-3.5" />
-                        <span>Terbitkan Sekarang</span>
+                        <span>Terbitkan</span>
                       </button>
                     )}
 
                     <button
                       type="button"
                       onClick={() => handleDeleteJob(job.id)}
-                      className="p-2 text-neutral-400 hover:text-red-400 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-lg transition-colors cursor-pointer"
+                      className="p-2.5 text-neutral-400 hover:text-rose-400 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-xl transition-all cursor-pointer"
                       title="Hapus Tugas"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -739,13 +1034,330 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
         </div>
       )}
 
+      {/* BYOK (Bring Your Own Key) & OAuth Credentials Management Modal */}
+      {showCredentialsModal && (
+        <Modal
+          label="Pengaturan Kunci API & OAuth Media Sosial"
+          onClose={() => setShowCredentialsModal(false)}
+          className="max-w-2xl bg-[#0e1017] border border-neutral-800/90 rounded-2xl shadow-2xl p-6 sm:p-7 space-y-6 overflow-y-auto"
+        >
+          <div className="space-y-6">
+            <div className="flex items-center justify-between border-b border-neutral-800/80 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-xl bg-lime-400/10 border border-lime-400/20 text-lime-400">
+                  <KeyRound className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white tracking-tight">
+                    Pengaturan Kunci API Media Sosial (BYOK)
+                  </h3>
+                  <p className="text-xs text-neutral-400">
+                    Kredensial disimpan dengan enkripsi AES-256-GCM server-side & tidak pernah
+                    diekspos ke publik.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCredentialsModal(false)}
+                className="text-neutral-400 hover:text-white cursor-pointer p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Platform Selector in BYOK modal */}
+            <div className="grid grid-cols-3 gap-2 p-1.5 bg-neutral-950 border border-neutral-800 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setCredentialsTab('youtube')}
+                className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                  credentialsTab === 'youtube'
+                    ? 'bg-neutral-900 text-white shadow-sm border border-neutral-700'
+                    : 'text-neutral-400 hover:text-neutral-200'
+                }`}
+              >
+                <Youtube className="w-4 h-4 text-red-500" />
+                <span>YouTube</span>
+                {credentialsStatus?.youtubeConfigured && (
+                  <Check className="w-3 h-3 text-lime-400" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setCredentialsTab('tiktok')}
+                className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                  credentialsTab === 'tiktok'
+                    ? 'bg-neutral-900 text-white shadow-sm border border-neutral-700'
+                    : 'text-neutral-400 hover:text-neutral-200'
+                }`}
+              >
+                <span className="font-mono text-xs text-cyan-400 font-bold">♪</span>
+                <span>TikTok</span>
+                {credentialsStatus?.tiktokConfigured && <Check className="w-3 h-3 text-lime-400" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setCredentialsTab('instagram')}
+                className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                  credentialsTab === 'instagram'
+                    ? 'bg-neutral-900 text-white shadow-sm border border-neutral-700'
+                    : 'text-neutral-400 hover:text-neutral-200'
+                }`}
+              >
+                <Instagram className="w-4 h-4 text-pink-400" />
+                <span>Instagram</span>
+                {credentialsStatus?.metaConfigured && <Check className="w-3 h-3 text-lime-400" />}
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveCredentials} className="space-y-4 text-xs">
+              {credentialsTab === 'youtube' && (
+                <div className="space-y-4">
+                  <div className="p-3.5 bg-neutral-950/80 border border-neutral-800 rounded-xl space-y-1.5 leading-relaxed text-neutral-300">
+                    <p className="font-bold text-white flex items-center gap-1.5">
+                      <Globe className="w-4 h-4 text-lime-400" /> Google Cloud Console Setup
+                    </p>
+                    <p className="text-[11px] text-neutral-400">
+                      Aktifkan <strong>YouTube Data API v3</strong> di Google Cloud, buat kredensial{' '}
+                      <strong>OAuth 2.0 Client IDs (Web application)</strong>, dan masukkan nilai di
+                      bawah ini:
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-neutral-300 font-semibold block">
+                      Google Client ID
+                    </label>
+                    <input
+                      type="text"
+                      placeholder={
+                        credentialsStatus?.youtubeClientIdMasked ||
+                        'Contoh: 123456789.apps.googleusercontent.com'
+                      }
+                      value={credentialsForm.youtubeClientId}
+                      onChange={(e) =>
+                        setCredentialsForm({ ...credentialsForm, youtubeClientId: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-100 placeholder:text-neutral-600 focus:outline-none focus:border-lime-400 font-mono text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-neutral-300 font-semibold block">
+                      Google Client Secret
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showSecrets['yt_secret'] ? 'text' : 'password'}
+                        placeholder={
+                          credentialsStatus?.youtubeConfigured
+                            ? '•••••••••••••••••••• (Tersimpan)'
+                            : 'GOCSPX-...'
+                        }
+                        value={credentialsForm.youtubeClientSecret}
+                        onChange={(e) =>
+                          setCredentialsForm({
+                            ...credentialsForm,
+                            youtubeClientSecret: e.target.value,
+                          })
+                        }
+                        className="w-full px-3.5 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-100 placeholder:text-neutral-600 focus:outline-none focus:border-lime-400 font-mono text-xs pr-10"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setShowSecrets((p) => ({ ...p, yt_secret: !p['yt_secret'] }))
+                        }
+                        className="absolute right-3 top-2.5 text-neutral-400 hover:text-white"
+                      >
+                        {showSecrets['yt_secret'] ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {credentialsTab === 'tiktok' && (
+                <div className="space-y-4">
+                  <div className="p-3.5 bg-neutral-950/80 border border-neutral-800 rounded-xl space-y-1.5 leading-relaxed text-neutral-300">
+                    <p className="font-bold text-white flex items-center gap-1.5">
+                      <Globe className="w-4 h-4 text-cyan-400" /> TikTok Developer Portal Setup
+                    </p>
+                    <p className="text-[11px] text-neutral-400">
+                      Daftarkan app di <strong>developers.tiktok.com</strong>, aktifkan produk{' '}
+                      <strong>Content Posting API (v2)</strong>:
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-neutral-300 font-semibold block">
+                      TikTok Client Key
+                    </label>
+                    <input
+                      type="text"
+                      placeholder={
+                        credentialsStatus?.tiktokClientKeyMasked || 'Contoh: aw1234567890'
+                      }
+                      value={credentialsForm.tiktokClientKey}
+                      onChange={(e) =>
+                        setCredentialsForm({ ...credentialsForm, tiktokClientKey: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-100 placeholder:text-neutral-600 focus:outline-none focus:border-lime-400 font-mono text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-neutral-300 font-semibold block">
+                      TikTok Client Secret
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showSecrets['tt_secret'] ? 'text' : 'password'}
+                        placeholder={
+                          credentialsStatus?.tiktokConfigured
+                            ? '•••••••••••••••••••• (Tersimpan)'
+                            : 'Masukkan Client Secret TikTok'
+                        }
+                        value={credentialsForm.tiktokClientSecret}
+                        onChange={(e) =>
+                          setCredentialsForm({
+                            ...credentialsForm,
+                            tiktokClientSecret: e.target.value,
+                          })
+                        }
+                        className="w-full px-3.5 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-100 placeholder:text-neutral-600 focus:outline-none focus:border-lime-400 font-mono text-xs pr-10"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setShowSecrets((p) => ({ ...p, tt_secret: !p['tt_secret'] }))
+                        }
+                        className="absolute right-3 top-2.5 text-neutral-400 hover:text-white"
+                      >
+                        {showSecrets['tt_secret'] ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {credentialsTab === 'instagram' && (
+                <div className="space-y-4">
+                  <div className="p-3.5 bg-neutral-950/80 border border-neutral-800 rounded-xl space-y-1.5 leading-relaxed text-neutral-300">
+                    <p className="font-bold text-white flex items-center gap-1.5">
+                      <Globe className="w-4 h-4 text-pink-400" /> Meta for Developers Setup
+                    </p>
+                    <p className="text-[11px] text-neutral-400">
+                      Buka <strong>developers.facebook.com</strong>, pilih aplikasi jenis Bisnis,
+                      tambahkan produk <strong>Instagram Graph API</strong>:
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-neutral-300 font-semibold block">
+                      Meta App ID
+                    </label>
+                    <input
+                      type="text"
+                      placeholder={
+                        credentialsStatus?.metaAppIdMasked || 'Contoh: 1234567890123456'
+                      }
+                      value={credentialsForm.metaAppId}
+                      onChange={(e) =>
+                        setCredentialsForm({ ...credentialsForm, metaAppId: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-100 placeholder:text-neutral-600 focus:outline-none focus:border-lime-400 font-mono text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-neutral-300 font-semibold block">
+                      Meta App Secret
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showSecrets['meta_secret'] ? 'text' : 'password'}
+                        placeholder={
+                          credentialsStatus?.metaConfigured
+                            ? '•••••••••••••••••••• (Tersimpan)'
+                            : 'Masukkan Meta App Secret'
+                        }
+                        value={credentialsForm.metaAppSecret}
+                        onChange={(e) =>
+                          setCredentialsForm({
+                            ...credentialsForm,
+                            metaAppSecret: e.target.value,
+                          })
+                        }
+                        className="w-full px-3.5 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-100 placeholder:text-neutral-600 focus:outline-none focus:border-lime-400 font-mono text-xs pr-10"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setShowSecrets((p) => ({ ...p, meta_secret: !p['meta_secret'] }))
+                        }
+                        className="absolute right-3 top-2.5 text-neutral-400 hover:text-white"
+                      >
+                        {showSecrets['meta_secret'] ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between pt-4 border-t border-neutral-800/80">
+                <span className="text-[11px] text-neutral-400 flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-lime-400" />
+                  AES-256-GCM Server Encryption
+                </span>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowCredentialsModal(false)}
+                    className="px-4 py-2 text-xs text-neutral-400 hover:text-white cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingCredentials}
+                    className="px-5 py-2 text-xs font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 disabled:opacity-40 rounded-xl transition-all cursor-pointer shadow-md"
+                  >
+                    {savingCredentials ? 'Menyimpan...' : 'Simpan Kredensial'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </Modal>
+      )}
+
       {/* Developer Setup Checklist Modal */}
       {activeChecklistModal && (
-        <Modal label={`Panduan setup ${activeChecklistModal.name}`} onClose={() => setActiveChecklistModal(null)} className="max-w-2xl bg-neutral-900 border border-neutral-800 rounded-xl shadow-2xl p-6 space-y-5 overflow-y-auto">
-          <div className="relative w-full">
-            <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
+        <Modal
+          label={`Panduan setup ${activeChecklistModal.name}`}
+          onClose={() => setActiveChecklistModal(null)}
+          className="max-w-2xl bg-[#0e1017] border border-neutral-800/90 rounded-2xl shadow-2xl p-6 sm:p-7 space-y-6 overflow-y-auto"
+        >
+          <div className="space-y-5">
+            <div className="flex items-center justify-between border-b border-neutral-800/80 pb-3">
               <div className="flex items-center gap-2.5">
-                {getPlatformIcon(activeChecklistModal.platform)}
+                <div className="p-2 rounded-xl bg-neutral-950 border border-neutral-800">
+                  {getPlatformIcon(activeChecklistModal.platform)}
+                </div>
                 <h3 className="text-base font-bold text-white">
                   Panduan Setup: {activeChecklistModal.name}
                 </h3>
@@ -760,14 +1372,14 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
               </button>
             </div>
 
-            <div className="space-y-4 text-xs">
+            <div className="space-y-4 text-xs leading-relaxed">
               <div>
                 <h4 className="font-bold text-neutral-200 mb-1.5">1. Buka Developer Portal:</h4>
                 <a
                   href={activeChecklistModal.portalUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-lime-400 hover:underline flex items-center gap-1.5 font-medium"
+                  className="text-lime-400 hover:underline inline-flex items-center gap-1.5 font-medium"
                 >
                   <span>{activeChecklistModal.portalUrl}</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -776,13 +1388,41 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
 
               <div>
                 <h4 className="font-bold text-neutral-200 mb-1.5">
-                  2. Daftarkan Callback URL (Authorized Redirect URI):
+                  2. Authorized Redirect URI (Salin ke Developer Console):
                 </h4>
-                <div className="p-2.5 bg-neutral-950 border border-neutral-800 rounded font-mono text-[11px] text-neutral-300 break-all select-all">
-                  {activeChecklistModal.callbackUrlDev}
-                </div>
-                <div className="p-2.5 bg-neutral-950 border border-neutral-800 rounded font-mono text-[11px] text-neutral-400 break-all select-all mt-1">
-                  {activeChecklistModal.callbackUrlProd}
+                <div className="space-y-1.5">
+                  <div className="p-3 bg-neutral-950 border border-neutral-800 rounded-xl font-mono text-[11px] text-neutral-300 flex items-center justify-between gap-2">
+                    <span className="truncate select-all">{activeChecklistModal.callbackUrlDev}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        copyToClipboard(activeChecklistModal.callbackUrlDev, 'cb_dev')
+                      }
+                      className="text-neutral-400 hover:text-lime-400 p-1 shrink-0"
+                    >
+                      {copiedKey === 'cb_dev' ? (
+                        <Check className="w-3.5 h-3.5 text-lime-400" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+                  <div className="p-3 bg-neutral-950 border border-neutral-800 rounded-xl font-mono text-[11px] text-neutral-400 flex items-center justify-between gap-2">
+                    <span className="truncate select-all">{activeChecklistModal.callbackUrlProd}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        copyToClipboard(activeChecklistModal.callbackUrlProd, 'cb_prod')
+                      }
+                      className="text-neutral-400 hover:text-lime-400 p-1 shrink-0"
+                    >
+                      {copiedKey === 'cb_prod' ? (
+                        <Check className="w-3.5 h-3.5 text-lime-400" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -792,7 +1432,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                   {activeChecklistModal.requiredScopes.map((scope, idx) => (
                     <span
                       key={idx}
-                      className="px-2 py-0.5 bg-neutral-950 border border-neutral-800 text-neutral-300 rounded font-mono text-[11px]"
+                      className="px-2.5 py-1 bg-neutral-950 border border-neutral-800 text-neutral-300 rounded-lg font-mono text-[11px]"
                     >
                       {scope}
                     </span>
@@ -810,20 +1450,24 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
               </div>
 
               {activeChecklistModal.missingEnvVars.length > 0 && (
-                <div className="p-3 bg-amber-950/40 border border-amber-800/60 rounded-lg text-amber-300">
-                  <p className="font-bold mb-1">Variabel Lingkungan Belum Terpasang di Server:</p>
+                <div className="p-3.5 bg-amber-950/40 border border-amber-800/60 rounded-xl text-amber-300">
+                  <p className="font-bold mb-1">Kunci Belum Dikonfigurasi:</p>
                   <p className="font-mono text-[11px]">
                     {activeChecklistModal.missingEnvVars.join(', ')}
+                  </p>
+                  <p className="text-[11px] text-neutral-400 mt-2">
+                    Klik tombol "Kunci API & OAuth (BYOK)" di kanan atas untuk memasukkan kredensial
+                    langsung dari antarmuka web.
                   </p>
                 </div>
               )}
             </div>
 
-            <div className="flex justify-end pt-3 border-t border-neutral-800">
+            <div className="flex justify-end pt-3 border-t border-neutral-800/80">
               <button
                 type="button"
                 onClick={() => setActiveChecklistModal(null)}
-                className="px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 hover:bg-lime-300 rounded-lg transition-colors cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 hover:bg-lime-300 rounded-xl transition-all cursor-pointer"
               >
                 Tutup Panduan
               </button>
@@ -834,9 +1478,13 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
 
       {/* Edit Job Metadata Drawer / Modal */}
       {selectedJobForEdit && (
-        <Modal label="Sunting metadata publikasi" onClose={() => setSelectedJobForEdit(null)} className="max-w-lg bg-neutral-900 border border-neutral-800 rounded-xl shadow-2xl p-6 space-y-4 overflow-y-auto">
-          <div className="relative w-full">
-            <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
+        <Modal
+          label="Sunting metadata publikasi"
+          onClose={() => setSelectedJobForEdit(null)}
+          className="max-w-lg bg-[#0e1017] border border-neutral-800/90 rounded-2xl shadow-2xl p-6 space-y-5 overflow-y-auto"
+        >
+          <div className="space-y-4">
+            <div className="flex items-center justify-between border-b border-neutral-800/80 pb-3">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <Edit3 className="w-4 h-4 text-lime-400" />
                 <span>Sunting Metadata Publikasi</span>
@@ -851,9 +1499,9 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
               </button>
             </div>
 
-            <div className="space-y-3 text-xs">
+            <div className="space-y-3.5 text-xs">
               <div>
-                <label className="text-neutral-400 block mb-1">Judul Postingan</label>
+                <label className="text-neutral-300 font-semibold block mb-1">Judul Postingan</label>
                 <input
                   type="text"
                   value={selectedJobForEdit.metadata.selectedTitle}
@@ -866,12 +1514,12 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                       },
                     })
                   }
-                  className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+                  className="w-full px-3.5 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
                 />
               </div>
 
               <div>
-                <label className="text-neutral-400 block mb-1">
+                <label className="text-neutral-300 font-semibold block mb-1">
                   Caption ({selectedJobForEdit.platform.toUpperCase()})
                 </label>
                 <textarea
@@ -891,12 +1539,14 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                     else meta.youtubeDescription = text;
                     setSelectedJobForEdit({ ...selectedJobForEdit, metadata: meta });
                   }}
-                  className="w-full p-3 bg-neutral-950 border border-neutral-800 rounded text-neutral-200 focus:outline-none focus:border-lime-400"
+                  className="w-full p-3.5 bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-200 focus:outline-none focus:border-lime-400 leading-relaxed font-sans"
                 />
               </div>
 
               <div>
-                <label className="text-neutral-400 block mb-1">Jadwal Waktu (Asia/Jakarta, WIB)</label>
+                <label className="text-neutral-300 font-semibold block mb-1">
+                  Jadwal Waktu (Asia/Jakarta, WIB)
+                </label>
                 <input
                   type="datetime-local"
                   value={
@@ -907,20 +1557,20 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                   onChange={(e) =>
                     setSelectedJobForEdit({
                       ...selectedJobForEdit,
-                       scheduledAt: e.target.value ? fromWibInput(e.target.value) : undefined,
+                      scheduledAt: e.target.value ? fromWibInput(e.target.value) : undefined,
                       status: e.target.value ? 'scheduled' : 'queued',
                     })
                   }
-                  className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded text-neutral-100 focus:outline-none focus:border-lime-400"
+                  className="w-full px-3.5 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
                 />
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-neutral-800">
+            <div className="flex justify-end gap-2.5 pt-3 border-t border-neutral-800/80">
               <button
                 type="button"
                 onClick={() => setSelectedJobForEdit(null)}
-                className="px-3 py-1.5 text-xs text-neutral-400 hover:text-white cursor-pointer"
+                className="px-4 py-2 text-xs text-neutral-400 hover:text-white cursor-pointer"
               >
                 Batal
               </button>
@@ -931,7 +1581,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                   setSelectedJobForEdit(null);
                   loadData();
                 }}
-                className="px-4 py-2 text-xs font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 rounded transition-colors cursor-pointer"
+                className="px-5 py-2 text-xs font-bold text-neutral-950 bg-lime-400 hover:bg-lime-300 rounded-xl transition-all cursor-pointer shadow-md"
               >
                 Simpan Perubahan
               </button>

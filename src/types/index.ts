@@ -111,6 +111,24 @@ export interface PlatformSetupChecklist {
   prerequisites: string[];
 }
 
+export interface SocialOAuthCredentials {
+  youtubeClientId?: string;
+  youtubeClientSecret?: string;
+  metaAppId?: string;
+  metaAppSecret?: string;
+  tiktokClientKey?: string;
+  tiktokClientSecret?: string;
+}
+
+export interface SocialOAuthCredentialsStatus {
+  youtubeConfigured: boolean;
+  youtubeClientIdMasked?: string;
+  metaConfigured: boolean;
+  metaAppIdMasked?: string;
+  tiktokConfigured: boolean;
+  tiktokClientKeyMasked?: string;
+}
+
 export interface TranscriptWord {
   word: string;
   start: number;

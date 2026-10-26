@@ -433,12 +433,67 @@ async function runSocialPublishingTests() {
     assert.equal(deleteData.success, true);
 
     console.log('[PASS] 7. Full REST API queue CRUD & AI generation verified');
+
+    // -------------------------------------------------------------
+    // Test 8: BYOK OAuth Credentials & Instant Sandbox Account
+    // -------------------------------------------------------------
+    console.log('8. Testing BYOK OAuth Credentials & Instant Sandbox Account...');
+
+    // 8A: Save BYOK Credentials
+    const saveCredsRes = await fetch(`${baseUrl}/api/social/credentials`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        youtubeClientId: 'test_yt_client_id_123456789.apps.googleusercontent.com',
+        youtubeClientSecret: 'test_yt_client_secret_987654321',
+        metaAppId: '1234567890123456',
+        metaAppSecret: 'meta_secret_abcdef123456',
+        tiktokClientKey: 'tiktok_client_key_xyz',
+        tiktokClientSecret: 'tiktok_client_secret_xyz',
+      }),
+    });
+    assert.equal(saveCredsRes.status, 200);
+    const saveCredsData = await saveCredsRes.json();
+    assert.equal(saveCredsData.success, true);
+    assert.equal(saveCredsData.status.youtubeConfigured, true);
+    assert.equal(saveCredsData.status.metaConfigured, true);
+    assert.equal(saveCredsData.status.tiktokConfigured, true);
+    assert(saveCredsData.status.youtubeClientIdMasked.includes('••••'));
+
+    // 8B: Get Masked Credentials
+    const getCredsRes = await fetch(`${baseUrl}/api/social/credentials`);
+    assert.equal(getCredsRes.status, 200);
+    const credsStatus = await getCredsRes.json();
+    assert.equal(credsStatus.youtubeConfigured, true);
+    assert.equal(credsStatus.metaConfigured, true);
+    assert.equal(credsStatus.tiktokConfigured, true);
+
+    // 8C: Connect Instant Sandbox Account (YouTube)
+    const sandboxRes = await fetch(`${baseUrl}/api/social/accounts/sandbox-connect`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ platform: 'youtube' }),
+    });
+    assert.equal(sandboxRes.status, 200);
+    const sandboxData = await sandboxRes.json();
+    assert.equal(sandboxData.success, true);
+    assert.equal(sandboxData.account.platform, 'youtube');
+    assert.equal(sandboxData.account.connected, true);
+    assert(sandboxData.account.accountName.includes('Sandbox'));
+
+    // 8D: Check accounts list includes sandbox account
+    const accountsRes = await fetch(`${baseUrl}/api/social/accounts`);
+    assert.equal(accountsRes.status, 200);
+    const accounts = await accountsRes.json();
+    assert(accounts.some((a: any) => a.platform === 'youtube' && a.connected));
+
+    console.log('[PASS] 8. BYOK OAuth credentials & Instant Sandbox accounts verified');
   } finally {
     server.close();
   }
 
   console.log('\n======================================================');
-  console.log(' ALL 7 SOCIAL PUBLISHING STUDIO AUDIT CHECKS PASSED ');
+  console.log(' ALL 8 SOCIAL PUBLISHING STUDIO AUDIT CHECKS PASSED ');
   console.log('======================================================\n');
   process.exit(0);
 }

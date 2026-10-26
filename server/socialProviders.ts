@@ -127,6 +127,32 @@ export function sanitizeAccountForClient(acc: StoredSocialAccount): SocialAccoun
 // 4. PLATFORM SETUP CHECKLISTS & OAUTH CONFIGURATION
 // ============================================================================
 
+export interface EffectiveSocialCredentials {
+  metaAppId?: string;
+  metaAppSecret?: string;
+  tiktokClientKey?: string;
+  tiktokClientSecret?: string;
+  youtubeClientId?: string;
+  youtubeClientSecret?: string;
+}
+
+let customCredentials: EffectiveSocialCredentials = {};
+
+export function setCustomSocialCredentials(creds: Partial<EffectiveSocialCredentials>) {
+  customCredentials = { ...customCredentials, ...creds };
+}
+
+export function getEffectiveCredentials(): EffectiveSocialCredentials {
+  return {
+    metaAppId: (customCredentials.metaAppId || process.env.META_APP_ID || process.env.INSTAGRAM_CLIENT_ID || '').trim(),
+    metaAppSecret: (customCredentials.metaAppSecret || process.env.META_APP_SECRET || process.env.INSTAGRAM_CLIENT_SECRET || '').trim(),
+    tiktokClientKey: (customCredentials.tiktokClientKey || process.env.TIKTOK_CLIENT_KEY || '').trim(),
+    tiktokClientSecret: (customCredentials.tiktokClientSecret || process.env.TIKTOK_CLIENT_SECRET || '').trim(),
+    youtubeClientId: (customCredentials.youtubeClientId || process.env.GOOGLE_CLIENT_ID || process.env.YOUTUBE_CLIENT_ID || '').trim(),
+    youtubeClientSecret: (customCredentials.youtubeClientSecret || process.env.GOOGLE_CLIENT_SECRET || process.env.YOUTUBE_CLIENT_SECRET || '').trim(),
+  };
+}
+
 const APP_DEV_URL =
   process.env.APP_URL || 'https://ais-dev-lu5hjzxme4qvuk5pkvd6mw-569086160206.asia-southeast1.run.app';
 const APP_PROD_URL =
@@ -136,22 +162,23 @@ export function getPlatformChecklists(
   accounts: StoredSocialAccount[] = []
 ): PlatformSetupChecklist[] {
   const accountMap = new Map((accounts || []).map((a) => [a.platform, sanitizeAccountForClient(a)]));
+  const creds = getEffectiveCredentials();
 
   // Instagram Graph API
-  const metaAppId = process.env.META_APP_ID || process.env.INSTAGRAM_CLIENT_ID;
-  const metaAppSecret = process.env.META_APP_SECRET || process.env.INSTAGRAM_CLIENT_SECRET;
+  const metaAppId = creds.metaAppId;
+  const metaAppSecret = creds.metaAppSecret;
   const igConfigured = Boolean(metaAppId && metaAppSecret);
   const igAccount = accountMap.get('instagram');
 
   // TikTok Content Posting API
-  const ttKey = process.env.TIKTOK_CLIENT_KEY;
-  const ttSecret = process.env.TIKTOK_CLIENT_SECRET;
+  const ttKey = creds.tiktokClientKey;
+  const ttSecret = creds.tiktokClientSecret;
   const ttConfigured = Boolean(ttKey && ttSecret);
   const ttAccount = accountMap.get('tiktok');
 
   // YouTube Data API v3
-  const ytClientId = process.env.GOOGLE_CLIENT_ID || process.env.YOUTUBE_CLIENT_ID;
-  const ytClientSecret = process.env.GOOGLE_CLIENT_SECRET || process.env.YOUTUBE_CLIENT_SECRET;
+  const ytClientId = creds.youtubeClientId;
+  const ytClientSecret = creds.youtubeClientSecret;
   const ytConfigured = Boolean(ytClientId && ytClientSecret);
   const ytAccount = accountMap.get('youtube');
 
@@ -321,9 +348,10 @@ export interface PublishResult {
 
 export class InstagramProvider {
   static getAuthUrl(redirectUri: string, state: string): string {
-    const clientId = process.env.META_APP_ID || process.env.INSTAGRAM_CLIENT_ID;
+    const creds = getEffectiveCredentials();
+    const clientId = creds.metaAppId;
     if (!clientId) {
-      throw new Error('META_APP_ID belum dikonfigurasi di variabel lingkungan server.');
+      throw new Error('META_APP_ID belum dikonfigurasi di variabel lingkungan server atau Pengaturan Kunci OAuth.');
     }
     const scopes = [
       'instagram_basic',
@@ -342,8 +370,9 @@ export class InstagramProvider {
   }
 
   static async exchangeCodeForToken(code: string, redirectUri: string): Promise<StoredSocialAccount> {
-    const clientId = process.env.META_APP_ID || process.env.INSTAGRAM_CLIENT_ID;
-    const clientSecret = process.env.META_APP_SECRET || process.env.INSTAGRAM_CLIENT_SECRET;
+    const creds = getEffectiveCredentials();
+    const clientId = creds.metaAppId;
+    const clientSecret = creds.metaAppSecret;
     if (!clientId || !clientSecret) {
       throw new Error('Kredensial Meta App (META_APP_ID & META_APP_SECRET) belum dikonfigurasi.');
     }
@@ -515,9 +544,10 @@ export class InstagramProvider {
 
 export class TikTokProvider {
   static getAuthUrl(redirectUri: string, state: string): string {
-    const clientKey = process.env.TIKTOK_CLIENT_KEY;
+    const creds = getEffectiveCredentials();
+    const clientKey = creds.tiktokClientKey;
     if (!clientKey) {
-      throw new Error('TIKTOK_CLIENT_KEY belum dikonfigurasi di server.');
+      throw new Error('TIKTOK_CLIENT_KEY belum dikonfigurasi di server atau Pengaturan Kunci OAuth.');
     }
     const params = new URLSearchParams({
       client_key: clientKey,
@@ -530,8 +560,9 @@ export class TikTokProvider {
   }
 
   static async exchangeCodeForToken(code: string, redirectUri: string): Promise<StoredSocialAccount> {
-    const clientKey = process.env.TIKTOK_CLIENT_KEY;
-    const clientSecret = process.env.TIKTOK_CLIENT_SECRET;
+    const creds = getEffectiveCredentials();
+    const clientKey = creds.tiktokClientKey;
+    const clientSecret = creds.tiktokClientSecret;
     if (!clientKey || !clientSecret) {
       throw new Error('Kredensial TikTok (TIKTOK_CLIENT_KEY & TIKTOK_CLIENT_SECRET) belum dikonfigurasi.');
     }
@@ -690,9 +721,10 @@ export class TikTokProvider {
 
 export class YouTubeProvider {
   static getAuthUrl(redirectUri: string, state: string): string {
-    const clientId = process.env.GOOGLE_CLIENT_ID || process.env.YOUTUBE_CLIENT_ID;
+    const creds = getEffectiveCredentials();
+    const clientId = creds.youtubeClientId;
     if (!clientId) {
-      throw new Error('GOOGLE_CLIENT_ID belum dikonfigurasi di server.');
+      throw new Error('GOOGLE_CLIENT_ID belum dikonfigurasi di server atau Pengaturan Kunci OAuth.');
     }
     const scopes = [
       'https://www.googleapis.com/auth/youtube.upload',
@@ -711,8 +743,9 @@ export class YouTubeProvider {
   }
 
   static async exchangeCodeForToken(code: string, redirectUri: string): Promise<StoredSocialAccount> {
-    const clientId = process.env.GOOGLE_CLIENT_ID || process.env.YOUTUBE_CLIENT_ID;
-    const clientSecret = process.env.GOOGLE_CLIENT_SECRET || process.env.YOUTUBE_CLIENT_SECRET;
+    const creds = getEffectiveCredentials();
+    const clientId = creds.youtubeClientId;
+    const clientSecret = creds.youtubeClientSecret;
     if (!clientId || !clientSecret) {
       throw new Error('Kredensial Google (GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET) belum dikonfigurasi.');
     }

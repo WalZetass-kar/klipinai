@@ -13,6 +13,8 @@ import {
   PublishingJob,
   SocialAccount,
   SocialContentMetadata,
+  SocialOAuthCredentials,
+  SocialOAuthCredentialsStatus,
   SocialPlatform,
   SplitManifest,
   SplitMode,
@@ -860,6 +862,42 @@ export class ApiClient {
       method: 'POST',
     });
     if (!res.ok) throw new Error(`Gagal memutuskan akun ${platform}.`);
+    return res.json();
+  }
+
+  async getSocialCredentials(): Promise<SocialOAuthCredentialsStatus> {
+    const res = await fetch(`${this.baseUrl}/api/social/credentials`);
+    if (!res.ok) throw new Error('Gagal memeriksa status kredensial OAuth.');
+    return res.json();
+  }
+
+  async saveSocialCredentials(
+    creds: SocialOAuthCredentials
+  ): Promise<{ success: boolean; message: string; status: SocialOAuthCredentialsStatus }> {
+    const res = await fetch(`${this.baseUrl}/api/social/credentials`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(creds),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Gagal menyimpan kredensial OAuth.');
+    }
+    return res.json();
+  }
+
+  async connectSandboxSocialAccount(
+    platform: SocialPlatform
+  ): Promise<{ success: boolean; account: SocialAccount; message: string }> {
+    const res = await fetch(`${this.baseUrl}/api/social/accounts/sandbox-connect`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ platform }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `Gagal menghubungkan sandbox ${platform}.`);
+    }
     return res.json();
   }
 

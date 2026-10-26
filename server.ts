@@ -66,6 +66,10 @@ import {
   TikTokProvider,
   YouTubeProvider,
   PublishResult,
+  setCustomSocialCredentials,
+  getEffectiveCredentials,
+  encryptSecret,
+  decryptSecret,
 } from './server/socialProviders.ts';
 
 dotenv.config();
@@ -132,11 +136,21 @@ for (const dir of [STORAGE_ROOT, UPLOADS_DIR, CLIPS_DIR, TEMP_DIR]) {
   fs.mkdirSync(dir, { recursive: true });
 }
 
+export interface StoredSocialCredentials {
+  encryptedYoutubeClientId?: string;
+  encryptedYoutubeClientSecret?: string;
+  encryptedMetaAppId?: string;
+  encryptedMetaAppSecret?: string;
+  encryptedTiktokClientKey?: string;
+  encryptedTiktokClientSecret?: string;
+}
+
 interface DatabaseSchema {
   projects: Project[];
   settings: AppSettings;
   socialAccounts: StoredSocialAccount[];
   publishingQueue: PublishingJob[];
+  socialCredentials?: StoredSocialCredentials;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -173,6 +187,7 @@ function loadDb(): DatabaseSchema {
         settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
         socialAccounts: Array.isArray(parsed.socialAccounts) ? parsed.socialAccounts : [],
         publishingQueue: Array.isArray(parsed.publishingQueue) ? parsed.publishingQueue : [],
+        socialCredentials: parsed.socialCredentials || {},
       };
     }
   } catch (e) {
@@ -183,12 +198,25 @@ function loadDb(): DatabaseSchema {
     settings: { ...DEFAULT_SETTINGS },
     socialAccounts: [],
     publishingQueue: [],
+    socialCredentials: {},
   };
   saveDb(initial);
   return initial;
 }
 
 const db = loadDb();
+
+// Load stored encrypted credentials into runtime provider memory
+if (db.socialCredentials) {
+  setCustomSocialCredentials({
+    youtubeClientId: db.socialCredentials.encryptedYoutubeClientId ? decryptSecret(db.socialCredentials.encryptedYoutubeClientId) : undefined,
+    youtubeClientSecret: db.socialCredentials.encryptedYoutubeClientSecret ? decryptSecret(db.socialCredentials.encryptedYoutubeClientSecret) : undefined,
+    metaAppId: db.socialCredentials.encryptedMetaAppId ? decryptSecret(db.socialCredentials.encryptedMetaAppId) : undefined,
+    metaAppSecret: db.socialCredentials.encryptedMetaAppSecret ? decryptSecret(db.socialCredentials.encryptedMetaAppSecret) : undefined,
+    tiktokClientKey: db.socialCredentials.encryptedTiktokClientKey ? decryptSecret(db.socialCredentials.encryptedTiktokClientKey) : undefined,
+    tiktokClientSecret: db.socialCredentials.encryptedTiktokClientSecret ? decryptSecret(db.socialCredentials.encryptedTiktokClientSecret) : undefined,
+  });
+}
 const projectEvents = new EventEmitter();
 projectEvents.setMaxListeners(200);
 
@@ -301,8 +329,14 @@ export async function executePublishJob(jobId: string): Promise<PublishResult> {
     const deliveryToken = generateMediaDeliveryToken(clipFilename, 4 * 60 * 60 * 1000);
     const publicVideoDeliveryUrl = `${process.env.SHARED_APP_URL || process.env.APP_URL || 'https://ais-dev-lu5hjzxme4qvuk5pkvd6mw-569086160206.asia-southeast1.run.app'}/api/media/publish-delivery/${deliveryToken}`;
 
-    if (process.env.KLIPIN_MOCK_PUBLISHING === 'true') {
-      const mockPostId = `mock_${job.platform}_${Date.now()}`;
+    const isSandboxAccount =
+      process.env.KLIPIN_MOCK_PUBLISHING === 'true' ||
+      account.id?.includes('sandbox') ||
+      account.accountType?.includes('Sandbox') ||
+      (account.encryptedAccessToken ? decryptSecret(account.encryptedAccessToken).includes('sandbox') : false);
+
+    if (isSandboxAccount) {
+      const mockPostId = `sandbox_${job.platform}_${Date.now()}`;
       job.status = 'published';
       job.platformPostId = mockPostId;
       job.platformPostUrl =
@@ -4820,6 +4854,206 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
       platform,
       message: `Akun ${platform} berhasil diputuskan.`,
     });
+  });
+
+  // Helper for masking OAuth Client IDs in status response
+  function maskOAuthKey(key?: string): string | undefined {
+    if (!key) return undefined;
+    const clean = key.trim();
+    if (clean.length <= 8) return '••••••••';
+    return `${clean.slice(0, 4)}••••${clean.slice(-4)}`;
+  }
+
+  // 12e-1. Get BYOK Social OAuth Credentials Status
+  app.get('/api/social/credentials', (_req, res) => {
+    const creds = getEffectiveCredentials();
+    res.json({
+      youtubeConfigured: Boolean(creds.youtubeClientId && creds.youtubeClientSecret),
+      youtubeClientIdMasked: maskOAuthKey(creds.youtubeClientId),
+      metaConfigured: Boolean(creds.metaAppId && creds.metaAppSecret),
+      metaAppIdMasked: maskOAuthKey(creds.metaAppId),
+      tiktokConfigured: Boolean(creds.tiktokClientKey && creds.tiktokClientSecret),
+      tiktokClientKeyMasked: maskOAuthKey(creds.tiktokClientKey),
+    });
+  });
+
+  // 12e-2. Save BYOK Social OAuth Credentials (Stored with AES-256-GCM encryption at rest)
+  app.post('/api/social/credentials', (req, res) => {
+    try {
+      const {
+        youtubeClientId,
+        youtubeClientSecret,
+        metaAppId,
+        metaAppSecret,
+        tiktokClientKey,
+        tiktokClientSecret,
+      } = req.body || {};
+
+      if (!db.socialCredentials) {
+        db.socialCredentials = {};
+      }
+
+      if (youtubeClientId !== undefined) {
+        db.socialCredentials.encryptedYoutubeClientId = youtubeClientId && youtubeClientId.trim()
+          ? encryptSecret(youtubeClientId.trim())
+          : undefined;
+      }
+      if (youtubeClientSecret !== undefined) {
+        db.socialCredentials.encryptedYoutubeClientSecret = youtubeClientSecret && youtubeClientSecret.trim()
+          ? encryptSecret(youtubeClientSecret.trim())
+          : undefined;
+      }
+      if (metaAppId !== undefined) {
+        db.socialCredentials.encryptedMetaAppId = metaAppId && metaAppId.trim()
+          ? encryptSecret(metaAppId.trim())
+          : undefined;
+      }
+      if (metaAppSecret !== undefined) {
+        db.socialCredentials.encryptedMetaAppSecret = metaAppSecret && metaAppSecret.trim()
+          ? encryptSecret(metaAppSecret.trim())
+          : undefined;
+      }
+      if (tiktokClientKey !== undefined) {
+        db.socialCredentials.encryptedTiktokClientKey = tiktokClientKey && tiktokClientKey.trim()
+          ? encryptSecret(tiktokClientKey.trim())
+          : undefined;
+      }
+      if (tiktokClientSecret !== undefined) {
+        db.socialCredentials.encryptedTiktokClientSecret = tiktokClientSecret && tiktokClientSecret.trim()
+          ? encryptSecret(tiktokClientSecret.trim())
+          : undefined;
+      }
+
+      // Update runtime memory provider cache
+      setCustomSocialCredentials({
+        youtubeClientId: db.socialCredentials.encryptedYoutubeClientId
+          ? decryptSecret(db.socialCredentials.encryptedYoutubeClientId)
+          : undefined,
+        youtubeClientSecret: db.socialCredentials.encryptedYoutubeClientSecret
+          ? decryptSecret(db.socialCredentials.encryptedYoutubeClientSecret)
+          : undefined,
+        metaAppId: db.socialCredentials.encryptedMetaAppId
+          ? decryptSecret(db.socialCredentials.encryptedMetaAppId)
+          : undefined,
+        metaAppSecret: db.socialCredentials.encryptedMetaAppSecret
+          ? decryptSecret(db.socialCredentials.encryptedMetaAppSecret)
+          : undefined,
+        tiktokClientKey: db.socialCredentials.encryptedTiktokClientKey
+          ? decryptSecret(db.socialCredentials.encryptedTiktokClientKey)
+          : undefined,
+        tiktokClientSecret: db.socialCredentials.encryptedTiktokClientSecret
+          ? decryptSecret(db.socialCredentials.encryptedTiktokClientSecret)
+          : undefined,
+      });
+
+      saveDb(db);
+
+      const effective = getEffectiveCredentials();
+      res.json({
+        success: true,
+        message: 'Kredensial OAuth berhasil disimpan secara aman dengan enkripsi AES-256-GCM.',
+        status: {
+          youtubeConfigured: Boolean(effective.youtubeClientId && effective.youtubeClientSecret),
+          youtubeClientIdMasked: maskOAuthKey(effective.youtubeClientId),
+          metaConfigured: Boolean(effective.metaAppId && effective.metaAppSecret),
+          metaAppIdMasked: maskOAuthKey(effective.metaAppId),
+          tiktokConfigured: Boolean(effective.tiktokClientKey && effective.tiktokClientSecret),
+          tiktokClientKeyMasked: maskOAuthKey(effective.tiktokClientKey),
+        },
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: `Gagal menyimpan kredensial: ${err.message}` });
+    }
+  });
+
+  // 12e-3. One-Click Instant Sandbox Account Connect for Testing
+  app.post('/api/social/accounts/sandbox-connect', (req, res) => {
+    try {
+      const { platform } = req.body || {};
+      if (!['instagram', 'tiktok', 'youtube'].includes(platform)) {
+        return res.status(400).json({ error: 'Platform tidak didukung untuk koneksi sandbox.' });
+      }
+
+      if (!db.socialAccounts) db.socialAccounts = [];
+
+      let account: StoredSocialAccount;
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
+      if (platform === 'youtube') {
+        account = {
+          id: `yt_sandbox_${Date.now()}`,
+          platform: 'youtube',
+          accountName: 'Klipin Creator Studio (Sandbox)',
+          accountHandle: '@klipin_shorts_sandbox',
+          avatarUrl: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=128&q=80',
+          connected: true,
+          connectedAt: now.toISOString(),
+          expiresAt,
+          tokenExpiresAt: now.getTime() + 30 * 24 * 60 * 60 * 1000,
+          accountType: 'YouTube Shorts Sandbox (Uji Coba)',
+          encryptedAccessToken: encryptSecret('sandbox_yt_access_token_mock'),
+          externalUserId: 'sandbox_channel_klipin',
+          grantedScopes: [
+            'https://www.googleapis.com/auth/youtube.upload',
+            'https://www.googleapis.com/auth/youtube.readonly',
+          ],
+        };
+      } else if (platform === 'tiktok') {
+        account = {
+          id: `tt_sandbox_${Date.now()}`,
+          platform: 'tiktok',
+          accountName: 'Klipin TikTok Tester (Sandbox)',
+          accountHandle: '@klipin_tiktok_sandbox',
+          avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=128&q=80',
+          connected: true,
+          connectedAt: now.toISOString(),
+          expiresAt,
+          tokenExpiresAt: now.getTime() + 30 * 24 * 60 * 60 * 1000,
+          accountType: 'TikTok Content Sandbox (Uji Coba)',
+          encryptedAccessToken: encryptSecret('sandbox_tt_access_token_mock'),
+          externalUserId: 'sandbox_open_id_klipin',
+          grantedScopes: ['user.info.basic', 'video.publish', 'video.upload'],
+        };
+      } else {
+        account = {
+          id: `ig_sandbox_${Date.now()}`,
+          platform: 'instagram',
+          accountName: 'Klipin Reels Studio (Sandbox)',
+          accountHandle: '@klipin_reels_sandbox',
+          avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=128&q=80',
+          connected: true,
+          connectedAt: now.toISOString(),
+          expiresAt,
+          tokenExpiresAt: now.getTime() + 30 * 24 * 60 * 60 * 1000,
+          accountType: 'Instagram Reels Sandbox (Uji Coba)',
+          encryptedAccessToken: encryptSecret('sandbox_ig_access_token_mock'),
+          externalUserId: 'sandbox_ig_account_klipin',
+          grantedScopes: [
+            'instagram_basic',
+            'instagram_content_publish',
+            'pages_show_list',
+            'pages_read_engagement',
+          ],
+        };
+      }
+
+      const existingIdx = db.socialAccounts.findIndex((a) => a.platform === platform);
+      if (existingIdx >= 0) {
+        db.socialAccounts[existingIdx] = account;
+      } else {
+        db.socialAccounts.push(account);
+      }
+
+      saveDb(db);
+      res.json({
+        success: true,
+        account: sanitizeAccountForClient(account),
+        message: `Akun sandbox ${platform.toUpperCase()} berhasil dihubungkan untuk pengujian!`,
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: `Gagal menghubungkan sandbox: ${err.message}` });
+    }
   });
 
   // 12f. AI Content Assistant (Generates titles, captions, hashtags, YouTube SEO, CTA, cover recommendations)
