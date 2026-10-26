@@ -352,113 +352,49 @@ export const ExportPage: React.FC<ExportPageProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 min-w-0">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6 border-b border-neutral-800/80 pb-5 sm:pb-6">
-        <div className="space-y-1.5 min-w-0">
-          <button
-            type="button"
-            onClick={() => onNavigate('workspace')}
-            className="flex items-center gap-2 text-xs text-neutral-400 hover:text-neutral-200 mb-2 transition-colors cursor-pointer group"
-          >
-            <ArrowLeft className="w-3.5 h-3.5 transition-transform group-hover:-translate-x-0.5" />
-            <span>Kembali ke Workspace Review</span>
-          </button>
-
-          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-            <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-neutral-100">
-              Ekspor &amp; Unduh Klip
-            </h1>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono font-semibold bg-neutral-900/80 border border-lime-400/30 text-lime-400 rounded-lg">
-              {isAutoSplit ? (
-                <>
-                  <Scissors className="w-3.5 h-3.5" />
-                  <span>Auto Split</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>AI Highlight</span>
-                </>
-              )}
-            </span>
-          </div>
-
-          <p className="text-xs text-neutral-400 font-mono pt-0.5">
-            {project.title} · {renderedCount}/{project.clips.length} MP4 siap diunduh
-          </p>
-        </div>
-
-        {/* Batch Export Controls */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
-          <button
-            type="button"
-            onClick={() => setShowHelpGuide((v) => !v)}
-            className="flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-medium text-lime-400 bg-neutral-900/80 border border-neutral-800 rounded-xl hover:border-lime-400/50 transition-colors cursor-pointer shadow-sm text-center"
-          >
-            <BookOpen className="w-3.5 h-3.5 shrink-0" />
-            <span>{showHelpGuide ? 'Tutup Panduan' : 'Panduan Ekspor'}</span>
-          </button>
-
-          {project.manifest && (
-            <>
-              <button
-                type="button"
-                onClick={() => setShowManifestModal((v) => !v)}
-                className="flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-medium text-neutral-200 bg-neutral-900/80 border border-neutral-800 rounded-xl hover:border-neutral-700 transition-colors cursor-pointer shadow-sm text-center"
-              >
-                <FileJson className="w-3.5 h-3.5 text-lime-400 shrink-0" />
-                <span>{showManifestModal ? 'Tutup Manifest' : 'Lihat Manifest'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleDownloadManifestJson}
-                className="flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-medium text-neutral-200 bg-neutral-900/80 border border-neutral-800 rounded-xl hover:border-neutral-700 transition-colors cursor-pointer shadow-sm text-center"
-              >
-                <Download className="w-3.5 h-3.5 text-lime-400 shrink-0" />
-                <span>Manifest (.JSON)</span>
-              </button>
-            </>
-          )}
-
-          {(!isAutoSplit || project.transcript.length > 0) && (
+      {/* Page Header (Linear / Vercel Two-Tier Architecture) */}
+      <div className="space-y-4 border-b border-neutral-800/80 pb-5 sm:pb-6">
+        {/* Tier 1: Breadcrumb + Title Block + Top Primary Actions */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1.5 min-w-0">
             <button
               type="button"
-              onClick={handleBatchDownloadSrt}
-              className="flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-medium text-neutral-200 bg-neutral-900/80 border border-neutral-800 rounded-xl hover:border-neutral-700 transition-colors cursor-pointer shadow-sm text-center"
+              onClick={() => onNavigate('workspace')}
+              className="inline-flex items-center gap-1.5 text-xs text-neutral-400 hover:text-lime-400 transition-colors cursor-pointer group font-mono"
             >
-              <FileText className="w-3.5 h-3.5 shrink-0" />
-              <span>Unduh Semua .SRT ({project.clips.length})</span>
+              <ArrowLeft className="w-3.5 h-3.5 transition-transform group-hover:-translate-x-1" />
+              <span>Kembali ke Workspace Review</span>
             </button>
-          )}
 
-          {!project.isDemo && (
-            <>
-              {!project.sourceVideoDeleted && project.metadata?.filepath && onDeleteSourceVideo && (
-                <button
-                  type="button"
-                  onClick={handleRemoveSourceVideo}
-                  disabled={isDeletingSource || isBatchRendering || isZipping}
-                  className="flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-medium text-neutral-300 bg-neutral-900/80 border border-neutral-800 rounded-xl hover:text-amber-300 hover:border-amber-500/40 disabled:opacity-50 transition-colors cursor-pointer shadow-sm text-center"
-                  title="Hapus berkas video sumber asli dari server untuk menghemat disk (klip hasil render tetap tersimpan)"
-                >
-                  <HardDrive className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{isDeletingSource ? 'Menghapus...' : 'Hapus Video Sumber (Hemat Disk)'}</span>
-                </button>
-              )}
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+              <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-neutral-100">
+                Ekspor &amp; Unduh Klip
+              </h1>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono font-semibold bg-neutral-900/80 border border-lime-400/30 text-lime-400 rounded-lg">
+                {isAutoSplit ? (
+                  <>
+                    <Scissors className="w-3.5 h-3.5" />
+                    <span>Auto Split</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>AI Highlight</span>
+                  </>
+                )}
+              </span>
+            </div>
 
-              <button
-                type="button"
-                onClick={handleBatchRenderAndDownloadAll}
-                disabled={isBatchRendering || isZipping}
-                className="flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-neutral-100 bg-neutral-800 border border-neutral-700 rounded-xl hover:bg-neutral-700 disabled:opacity-50 transition-colors cursor-pointer shadow-sm text-center"
-              >
-                <Layers className={`w-3.5 h-3.5 shrink-0 ${isBatchRendering ? 'animate-spin' : ''}`} />
-                <span className="truncate">
-                  {isBatchRendering
-                    ? 'Memproses Batch FFmpeg...'
-                    : `Render Semua MP4 (${project.clips.length})`}
-                </span>
-              </button>
+            <p className="text-xs text-neutral-400 font-mono pt-0.5">
+              <span className="text-neutral-200 font-semibold">{project.title}</span>
+              <span className="mx-2 text-neutral-700">·</span>
+              <span className="text-lime-400 font-semibold tabular-nums">{renderedCount}/{project.clips.length}</span> MP4 siap diunduh
+            </p>
+          </div>
 
+          {/* Top Quick Primary Action Buttons */}
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {!project.isDemo && (
               <button
                 type="button"
                 onClick={handleDownloadZipBundle}
@@ -466,21 +402,114 @@ export const ExportPage: React.FC<ExportPageProps> = ({
                 className="flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-xl hover:bg-lime-300 disabled:opacity-50 transition-all cursor-pointer shadow-sm shadow-lime-400/20 text-center"
               >
                 <FolderArchive className={`w-3.5 h-3.5 shrink-0 ${isZipping ? 'animate-bounce' : ''}`} />
-                <span className="truncate">
+                <span className="whitespace-nowrap">
                   {isZipping ? 'Mengemas Bundel .ZIP...' : 'Unduh Semua Klip (.ZIP)'}
                 </span>
               </button>
+            )}
 
+            <button
+              type="button"
+              onClick={() => onNavigate('publishing')}
+              className="flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-neutral-950 bg-gradient-to-r from-lime-400 to-emerald-400 rounded-xl hover:from-lime-300 hover:to-emerald-300 transition-all cursor-pointer shadow-sm shadow-lime-500/20 text-center"
+            >
+              <Share2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="whitespace-nowrap">Publishing Studio</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Tier 2: Dedicated Batch Operations Toolbar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-neutral-900/60 border border-neutral-800/80 rounded-2xl p-2.5 sm:p-3 backdrop-blur-sm">
+          {/* Left Toolbar Pill Info */}
+          <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-neutral-400">
+            <span className="px-2.5 py-1 rounded-lg bg-neutral-950 border border-neutral-800/80 text-neutral-300">
+              Total <span className="text-lime-400 font-semibold">{project.clips.length}</span> Klip
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-neutral-950 border border-neutral-800/80 text-neutral-300">
+              Rasio <span className="text-lime-400 font-semibold">{project.targetAspectRatio || '9:16'}</span>
+            </span>
+            {!project.isDemo && project.sourceVideoDeleted && (
+              <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px]">
+                Video Asli Dihapus (Hemat Disk)
+              </span>
+            )}
+          </div>
+
+          {/* Right Toolbar Action Buttons */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowHelpGuide((v) => !v)}
+              className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-300 hover:text-lime-400 bg-neutral-950 border border-neutral-800 rounded-lg hover:border-lime-400/40 transition-colors cursor-pointer shadow-sm"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-lime-400 shrink-0" />
+              <span className="whitespace-nowrap">{showHelpGuide ? 'Tutup Panduan' : 'Panduan'}</span>
+            </button>
+
+            {project.manifest && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowManifestModal((v) => !v)}
+                  className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-200 bg-neutral-950 border border-neutral-800 rounded-lg hover:border-neutral-700 transition-colors cursor-pointer shadow-sm"
+                >
+                  <FileJson className="w-3.5 h-3.5 text-lime-400 shrink-0" />
+                  <span className="whitespace-nowrap">{showManifestModal ? 'Tutup Manifest' : 'Manifest'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadManifestJson}
+                  className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-200 bg-neutral-950 border border-neutral-800 rounded-lg hover:border-neutral-700 transition-colors cursor-pointer shadow-sm"
+                >
+                  <Download className="w-3.5 h-3.5 text-lime-400 shrink-0" />
+                  <span className="whitespace-nowrap">.JSON</span>
+                </button>
+              </>
+            )}
+
+            {(!isAutoSplit || project.transcript.length > 0) && (
               <button
                 type="button"
-                onClick={() => onNavigate('publishing')}
-                className="flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-neutral-950 bg-gradient-to-r from-lime-400 to-emerald-400 rounded-xl hover:from-lime-300 hover:to-emerald-300 transition-all cursor-pointer shadow-sm shadow-lime-500/20 text-center"
+                onClick={handleBatchDownloadSrt}
+                className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-200 bg-neutral-950 border border-neutral-800 rounded-lg hover:border-neutral-700 transition-colors cursor-pointer shadow-sm"
               >
-                <Share2 className="w-3.5 h-3.5 shrink-0" />
-                <span>Publishing Studio</span>
+                <FileText className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+                <span className="whitespace-nowrap">Semua .SRT</span>
               </button>
-            </>
-          )}
+            )}
+
+            {!project.isDemo && (
+              <>
+                {!project.sourceVideoDeleted && project.metadata?.filepath && onDeleteSourceVideo && (
+                  <button
+                    type="button"
+                    onClick={handleRemoveSourceVideo}
+                    disabled={isDeletingSource || isBatchRendering || isZipping}
+                    className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-400 hover:text-amber-300 bg-neutral-950 border border-neutral-800 rounded-lg hover:border-amber-500/40 disabled:opacity-50 transition-colors cursor-pointer shadow-sm"
+                    title="Hapus berkas video sumber mentah dari server untuk menghemat disk"
+                  >
+                    <HardDrive className="w-3.5 h-3.5 shrink-0" />
+                    <span className="whitespace-nowrap">{isDeletingSource ? 'Menghapus...' : 'Hapus Sumber Asli'}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleBatchRenderAndDownloadAll}
+                  disabled={isBatchRendering || isZipping}
+                  className="flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-neutral-100 bg-neutral-800 border border-neutral-700 rounded-lg hover:bg-neutral-700 disabled:opacity-50 transition-colors cursor-pointer shadow-sm"
+                >
+                  <Layers className={`w-3.5 h-3.5 shrink-0 ${isBatchRendering ? 'animate-spin' : ''}`} />
+                  <span className="whitespace-nowrap">
+                    {isBatchRendering
+                      ? 'Memproses Batch...'
+                      : `Render Semua MP4 (${project.clips.length})`}
+                  </span>
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
