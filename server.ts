@@ -5234,15 +5234,22 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
       const {
         transcriptText = '',
         style = 'engaging',
+        creativeAngle = 'curiosity_hook',
+        customInstructions = '',
         durationSec = 30,
         clipTitle = '',
       } = req.body || {};
+
+      const validAngles = ['curiosity_hook', 'relatable_story', 'actionable_checklist', 'debate_starter'];
+      const effectiveAngle = validAngles.includes(creativeAngle) ? creativeAngle : 'curiosity_hook';
 
       const metadata = await generateSocialContentWithGemini({
         transcriptText: String(transcriptText),
         style: (['casual', 'educational', 'professional', 'engaging'].includes(style)
           ? style
           : 'engaging') as ContentStyle,
+        creativeAngle: effectiveAngle as any,
+        customInstructions: String(customInstructions || ''),
         durationSec: Number(durationSec) || 30,
         clipTitle: String(clipTitle || ''),
       });

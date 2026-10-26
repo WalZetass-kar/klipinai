@@ -28,6 +28,12 @@ export type SocialPlatform = 'instagram' | 'tiktok' | 'youtube';
 
 export type ContentStyle = 'casual' | 'educational' | 'professional' | 'engaging';
 
+export type CreativeAngle =
+  | 'curiosity_hook'
+  | 'relatable_story'
+  | 'actionable_checklist'
+  | 'debate_starter';
+
 export interface SocialContentMetadata {
   titles: [string, string, string];
   selectedTitle: string;
@@ -41,6 +47,8 @@ export interface SocialContentMetadata {
   coverText: string;
   coverTimestamp: number;
   style: ContentStyle;
+  creativeAngle?: CreativeAngle;
+  customInstructions?: string;
   approvedByUser: boolean;
   generatedBy?: 'gemini' | 'rule-based';
 }

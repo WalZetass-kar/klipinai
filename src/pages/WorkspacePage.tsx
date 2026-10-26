@@ -24,6 +24,7 @@ import {
   BgMusicTrack,
   BRollConfig,
   ClipCandidate,
+  CreativeAngle,
   PageRoute,
   Project,
   SocialContentMetadata,
@@ -92,6 +93,10 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
     activeClip?.brollConfig || project.brollConfig || { enabled: false, frequency: 'medium' }
   );
   const [socialPlatform, setSocialPlatform] = useState<'tiktok' | 'reels' | 'shorts'>('tiktok');
+  const [creativeAngle, setCreativeAngle] = useState<CreativeAngle>('curiosity_hook');
+  const [customInstructions, setCustomInstructions] = useState<string>('');
+  const [aiGeneratedMetadata, setAiGeneratedMetadata] = useState<SocialContentMetadata | null>(null);
+  const [isGeneratingCopy, setIsGeneratingCopy] = useState<boolean>(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [localTranscript, setLocalTranscript] = useState<TranscriptSegment[]>(
     project.transcript || []
@@ -301,6 +306,39 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
       setActionError(err.message || 'Gagal membuat variasi judul');
     } finally {
       setIsGeneratingTitles(false);
+    }
+  };
+
+  const handleGenerateCreativeCopy = async (targetAngle?: CreativeAngle) => {
+    const angleToUse = targetAngle || creativeAngle;
+    setIsGeneratingCopy(true);
+    try {
+      const clipSegments = localTranscript.filter(
+        (s) => s.end >= startTimeInput && s.start <= endTimeInput
+      );
+      const text =
+        clipSegments.map((s) => s.text).join(' ') ||
+        activeClip.summaryId ||
+        activeClip.keyQuote ||
+        titleInput;
+
+      const res = await api.generateSocialContent({
+        transcriptText: text,
+        style: 'engaging',
+        creativeAngle: angleToUse,
+        customInstructions: customInstructions.trim() || undefined,
+        durationSec: activeClip.duration,
+        clipTitle: titleInput || activeClip.titleId,
+      });
+
+      setAiGeneratedMetadata(res);
+      showToast(
+        `Caption AI (${res.generatedBy === 'gemini' ? 'Gemini AI' : 'Smart Angle'}) berhasil dibuat!`
+      );
+    } catch (err: any) {
+      showToast(`Gagal membuat caption: ${err.message || 'Kesalahan'}`);
+    } finally {
+      setIsGeneratingCopy(false);
     }
   };
 
@@ -1142,21 +1180,123 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
               </div>
             )}
 
-            {/* TAB: AI VIRAL CAPTION & HASHTAG GENERATOR */}
+            {/* TAB: AI VIRAL CAPTION & HASHTAG GENERATOR (CREATIVE ANGLES & ANTI-PARROTING) */}
             {activeTab === 'social_copy' && (
               <div className="space-y-6">
-                {/* Platform Selector */}
-                <div className="flex items-center justify-between border-b border-neutral-800/80 pb-3">
+                {/* Header & Generate Button */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-neutral-800/80 pb-4">
                   <div>
                     <h3 className="text-xs font-bold text-neutral-200 tracking-wide uppercase flex items-center gap-2">
                       <Flame className="w-3.5 h-3.5 text-lime-400" />
-                      <span>Generator Caption &amp; Tag Viral</span>
+                      <span>Generator Caption &amp; Tagar AI Cerdas</span>
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-lime-400/10 text-lime-400 border border-lime-400/30">
+                        {aiGeneratedMetadata?.generatedBy === 'gemini' ? 'Gemini AI' : 'Creative Angle Engine'}
+                      </span>
                     </h3>
                     <p className="text-[11px] text-neutral-400 mt-0.5">
-                      Caption otomatis siap pakai yang disesuaikan dengan algoritma tiap platform.
+                      Caption pelengkap bernilai tinggi yang relate dengan video tanpa mengulang transkrip kata-demi-kata.
                     </p>
                   </div>
 
+                  <button
+                    type="button"
+                    onClick={() => handleGenerateCreativeCopy()}
+                    disabled={isGeneratingCopy}
+                    className="flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 hover:bg-lime-300 disabled:opacity-50 rounded-xl transition-all cursor-pointer shadow-sm shadow-lime-400/20 shrink-0"
+                  >
+                    <Sparkles className={`w-3.5 h-3.5 text-neutral-950 ${isGeneratingCopy ? 'animate-spin' : ''}`} />
+                    <span>{isGeneratingCopy ? 'Menganalisis Konteks...' : 'Buat Ulang dengan AI'}</span>
+                  </button>
+                </div>
+
+                {/* Creative Angle Selector */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between text-xs font-semibold text-neutral-300">
+                    <span>Pilih Sudut Pandang Copywriting (Creative Angle):</span>
+                    <span className="text-[11px] font-mono text-neutral-500">Klik sudut pandang untuk mengubah pendekatan</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    {[
+                      {
+                        id: 'curiosity_hook',
+                        icon: '💡',
+                        title: 'Rasa Ingin Tahu',
+                        desc: 'Patahkan mitos & curiosity gap',
+                      },
+                      {
+                        id: 'relatable_story',
+                        icon: '📖',
+                        title: 'Cerita & Empati',
+                        desc: 'Relatable dengan masalah nyata',
+                      },
+                      {
+                        id: 'actionable_checklist',
+                        icon: '⚡',
+                        title: 'Rangkuman Aksi',
+                        desc: '3 langkah praktis takeaways',
+                      },
+                      {
+                        id: 'debate_starter',
+                        icon: '🔥',
+                        title: 'Diskusi & Debat',
+                        desc: 'Pancing komentar & interaksi',
+                      },
+                    ].map((angle) => {
+                      const isSel = creativeAngle === angle.id;
+                      return (
+                        <button
+                          key={angle.id}
+                          type="button"
+                          onClick={() => {
+                            setCreativeAngle(angle.id as CreativeAngle);
+                            handleGenerateCreativeCopy(angle.id as CreativeAngle);
+                          }}
+                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                            isSel
+                              ? 'bg-neutral-950 border-lime-400 text-lime-400 ring-1 ring-lime-400/20 shadow-sm'
+                              : 'bg-neutral-950/40 border-neutral-800/80 text-neutral-400 hover:text-white hover:bg-neutral-950/70'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 text-xs font-bold truncate">
+                            <span>{angle.icon}</span>
+                            <span>{angle.title}</span>
+                          </div>
+                          <div className="text-[10px] text-neutral-500 mt-1 truncate">{angle.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Optional Custom Instructions Input */}
+                <div className="p-3 bg-neutral-950/60 border border-neutral-800/80 rounded-xl space-y-2">
+                  <div className="flex items-center justify-between text-[11px] text-neutral-400">
+                    <span className="font-semibold">Instruksi Khusus untuk AI (Opsional):</span>
+                    <span className="text-[10px] text-neutral-500">Contoh: "Gaya santai Jaksel", "Fokus pemula", dll.</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={customInstructions}
+                      onChange={(e) => setCustomInstructions(e.target.value)}
+                      placeholder="Ketik instruksi tambahan untuk menyelaraskan gaya penulisan..."
+                      className="flex-1 px-3 py-1.5 text-xs bg-neutral-900 border border-neutral-800 rounded-lg text-neutral-100 focus:outline-none focus:border-lime-400 font-sans"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleGenerateCreativeCopy()}
+                      disabled={isGeneratingCopy}
+                      className="px-3 py-1.5 text-xs font-semibold text-neutral-300 bg-neutral-800 hover:bg-neutral-700 hover:text-white rounded-lg transition-colors cursor-pointer shrink-0"
+                    >
+                      Terapkan
+                    </button>
+                  </div>
+                </div>
+
+                {/* Platform Selector Tabs */}
+                <div className="flex items-center justify-between pt-2">
+                  <span className="text-xs font-semibold text-neutral-300">Format Target Platform:</span>
                   <div className="flex items-center gap-1.5 bg-neutral-950 p-1 rounded-xl border border-neutral-800">
                     {[
                       { id: 'tiktok', label: 'TikTok' },
@@ -1182,31 +1322,57 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                 {/* Generated Platform Copy */}
                 {(() => {
                   const clipTitle = titleInput || activeClip.titleId || 'Klip Edukasi Menarik';
-                  const quote = activeClip.keyQuote ? `"${activeClip.keyQuote}"` : '';
-
-                  let captionHeadline = '';
-                  let captionBody = '';
-                  let captionCta = '';
+                  let fullText = '';
                   let hashtags: string[] = [];
 
-                  if (socialPlatform === 'tiktok') {
-                    captionHeadline = `🔥 ${clipTitle}!\n\n${quote ? `${quote}\n\n` : ''}`;
-                    captionBody = `Banyak yang belum sadar pentingnya hal ini padahal ngaruh banget buat hasil akhirnya. Tonton sampai habis biar ga salah paham! 👀`;
-                    captionCta = `\n\nKira-kira kalian setuju gak sama poin ini? Drop pendapat kalian di kolom komentar ya! 👇`;
-                    hashtags = ['#fyp', '#serunyabelajar', '#bisnis', '#edukasi', '#tipsandtricks', '#videoviral', '#klipinai'];
-                  } else if (socialPlatform === 'reels') {
-                    captionHeadline = `✨ ${clipTitle.toUpperCase()}\n\n`;
-                    captionBody = `${quote ? `${quote}\n\n` : ''}Key takeaway penting untuk diingat:\n✅ Fokus pada nilai utama yang ingin dicapai\n✅ Jangan abaikan detail eksekusi di awal\n✅ Terus konsisten dan evaluasi berkala`;
-                    captionCta = `\n\n📌 Simpan postingan ini agar bisa kamu baca lagi nanti, dan bagikan ke teman yang butuh insight ini! 🚀`;
-                    hashtags = ['#reelsindonesia', '#kontenkreator', '#edukasi', '#produktif', '#mindset', '#bisnisonline', '#klipinai'];
+                  if (aiGeneratedMetadata) {
+                    hashtags = aiGeneratedMetadata.hashtags || [];
+                    if (socialPlatform === 'tiktok') {
+                      fullText = aiGeneratedMetadata.tiktokCaption;
+                    } else if (socialPlatform === 'reels') {
+                      fullText = aiGeneratedMetadata.instagramCaption;
+                    } else {
+                      fullText = `${aiGeneratedMetadata.youtubeTitle}\n\n${aiGeneratedMetadata.youtubeDescription}`;
+                    }
                   } else {
-                    captionHeadline = `${clipTitle} #shorts\n\n`;
-                    captionBody = `${quote ? `${quote}\n\n` : ''}Highlight penting dari pembahasan lengkap.`;
-                    captionCta = `\n\nKlik Like & Subscribe untuk insight penting berikutnya setiap hari! 🔔`;
-                    hashtags = ['#shorts', '#trending', '#edukasi', '#klipinai', '#indonesia'];
+                    // Smart fallback based on selected creativeAngle
+                    const topicWord = clipTitle.split(/\s+/).slice(0, 3).join(' ');
+                    if (creativeAngle === 'curiosity_hook') {
+                      if (socialPlatform === 'tiktok') {
+                        fullText = `🔥 Banyak yang salah paham soal ${topicWord}! Jangan lakukan kesalahan ini kalau mau hasil maksimal. Simak pembahasannya sampai habis! 👀\n\nKira-kira kamu pernah ngalamin hal yang sama? Drop cerita kamu di bawah! 👇\n\n#fyp #serunyabelajar #tipsandtricks #klipinai`;
+                      } else if (socialPlatform === 'reels') {
+                        fullText = `💡 RAHASIA DI BALIK ${topicWord.toUpperCase()}\n\nBanyak orang terjebak di pola yang sama tanpa sadar kalau kuncinya bukan kerja keras tanpa arah, tapi pemahaman mendalam atas hal ini.\n\n📌 Simpan postingan ini biar ga lupa dan bagikan ke teman yang butuh baca ini! 🚀\n\n#reelsindonesia #kontenkreator #mindset #produktif #klipinai`;
+                      } else {
+                        fullText = `${clipTitle} #Shorts\n\nPembahasan penting seputar ${topicWord} yang sering dilewatkan orang banyak.\n\nLike & Subscribe untuk wawasan penting berikutnya! 🔔\n\n#shorts #trending #klipinai`;
+                      }
+                    } else if (creativeAngle === 'relatable_story') {
+                      if (socialPlatform === 'tiktok') {
+                        fullText = `💭 Pernah ga ngerasa udah usaha mati-matian tapi hasilnya stuck? Video ini ngena banget buat kamu yang lagi di fase ini.\n\nKira-kira siapa yang lagi ngerasain hal serupa? Drop komen ya! 👇\n\n#fyp #relatebanget #mindset #klipinai`;
+                      } else if (socialPlatform === 'reels') {
+                        fullText = `✨ JANGAN MENYERAH DI FASE INI\n\nKadang yang bikin kita lelah bukan perjalanannya, tapi ekspektasi instan yang membebani pikiran. Poin di video di atas jadi pengingat berharga buat kita semua.\n\n📌 Bagikan ke orang terdekatmu sebagai penyemangat hari ini!\n\n#reelsindonesia #ceritahidup #motivasiharian #klipinai`;
+                      } else {
+                        fullText = `Relate Banget: ${clipTitle} #Shorts\n\nRefleksi penting untuk kita semua yang sedang berjuang mencapai tujuan.\n\n#shorts #inspirasi #klipinai`;
+                      }
+                    } else if (creativeAngle === 'actionable_checklist') {
+                      if (socialPlatform === 'tiktok') {
+                        fullText = `⚡ 3 Langkah Praktis setelah nonton video ini:\n1. Evaluasi prosesmu\n2. Terapkan prinsip utama\n3. Lakukan konsisten tiap hari\n\nNomor berapa yang mau kamu mulai duluan? Tulis di komen! 👇\n\n#fyp #carasukses #belajarbisnis #klipinai`;
+                      } else if (socialPlatform === 'reels') {
+                        fullText = `✅ CHECKLIST TINDAKAN HARI INI:\n\n1️⃣ Mulai dari hal kecil yang paling berdampak\n2️⃣ Hindari distraksi yang tidak relevan\n3️⃣ Ukur progress setiap akhir pekan\n\n📌 Simpan panduan ringkas ini agar bisa kamu jadikan acuan harian!\n\n#reelsindonesia #langkahpraktis #tips #produktif #klipinai`;
+                      } else {
+                        fullText = `Panduan Aksi: ${clipTitle} #Shorts\n\nLangkah konkret yang bisa langsung kamu terapkan mulai hari ini.\n\n#shorts #edukasi #klipinai`;
+                      }
+                    } else {
+                      // debate_starter
+                      if (socialPlatform === 'tiktok') {
+                        fullText = `👀 Kalian di tim mana: Cara Lama atau Cara Baru seperti di video ini? Drop argumen kalian di kolom komentar ya! 👇\n\n#fyp #debatkreator #opini #klipinai`;
+                      } else if (socialPlatform === 'reels') {
+                        fullText = `🗣️ MENURUT KALIAN GIMANA?\n\nAda dua pandangan berbeda soal topik ini. Sebagian setuju pendekatan A, sebagian lagi yakin pendekatan B lebih efektif jangka panjang.\n\nTulis pendapat dan pengalamanmu di komentar, yuk diskusi bareng! 💬\n\n#reelsindonesia #diskusi #perspektif #klipinai`;
+                      } else {
+                        fullText = `Dilema Menarik: ${clipTitle} #Shorts\n\nBagaimana pandanganmu tentang pembahasan ini? Tulis di komentar!\n\n#shorts #diskusi #klipinai`;
+                      }
+                    }
+                    hashtags = ['#fyp', '#reelsindonesia', '#shorts', '#klipinai', '#kreatorindonesia'];
                   }
-
-                  const fullText = `${captionHeadline}${captionBody}${captionCta}\n\n${hashtags.join(' ')}`;
 
                   const handleCopy = async (text: string, key: string) => {
                     try {
@@ -1231,7 +1397,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                             {fullText.length} karakter
                           </span>
                         </div>
-                        <div className="text-xs text-neutral-200 whitespace-pre-wrap leading-relaxed max-h-48 overflow-y-auto pr-2">
+                        <div className="text-xs text-neutral-200 whitespace-pre-wrap leading-relaxed max-h-56 overflow-y-auto pr-2">
                           {fullText}
                         </div>
                       </div>
@@ -1286,12 +1452,12 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
                       {/* Hashtag Badges */}
                       <div className="p-3 bg-neutral-950/60 border border-neutral-800/80 rounded-xl space-y-1.5">
-                        <div className="text-[11px] font-semibold text-neutral-400">Target Hashtag Algoritma:</div>
+                        <div className="text-[11px] font-semibold text-neutral-400">Target Hashtag Bertingkat (Niche &amp; Algoritma):</div>
                         <div className="flex flex-wrap gap-1.5">
                           {hashtags.map((tag, idx) => (
                             <span
                               key={idx}
-                              className="px-2 py-0.5 rounded-md bg-neutral-900 border border-neutral-800 text-[11px] font-mono text-neutral-300"
+                              className="px-2 py-0.5 rounded-md bg-neutral-900 border border-neutral-800 text-[11px] font-mono text-lime-400/90"
                             >
                               {tag}
                             </span>

@@ -17,6 +17,7 @@ import {
 import {
   ClipCandidate,
   ContentStyle,
+  CreativeAngle,
   SocialContentMetadata,
   SocialPlatform,
 } from '../types';
@@ -45,6 +46,8 @@ export const AIContentAssistantModal: React.FC<AIContentAssistantModalProps> = (
   onApproveAndEnqueue,
 }) => {
   const [style, setStyle] = useState<ContentStyle>('engaging');
+  const [creativeAngle, setCreativeAngle] = useState<CreativeAngle>('curiosity_hook');
+  const [customInstructions, setCustomInstructions] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
   const [metadata, setMetadata] = useState<SocialContentMetadata | null>(null);
   const [activeTab, setActiveTab] = useState<'instagram' | 'tiktok' | 'youtube'>('instagram');
@@ -63,7 +66,7 @@ export const AIContentAssistantModal: React.FC<AIContentAssistantModalProps> = (
   // Generate initial content on open
   useEffect(() => {
     if (isOpen) {
-      loadContent(style);
+      loadContent(style, creativeAngle);
       // Set default schedule time to tomorrow 19:00 WIB
       setScheduledDateTime(tomorrowEveningWib());
       setApproved(false);
@@ -71,7 +74,7 @@ export const AIContentAssistantModal: React.FC<AIContentAssistantModalProps> = (
     }
   }, [isOpen, clip.id]);
 
-  const loadContent = async (targetStyle: ContentStyle) => {
+  const loadContent = async (targetStyle: ContentStyle, targetAngle?: CreativeAngle) => {
     const currentRequest = ++requestId.current;
     setLoading(true);
     setErrorMsg('');
@@ -79,6 +82,8 @@ export const AIContentAssistantModal: React.FC<AIContentAssistantModalProps> = (
       const result = await api.generateSocialContent({
         transcriptText: transcriptText || clip.keyQuote || clip.titleId,
         style: targetStyle,
+        creativeAngle: targetAngle || creativeAngle,
+        customInstructions: customInstructions.trim() || undefined,
         durationSec: clip.duration,
         clipTitle: clip.titleId,
       });
@@ -92,7 +97,12 @@ export const AIContentAssistantModal: React.FC<AIContentAssistantModalProps> = (
 
   const handleStyleChange = (newStyle: ContentStyle) => {
     setStyle(newStyle);
-    loadContent(newStyle);
+    loadContent(newStyle, creativeAngle);
+  };
+
+  const handleAngleChange = (newAngle: CreativeAngle) => {
+    setCreativeAngle(newAngle);
+    loadContent(style, newAngle);
   };
 
   const handleTitleSelect = (title: string) => {
@@ -208,21 +218,57 @@ export const AIContentAssistantModal: React.FC<AIContentAssistantModalProps> = (
 
         {/* Modal Body */}
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          {/* Style Selector Tabs */}
+          {/* Creative Angle Selector */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-xs font-semibold text-neutral-300 uppercase tracking-wider">
-                1. Pilih Persona & Gaya Bahasa:
+              <label className="text-xs font-semibold text-neutral-300 uppercase tracking-wider flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-lime-400" />
+                <span>1. Sudut Pandang Copywriting (Anti-Parroting):</span>
               </label>
               <button
                 type="button"
-                onClick={() => loadContent(style)}
+                onClick={() => loadContent(style, creativeAngle)}
                 disabled={loading}
                 className="flex items-center gap-1.5 text-xs text-lime-400 hover:text-lime-300 font-medium cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
                 <span>Buat Ulang (Regenerate)</span>
               </button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {[
+                { id: 'curiosity_hook', icon: '💡', label: 'Rasa Ingin Tahu', desc: 'Curiosity gap & mitos' },
+                { id: 'relatable_story', icon: '📖', label: 'Cerita & Empati', desc: 'Masalah nyata audiens' },
+                { id: 'actionable_checklist', icon: '⚡', label: 'Rangkuman Aksi', desc: '3 langkah takeaways' },
+                { id: 'debate_starter', icon: '🔥', label: 'Diskusi & Debat', desc: 'Pancing komentar ramai' },
+              ].map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => handleAngleChange(a.id as CreativeAngle)}
+                  disabled={loading}
+                  className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                    creativeAngle === a.id
+                      ? 'bg-lime-400/10 border-lime-400 text-lime-400'
+                      : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:border-neutral-700 hover:text-neutral-200'
+                  }`}
+                >
+                  <p className="text-xs font-bold leading-tight flex items-center gap-1">
+                    <span>{a.icon}</span>
+                    <span>{a.label}</span>
+                  </p>
+                  <p className="text-[10px] text-neutral-400 mt-0.5">{a.desc}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Style Selector Tabs */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <label className="text-xs font-semibold text-neutral-300 uppercase tracking-wider">
+                2. Pilih Persona & Gaya Bahasa:
+              </label>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[

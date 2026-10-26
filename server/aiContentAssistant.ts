@@ -12,15 +12,35 @@
  */
 
 import { GoogleGenAI, Type } from '@google/genai';
-import { ContentStyle, SocialContentMetadata } from '../src/types';
+import { ContentStyle, CreativeAngle, SocialContentMetadata } from '../src/types';
 
-interface GenerateContentOptions {
+export interface GenerateContentOptions {
   transcriptText: string;
   style?: ContentStyle;
+  creativeAngle?: CreativeAngle;
+  customInstructions?: string;
   durationSec?: number;
   clipTitle?: string;
   geminiApiKey?: string;
 }
+
+export const ANGLE_PROMPTS: Record<CreativeAngle, string> = {
+  curiosity_hook: `SUDUT PANDANG: CURIOSITY & CONTRARIAN HOOK.
+Fokus: Patahkan mitos umum atau mulai dengan premis kontroversial/mengejutkan yang membuat audiens penasaran ingin tahu alasan sebenarnya di balik video.
+Contoh pembuka: "Banyak yang ngira X itu benar, padahal kalau dibongkar lebih dalam...", "Satu kesalahan fatal yang sering dianggap sepele tapi dampaknya...", "Jangan heran kalau hasilnya nihil kalau kamu masih lakuin hal ini..."`,
+
+  relatable_story: `SUDUT PANDANG: RELATABLE & STORYTELLING.
+Fokus: Hubungkan topik video dengan pergulatan nyata, emosi, atau masalah sehari-hari yang sering dialami audiens Indonesia (misal: rasa lelah kerja keras tapi minim hasil, bingung mulai dari mana, takut gagal).
+Contoh pembuka: "Pernah gak ngerasa udah ngelakuin segalanya tapi kok hasilnya jalan di tempat?", "Buat kamu yang lagi di fase ini, please dengar ini baik-baik...", "Relate banget sama apa yang dibahas di video ini..."`,
+
+  actionable_checklist: `SUDUT PANDANG: ACTIONABLE CHECKLIST & LANGKAH PRAKTIS.
+Fokus: Berikan 3 poin tindakan atau takeaways nyata yang melengkapi pembahasan video. Jangan cuma kutip kata-katanya, tapi simpulkan menjadi langkah 'how-to' konkret.
+Format isi: Gunakan poin checklist jelas (✅ Langkah 1, ✅ Langkah 2, ✅ Langkah 3) dan tips penerapannya.`,
+
+  debate_starter: `SUDUT PANDANG: DISKUSI & DEBAT INTERAKTIF (KOMENTAR VIRAL).
+Fokus: Buat kalimat pembuka yang menantang dan lemparkan pertanyaan dilema yang membuat audiens tergerak untuk mengetikkan pendapat mereka di kolom komentar.
+Contoh: "Kira-kira di era sekarang, kalian lebih setuju pendekatan A atau B? Tulis argumen kalian di bawah!"`,
+};
 
 const STYLE_PROMPTS: Record<ContentStyle, string> = {
   casual:
@@ -39,17 +59,20 @@ const INDONESIAN_STOPWORDS = new Set([
   'saja', 'atau', 'ada', 'kita', 'saya', 'kamu', 'anda', 'mereka', 'dia', 'apa',
   'jadi', 'bila', 'jika', 'namun', 'tetapi', 'kalau', 'buat', 'bukan', 'secara',
   'seperti', 'masih', 'hanya', 'lebih', 'paling', 'sangat', 'bagi', 'tentang',
+  'dalam', 'antara', 'sampai', 'sebab', 'kalian', 'mereka', 'harus', 'selalu',
 ]);
 
 /**
- * Deterministic rule-based extractor that guarantees 100% truthfulness and zero fake data
+ * Deterministic rule-based extractor that guarantees 100% human-grade, non-parroting copy
  * when Gemini API key is not configured or unavailable.
  */
 export function generateRuleBasedSocialContent(
   transcriptText: string,
   style: ContentStyle = 'engaging',
   durationSec = 30,
-  clipTitle?: string
+  clipTitle?: string,
+  creativeAngle: CreativeAngle = 'curiosity_hook',
+  customInstructions?: string
 ): SocialContentMetadata {
   const clean = (transcriptText || '').trim();
   const sentences = clean
@@ -58,8 +81,13 @@ export function generateRuleBasedSocialContent(
     .filter((s) => s.length > 5);
 
   const primarySentence = sentences[0] || clipTitle || 'Tips Penting Konten Kreator';
-  const secondarySentence = sentences[1] || sentences[0] || 'Simak pembahasannya secara lengkap';
-  const thirdSentence = sentences[2] || 'Dukung kami dengan like dan follow!';
+  const topicKeyword = clean
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 3 && !INDONESIAN_STOPWORDS.has(w))[0] || 'hal ini';
+
+  const cleanTitle = clipTitle || primarySentence.split(/\s+/).slice(0, 6).join(' ') || 'Wawasan Penting';
 
   // Extract keywords for hashtags
   const words = clean
@@ -75,90 +103,94 @@ export function generateRuleBasedSocialContent(
   const sortedWords = Array.from(wordCounts.entries())
     .sort((a, b) => b[1] - a[1])
     .map((e) => e[0])
-    .slice(0, 10);
+    .slice(0, 5);
 
-  const baseTags = sortedWords.map((w) => `#${w}`);
-  const defaultTags = ['#klipinai', '#kreatorindonesia', '#reelsindonesia', '#fypindonesia', '#shortsindonesia'];
-  const hashtags = Array.from(new Set([...baseTags, ...defaultTags])).slice(0, 15);
+  // Tiered Hashtags Strategy
+  const nicheTags = sortedWords.map((w) => `#${w}`);
+  const solutionTags = ['#tipsandtricks', '#solusicepat', '#belajaryuk', '#mindsetkreator'];
+  const platformTags = ['#fyp', '#reelsindonesia', '#shorts', '#videoviral'];
+  const communityTags = ['#kreatorindonesia', '#klipinai'];
+  const hashtags = Array.from(new Set([...nicheTags, ...solutionTags, ...platformTags, ...communityTags])).slice(0, 14);
 
-  // Generate 3 title options
-  const firstSentenceWords = primarySentence.split(/\s+/).slice(0, 7).join(' ');
-  const title1 = clipTitle || firstSentenceWords || 'Rahasia Sukses Konten';
-  const title2 = `Fakta Menarik: ${firstSentenceWords}`;
-  const title3 = `Jangan Lewatkan: ${primarySentence.split(/\s+/).slice(0, 6).join(' ')}!`;
-
-  // Style-specific CTAs & lead-ins
+  // Creative Angles Copy Generator (Anti-Parroting)
+  let hookLine = '';
+  let bodyStory = '';
   let cta = 'Ketik pendapatmu di kolom komentar dan bagikan ke temanmu!';
-  let leadIn = 'Ternyata rahasianya ada di sini:';
-  if (style === 'casual') {
-    cta = 'Gimana menurut kamu? Tulis di kolom komentar ya!';
-    leadIn = 'Wajib banget kamu simak poin penting ini:';
-  } else if (style === 'educational') {
-    cta = 'Simpan video ini sebagai catatan belajar dan bagikan ke rekan Anda.';
-    leadIn = 'Poin penting yang perlu dipelajari bersama:';
-  } else if (style === 'professional') {
-    cta = 'Bagikan sudut pandang profesional Anda di kolom komentar.';
-    leadIn = 'Berikut wawasan strategis yang dapat diterapkan:';
-  } else if (style === 'engaging') {
-    cta = 'Kira-kira kamu setuju nggak? Drop komentar di bawah sekarang!';
-    leadIn = 'Pernah nggak sih kamu ngalamin hal ini? Simak baik-baik:';
+  let coverText = 'POIN PENTING INI';
+
+  if (creativeAngle === 'curiosity_hook') {
+    hookLine = `🔥 Banyak yang ngira ${topicKeyword} itu sepele, padahal dampaknya fatal!`;
+    bodyStory = `Banyak orang terjebak di kesalahan yang sama tanpa disadari. Alih-alih mendapatkan hasil yang diharapkan, prosesnya justru makin lambat.\n\nVideo di atas ngebahas akar masalahnya secara tuntas. Simak sampai detik terakhir biar ga salah paham! 👀`;
+    cta = 'Kira-kira kamu pernah ngalamin hal yang sama? Drop cerita kamu di kolom komentar! 👇';
+    coverText = 'JANGAN SALAH SANGKA';
+  } else if (creativeAngle === 'relatable_story') {
+    hookLine = `💭 Pernah ga sih kamu ngerasa udah usaha mati-matian tapi hasilnya jalan di tempat?`;
+    bodyStory = `Relate banget sama apa yang diangkat di video ini. Kadang masalahnya bukan karena kita kurang kerja keras, tapi karena strategi dasarnya yang perlu disesuaikan.\n\nIngat, capek boleh tapi jangan sampai salah arah. Simak poin penting di atas buat refleksi diri! ✨`;
+    cta = '📌 Simpan postingan ini buat pengingat diri pas lagi butuh arah, dan tag teman kamu yang butuh baca ini!';
+    coverText = 'RELATE BANGET INI';
+  } else if (creativeAngle === 'actionable_checklist') {
+    hookLine = `⚡ 3 Langkah Praktis yang Bisa Langsung Kamu Praktekin Hari Ini:`;
+    bodyStory = `Setelah nonton video di atas, jangan cuma disimpan di kepala tapi langsung eksekusi:\n✅ 1. Evaluasi apa yang selama ini jadi penghambat utama\n✅ 2. Terapkan prinsip dasar yang dibahas di video\n✅ 3. Konsisten lakukan perbaikan kecil setiap hari\n\nLangkah kecil yang konsisten selalu menang lawan rencana besar yang cuma wacana! 🚀`;
+    cta = 'Nomor berapa yang menurutmu paling menantang untuk dimulai? Tulis di komentar ya!';
+    coverText = '3 LANGKAH PRAKTIS';
+  } else {
+    // debate_starter
+    hookLine = `👀 Menurut kalian di tahun 2026 ini, masih relevan ga sih pendekatan kayak gini?`;
+    bodyStory = `Banyak perdebatan soal mana yang paling efektif. Di satu sisi ada yang bilang cara ini wajib, di sisi lain ada yang punya formula berbeda.\n\nDi video ini dibongkar perspektif yang jarang dibahas orang luas. Kamu ada di kubu yang mana? 🤔`;
+    cta = 'Tulis argumen dan pengalaman pribadimu di kolom komentar, kita diskusi bareng! 🗣️';
+    coverText = 'KAMU TIM YANG MANA?';
   }
 
-  // Cover Text & Timestamp
-  const coverWords = primarySentence.split(/\s+/).slice(0, 4).join(' ').toUpperCase();
-  const coverText = coverWords.length > 3 ? coverWords : 'POIN PENTING INI';
+  // Titles
+  const title1 = `${cleanTitle}: Solusi Nyata yang Jarang Dibahas`;
+  const title2 = `Rahasia ${topicKeyword.toUpperCase()}: Jangan Lakukan Kesalahan Ini!`;
+  const title3 = `Kenapa Hal Ini Krusial Buat Hasilmu? Simak!`;
+
+  // Timestamp
   const coverTimestamp = Number(Math.min(2.5, Math.max(1.0, durationSec * 0.15)).toFixed(2));
 
-  // Platform-specific captions
+  // Platform Captions
   const igCaption = [
-    `🔥 ${title1}`,
+    hookLine,
     ``,
-    leadIn,
-    `👉 "${primarySentence}."`,
-    secondarySentence ? `💡 ${secondarySentence}.` : '',
-    thirdSentence ? `📌 ${thirdSentence}.` : '',
+    bodyStory,
     ``,
     `💬 ${cta}`,
     ``,
     hashtags.join(' '),
-  ]
-    .filter(Boolean)
-    .join('\n');
+  ].join('\n');
 
   const tiktokCaption = [
-    `${title1}! 🚀`,
-    `"${primarySentence.slice(0, 100)}..."`,
+    hookLine,
+    ``,
+    bodyStory.split('\n')[0],
+    ``,
     cta,
+    ``,
     hashtags.slice(0, 8).join(' '),
-  ].join(' ');
+  ].join('\n');
 
-  const ytTitle = `${title1.slice(0, 85)} #Shorts`;
+  const ytTitle = `${cleanTitle.slice(0, 80)} #Shorts`;
   const ytDescription = [
-    `${title1}`,
+    cleanTitle,
     ``,
-    `Dalam cuplikan video ini dibahas:`,
-    `"${clean}"`,
+    hookLine,
     ``,
-    `Poin utama:`,
-    `- ${primarySentence}`,
-    secondarySentence ? `- ${secondarySentence}` : '',
+    bodyStory,
     ``,
     cta,
     ``,
-    `Dibuat secara otomatis dengan Klipin AI.`,
-    ``,
+    `Tags:`,
     hashtags.join(' '),
-  ]
-    .filter(Boolean)
-    .join('\n');
+  ].join('\n');
 
   const youtubeTags = [
-    ...sortedWords.slice(0, 8),
+    ...sortedWords.slice(0, 6),
     'klipin ai',
     'video pendek',
-    'indonesia',
     'shorts',
     'edukasi',
+    'indonesia',
   ];
 
   return {
@@ -174,6 +206,8 @@ export function generateRuleBasedSocialContent(
     coverText,
     coverTimestamp,
     style,
+    creativeAngle,
+    customInstructions,
     approvedByUser: false,
     generatedBy: 'rule-based',
   };
@@ -186,12 +220,20 @@ export function generateRuleBasedSocialContent(
 export async function generateSocialContentWithGemini(
   options: GenerateContentOptions
 ): Promise<SocialContentMetadata> {
-  const { transcriptText, style = 'engaging', durationSec = 30, clipTitle, geminiApiKey } = options;
+  const {
+    transcriptText,
+    style = 'engaging',
+    creativeAngle = 'curiosity_hook',
+    customInstructions,
+    durationSec = 30,
+    clipTitle,
+    geminiApiKey,
+  } = options;
   const clean = (transcriptText || '').trim();
 
   const apiKey = geminiApiKey || process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY' || clean.length < 10) {
-    return generateRuleBasedSocialContent(clean, style, durationSec, clipTitle);
+    return generateRuleBasedSocialContent(clean, style, durationSec, clipTitle, creativeAngle, customInstructions);
   }
 
   const ai = new GoogleGenAI({
@@ -203,22 +245,33 @@ export async function generateSocialContentWithGemini(
     },
   });
 
-  const prompt = `Anda adalah seorang Social Media Strategist & Content Creator handal khusus pasar Indonesia.
-Tugas Anda adalah membuat paket metadata publikasi media sosial yang lengkap, menarik, dan 100% berakar pada transkrip audio video berikut.
+  const angleInstruction = ANGLE_PROMPTS[creativeAngle] || ANGLE_PROMPTS.curiosity_hook;
+  const customText = customInstructions?.trim()
+    ? `INSTRUKSI KHUSUS TAMBAHAN DARI KREATOR:\n"${customInstructions.trim()}"\n`
+    : '';
 
-ATURAN KETAT:
-1. JANGAN PERNAH mengarang fakta, kutipan, statistik, atau klaim yang TIDAK ADA di dalam transkrip.
-2. Gunakan Bahasa Indonesia yang natural, sesuai dengan gaya penulisan yang diminta.
-3. Buat 3 opsi judul yang kuat (maksimal 8 kata per judul).
-4. Buat caption khusus Instagram Reels dengan pemformatan yang rapi (hook pembuka, poin isi berjarak, ajakan bertindak / CTA, dan 10-15 tagar relevan).
-5. Buat caption khusus TikTok yang ringkas, berjiwa muda, punchy, dan memancing views.
-6. Buat judul YouTube Shorts (maksimal 90 karakter diakhiri '#Shorts') serta deskripsi YouTube yang kaya SEO dan tags terpisah.
-7. Tentukan Cover Text singkat (3-5 kata kapital untuk teks thumbnail) dan rekomendasi timestamp detik cover (antara 1.0 detik hingga ${Math.min(durationSec, 5).toFixed(1)} detik).
+  const prompt = `Anda adalah seorang Social Media Strategist & Top Copywriter kelas dunia khusus konten video pendek viral di Indonesia (TikTok, Instagram Reels, YouTube Shorts).
+Tugas Anda adalah membuat paket metadata publikasi media sosial yang SANGAT MENARIK, RELATABLE, dan MELENGKAPI video berikut.
 
-PANDUAN GAYA:
+PEDOMAN UTAMA ANTI-PARROTING (SANGAT PENTING):
+1. DILARANG MENYALIN KALIMAT TRANSKRIP KATA-DEMI-KATA. Penonton sudah mendengar audio videonya!
+   - ❌ CONTOH BURUK (Parroting): "Dalam video ini dibahas: 'Kalau mau sukses jangan malas'. Jadi kalian jangan malas ya!"
+   - ✅ CONTOH HEBAT (Creative Angle): "Kesalahan nomor satu yang sering bikin kita gagal: ngandelin mood doang. Motivasi itu cuma bertahan 3 hari, sisanya sistem harian. Simak video di atas buat tahu solusinya!"
+2. CAPTION ADALAH PELENGKAP VIDEO:
+   - Berikan konteks masalah nyata di keseharian audiens, sudut pandang baru yang memicu rasa penasaran (curiosity gap), atau rangkuman langkah nyata yang menambah nilai video.
+3. GUNAKAN SUDUT PANDANG (CREATIVE ANGLE) INI:
+${angleInstruction}
+
+4. PANDUAN NADA & GAYA:
 ${STYLE_PROMPTS[style]}
 
-TRANSKRIP AUDIO ASLI DARI VIDEO:
+${customText}
+5. FORMAT PUBLIKASI SPESIFIK:
+   - Instagram Reels: Hook pembuka mencolok (1-2 baris), spasi bersih, poin wawasan berjarak rapi dengan emoji, Call to Action (CTA) ajakan simpan/bagikan, dan 10-15 tagar bertingkat.
+   - TikTok: Ringkas, punchy, gaya bahasa gaul/kreator muda Indonesia, to-the-point, diakhiri pertanyaan interaktif + tagar FYP.
+   - YouTube Shorts: Judul tajam maksimal 90 karakter diakhiri '#Shorts', deskripsi informatif dengan rangkuman isi dan 8-12 tags SEO.
+
+TRANSKRIP AUDIO ASLI DARI VIDEO (Untuk dipahami konteksnya):
 """
 ${clean}
 """
@@ -334,6 +387,8 @@ ${clean}
         coverText: String(parsed.coverText || titles[0].slice(0, 25)).toUpperCase().trim(),
         coverTimestamp: safeCoverTime,
         style,
+        creativeAngle,
+        customInstructions,
         approvedByUser: false,
         generatedBy: 'gemini',
       };
@@ -348,5 +403,5 @@ ${clean}
   }
 
   // Graceful rule-based fallback
-  return generateRuleBasedSocialContent(clean, style, durationSec, clipTitle);
+  return generateRuleBasedSocialContent(clean, style, durationSec, clipTitle, creativeAngle, customInstructions);
 }

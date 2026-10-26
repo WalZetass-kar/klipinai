@@ -8,6 +8,7 @@ import {
   BackendHealth,
   ClipCandidate,
   ContentStyle,
+  CreativeAngle,
   PlatformSetupChecklist,
   Project,
   PublishingJob,
@@ -914,6 +915,8 @@ export class ApiClient {
   async generateSocialContent(params: {
     transcriptText: string;
     style?: ContentStyle;
+    creativeAngle?: CreativeAngle;
+    customInstructions?: string;
     durationSec?: number;
     clipTitle?: string;
   }): Promise<SocialContentMetadata> {
