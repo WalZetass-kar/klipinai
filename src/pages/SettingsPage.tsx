@@ -10,10 +10,12 @@ import {
   HardDrive,
   Sparkles,
   ShieldCheck,
+  Globe,
 } from 'lucide-react';
 import { AppSettings, AspectRatio, BackendHealth, SubtitlePresetId } from '../types';
 import { SUBTITLE_PRESETS } from '../data/demoData';
 import { useNavigationGuard } from '../hooks/useNavigationGuard';
+import { api } from '../services/api';
 
 interface SettingsPageProps {
   settings: AppSettings;
@@ -36,6 +38,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onCleanupTemp,
   onRefreshHealth,
 }) => {
+  const [backendUrl, setBackendUrl] = useState<string>(api.getBaseUrl() || '');
   const [formState, setFormState] = useState<AppSettings>(settings);
   const [clearTranscriptCache, setClearTranscriptCache] = useState(false);
   const [cleanOrphanedFiles, setCleanOrphanedFiles] = useState(true);
@@ -51,9 +54,32 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     setFormState(settings);
   }, [settings]);
 
+  const handleSaveBackendUrl = async (urlToSave?: string) => {
+    const target = (urlToSave !== undefined ? urlToSave : backendUrl).trim();
+    api.setBaseUrl(target);
+    setBackendUrl(target);
+    setIsRefreshing(true);
+    setStatusMessage(null);
+    setStatusIsError(false);
+    try {
+      await onRefreshHealth();
+      setStatusIsError(false);
+      setStatusMessage(
+        target
+          ? `Server backend berhasil dihubungkan ke: ${target}`
+          : 'Kembali menggunakan backend lokal default.'
+      );
+    } catch (err: any) {
+      setStatusIsError(true);
+      setStatusMessage(err.message || 'Gagal menghubungi server backend.');
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSaving || isLoading || loadError) return;
+    if (isSaving || isLoading) return;
     setIsSaving(true);
     setStatusMessage(null);
     setStatusIsError(false);
@@ -97,14 +123,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     } finally { setIsRefreshing(false); }
   };
 
-  if (isLoading || loadError) return (
-    <div className="max-w-4xl mx-auto px-6 py-8 space-y-4">
-      <h1 className="text-2xl font-bold">Pengaturan</h1>
-      <p role={loadError ? 'alert' : 'status'}>{loadError || 'Memuat pengaturan...'}</p>
-      {loadError && onRetryLoad && <button type="button" onClick={onRetryLoad} className="px-4 py-2 bg-lime-400 text-neutral-950 rounded">Coba lagi</button>}
-    </div>
-  );
-
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 min-w-0">
       <div className="border-b border-neutral-800/80 pb-6 space-y-1.5">
@@ -122,6 +140,82 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <span>{statusMessage}</span>
         </div>
       )}
+
+      {/* 0. Backend Server Connection Card (Crucial for Vercel & Remote Deployments) */}
+      <div className="bg-neutral-900/60 border border-neutral-800/80 rounded-2xl p-6 sm:p-7 space-y-5 shadow-sm backdrop-blur-sm ring-1 ring-lime-400/20">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Globe className="w-4 h-4 text-lime-400 shrink-0" />
+              <h2 className="text-base font-bold text-neutral-100 tracking-tight">
+                Koneksi Server Backend Klipin AI (Node.js &amp; FFmpeg Engine)
+              </h2>
+            </div>
+            <p className="text-xs text-neutral-400 leading-relaxed">
+              Tentukan alamat server backend Node.js + FFmpeg (misal: Cloudflare Tunnel atau domain backend Anda). Jika Anda membuka web ini dari Vercel, hubungkan URL tunnel di bawah ini agar pemrosesan video berjalan penuh.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono rounded-lg border ${
+                health?.connected
+                  ? 'bg-lime-950/60 border-lime-500/40 text-lime-400'
+                  : 'bg-neutral-950 border-neutral-800 text-neutral-400'
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  health?.connected ? 'bg-lime-400 animate-pulse' : 'bg-neutral-600'
+                }`}
+              />
+              <span>{health?.connected ? 'Server Terhubung' : 'Mode Demo / Offline'}</span>
+            </span>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <label className="block text-xs font-semibold text-neutral-300">
+            URL Server Backend (Cloudflare Tunnel / Server Sendiri)
+          </label>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="url"
+              value={backendUrl}
+              onChange={(e) => setBackendUrl(e.target.value)}
+              placeholder="https://xxxx.trycloudflare.com (kosongkan untuk localhost)"
+              className="flex-1 px-4 py-2.5 text-xs font-mono bg-neutral-950 border border-neutral-800/80 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
+            />
+            <button
+              type="button"
+              onClick={() => handleSaveBackendUrl()}
+              disabled={isRefreshing}
+              className="px-4 py-2.5 text-xs font-semibold text-neutral-950 bg-lime-400 hover:bg-lime-300 rounded-xl transition-colors cursor-pointer shrink-0 shadow-sm"
+            >
+              {isRefreshing ? 'Menghubungkan...' : 'Simpan & Hubungkan'}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1 text-xs font-mono">
+            <span className="text-neutral-500">Shortcut cepat:</span>
+            <button
+              type="button"
+              onClick={() => handleSaveBackendUrl('https://tin-steering-affiliate-fur.trycloudflare.com')}
+              className="px-2.5 py-1 rounded-lg bg-neutral-950 border border-neutral-800 hover:border-lime-400/50 text-neutral-300 hover:text-lime-400 cursor-pointer transition-colors"
+            >
+              ⚡ Pakai Cloudflare Tunnel Aktif
+            </button>
+            {backendUrl && (
+              <button
+                type="button"
+                onClick={() => handleSaveBackendUrl('')}
+                className="px-2.5 py-1 rounded-lg bg-neutral-950 border border-neutral-800 hover:border-neutral-700 text-neutral-400 hover:text-white cursor-pointer transition-colors"
+              >
+                Reset ke Default
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
 
       <form onSubmit={handleSubmit} className="space-y-8">
         <fieldset disabled={isSaving} className="min-w-0 space-y-8">
