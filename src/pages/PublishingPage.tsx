@@ -42,6 +42,7 @@ import {
 } from '../types';
 import { api } from '../services/api';
 import { Modal } from '../components/Modal';
+import { useConfirm } from '../components/ConfirmModal';
 import { fromWibInput, toWibInput } from '../utils/schedule';
 
 interface PublishingPageProps {
@@ -101,6 +102,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
   const [showSecrets, setShowSecrets] = useState<{ [key: string]: boolean }>({});
   const [savingCredentials, setSavingCredentials] = useState<boolean>(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const { confirm: confirmDialog, alert: alertDialog } = useConfirm();
 
   const [statusMessage, setStatusMessage] = useState<{
     text: string;
@@ -175,7 +177,11 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
         'width=650,height=750,menubar=no,status=no'
       );
       if (!authWindow) {
-        alert('Mohon izinkan popup di browser Anda untuk menghubungkan akun.');
+        await alertDialog(
+          'Izin Jendela Popup Diperlukan',
+          'Browser Anda memblokir jendela popup otentikasi. Silakan izinkan popup untuk klipin.ai agar halaman login resmi media sosial dapat terbuka.',
+          'info'
+        );
       }
     } catch (err: any) {
       setStatusMessage({ text: err.message, type: 'error' });
@@ -199,7 +205,21 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
   };
 
   const handleDisconnect = async (platform: SocialPlatform) => {
-    if (!confirm(`Yakin ingin memutuskan koneksi akun ${platform.toUpperCase()}?`)) return;
+    const platformNames: Record<SocialPlatform, string> = {
+      youtube: 'YouTube Shorts',
+      tiktok: 'TikTok',
+      instagram: 'Instagram Reels',
+    };
+    const ok = await confirmDialog({
+      title: `Putuskan Koneksi ${platformNames[platform] || platform.toUpperCase()}?`,
+      description: `Akun media sosial ini akan diputuskan dari Klipin AI. Klip yang sedang dalam antrean publikasi ke akun ini tidak akan dapat dipublikasikan sampai akun dihubungkan kembali.`,
+      confirmText: 'Putuskan Akun',
+      cancelText: 'Tetap Hubungkan',
+      variant: 'warning',
+      icon: 'unlink',
+      badge: 'Kelola Akun Medsos',
+    });
+    if (!ok) return;
     try {
       await api.disconnectSocialAccount(platform);
       setStatusMessage({ text: `Akun ${platform.toUpperCase()} berhasil diputuskan.`, type: 'success' });
@@ -255,7 +275,16 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
   };
 
   const handleDeleteJob = async (jobId: string) => {
-    if (!confirm('Hapus tugas publikasi ini dari antrean?')) return;
+    const ok = await confirmDialog({
+      title: 'Hapus Tugas Publikasi?',
+      description: 'Klip ini akan dihapus dari antrean dan jadwal publikasi otomatis ke media sosial.',
+      confirmText: 'Hapus dari Antrean',
+      cancelText: 'Batal',
+      variant: 'danger',
+      icon: 'trash',
+      badge: 'Antrean Publikasi',
+    });
+    if (!ok) return;
     try {
       await api.deleteSocialJob(jobId);
       loadData();
@@ -266,6 +295,18 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
 
   const handleBatchAction = async (action: 'publish_now' | 'schedule' | 'delete' | 'approve') => {
     if (selectedJobIds.size === 0) return;
+    if (action === 'delete') {
+      const ok = await confirmDialog({
+        title: `Hapus ${selectedJobIds.size} Tugas dari Antrean?`,
+        description: `Seluruh ${selectedJobIds.size} klip yang dipilih akan dibatalkan dan dihapus dari antrean publikasi media sosial.`,
+        confirmText: `Hapus ${selectedJobIds.size} Tugas`,
+        cancelText: 'Batal',
+        variant: 'danger',
+        icon: 'trash',
+        badge: 'Aksi Massal',
+      });
+      if (!ok) return;
+    }
     setActionLoading(true);
     try {
       await api.batchSocialQueueAction(action, Array.from(selectedJobIds));

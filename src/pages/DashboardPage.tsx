@@ -14,6 +14,7 @@ import {
   HardDrive,
 } from 'lucide-react';
 import { BackendHealth, PageRoute, Project } from '../types';
+import { useConfirm } from '../components/ConfirmModal';
 
 interface DashboardPageProps {
   projects: Project[];
@@ -55,6 +56,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   const [storageNotice, setStorageNotice] = useState<string | null>(null);
   const [pendingProjectId, setPendingProjectId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const { confirm: confirmDialog } = useConfirm();
 
   const runProjectAction = async (projectId: string, action: () => Promise<void>) => {
     if (pendingProjectId) return;
@@ -90,7 +92,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   const handleRemoveSourceVideo = async (project: Project) => {
     if (!onDeleteSourceVideo) return;
-    if (!window.confirm(`Hapus video sumber "${project.title}" dari server? Klip MP4 yang sudah dirender tetap disimpan.`)) return;
+    const ok = await confirmDialog({
+      title: `Hapus Video Sumber "${project.title}"?`,
+      description: 'Berkas video sumber mentah akan dihapus dari server untuk menghemat kapasitas disk. Seluruh klip MP4 yang sudah dirender akan tetap tersimpan dengan aman.',
+      confirmText: 'Hapus Video Sumber',
+      cancelText: 'Batal',
+      variant: 'warning',
+      icon: 'trash',
+      badge: 'Hemat Penyimpanan',
+    });
+    if (!ok) return;
     setDeletingSourceId(project.id);
     setStorageNotice(null);
     try {

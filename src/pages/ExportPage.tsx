@@ -22,6 +22,7 @@ import {
 import { ClipCandidate, PageRoute, Project, SocialContentMetadata, SocialPlatform } from '../types';
 import { HelpGuide } from '../components/HelpGuide';
 import { AIContentAssistantModal } from '../components/AIContentAssistantModal';
+import { useConfirm } from '../components/ConfirmModal';
 import { api } from '../services/api';
 
 interface ExportPageProps {
@@ -55,6 +56,7 @@ export const ExportPage: React.FC<ExportPageProps> = ({
   const [showManifestModal, setShowManifestModal] = useState(false);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [selectedClipForSocial, setSelectedClipForSocial] = useState<ClipCandidate | null>(null);
+  const { confirm: confirmDialog } = useConfirm();
 
   const handleApproveAndEnqueue = async (
     metadata: SocialContentMetadata,
@@ -92,7 +94,16 @@ export const ExportPage: React.FC<ExportPageProps> = ({
 
   const handleRemoveSourceVideo = async () => {
     if (!onDeleteSourceVideo) return;
-    if (!window.confirm('Hapus video sumber dari server? Klip MP4 yang sudah dirender tetap disimpan.')) return;
+    const ok = await confirmDialog({
+      title: 'Hapus Video Sumber dari Server?',
+      description: 'Berkas video sumber mentah akan dihapus dari penyimpanan server untuk menghemat disk. Seluruh klip MP4 yang sudah dirender tetap aman dan dapat diunduh kapan saja.',
+      confirmText: 'Hapus Video Sumber',
+      cancelText: 'Batal',
+      variant: 'warning',
+      icon: 'trash',
+      badge: 'Hemat Penyimpanan',
+    });
+    if (!ok) return;
     setIsDeletingSource(true);
     setExportStatus(null);
     try {
@@ -109,7 +120,16 @@ export const ExportPage: React.FC<ExportPageProps> = ({
 
   const handleRemoveClipMp4 = async (clip: ClipCandidate) => {
     if (!onDeleteClipFile) return;
-    if (!window.confirm(`Hapus berkas MP4 "${clip.titleId}" dari server?`)) return;
+    const ok = await confirmDialog({
+      title: `Hapus Berkas MP4 "${clip.titleId}"?`,
+      description: 'Berkas MP4 klip ini akan dihapus dari server. Anda masih dapat melakukan render ulang klip ini sewaktu-waktu dari Workspace.',
+      confirmText: 'Hapus Klip MP4',
+      cancelText: 'Batal',
+      variant: 'danger',
+      icon: 'trash',
+      badge: 'Hapus Berkas',
+    });
+    if (!ok) return;
     setDeletingClipId(clip.id);
     setExportStatus(null);
     try {

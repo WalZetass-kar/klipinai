@@ -29,6 +29,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt';
 import { Film } from 'lucide-react';
 import { Modal } from './components/Modal';
+import { useConfirm } from './components/ConfirmModal';
 import { NavigationGuardContext } from './hooks/useNavigationGuard';
 
 const ROUTES: PageRoute[] = ['dashboard', 'new-project', 'processing', 'workspace', 'export', 'publishing', 'settings'];
@@ -61,23 +62,46 @@ export default function App() {
   const [projectsError, setProjectsError] = useState<string | null>(null);
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [settingsError, setSettingsError] = useState<string | null>(null);
+  const { confirm: confirmDialog } = useConfirm();
   const guardMessage = useRef<string | null>(null);
   const setNavigationGuard = useCallback((message: string | null) => { guardMessage.current = message; }, []);
-  const navigate = useCallback((route: PageRoute) => {
+  const navigate = useCallback(async (route: PageRoute) => {
     if (route === currentRoute) return;
-    if (guardMessage.current && !window.confirm(guardMessage.current)) return;
+    if (guardMessage.current) {
+      const ok = await confirmDialog({
+        title: 'Tinggalkan Halaman Ini?',
+        description: guardMessage.current,
+        confirmText: 'Tinggalkan',
+        cancelText: 'Tetap di Sini',
+        variant: 'warning',
+        icon: 'warning',
+        badge: 'Peringatan Navigasi',
+      });
+      if (!ok) return;
+    }
     setCurrentRoute(route);
-  }, [currentRoute]);
+  }, [currentRoute, confirmDialog]);
 
   useEffect(() => {
     if (window.location.hash !== `#${currentRoute}`) window.history.pushState(null, '', `#${currentRoute}`);
     document.title = `${currentRoute} | Klipin AI`;
-    const handleHistory = () => {
+    const handleHistory = async () => {
       const route = routeFromHash();
       if (route === currentRoute) return;
-      if (guardMessage.current && !window.confirm(guardMessage.current)) {
-        window.history.pushState(null, '', `#${currentRoute}`);
-        return;
+      if (guardMessage.current) {
+        const ok = await confirmDialog({
+          title: 'Tinggalkan Halaman Ini?',
+          description: guardMessage.current,
+          confirmText: 'Tinggalkan',
+          cancelText: 'Tetap di Sini',
+          variant: 'warning',
+          icon: 'warning',
+          badge: 'Peringatan Navigasi',
+        });
+        if (!ok) {
+          window.history.pushState(null, '', `#${currentRoute}`);
+          return;
+        }
       }
       setCurrentRoute(route);
     };
@@ -87,7 +111,7 @@ export default function App() {
       window.removeEventListener('popstate', handleHistory);
       window.removeEventListener('hashchange', handleHistory);
     };
-  }, [currentRoute]);
+  }, [currentRoute, confirmDialog]);
 
   const mutateProject = async <T,>(work: () => Promise<T>): Promise<T> => {
     activeMutations.current++;
@@ -225,8 +249,18 @@ export default function App() {
 
   const handleDeleteProject = async (projectId: string) => {
     const target = projects.find((p) => p.id === projectId);
-    if (target && !window.confirm(`Hapus proyek "${target.title}" beserta klipnya? Tindakan ini tidak dapat dibatalkan.`)) return;
-    if (target && !target.isDemo) {
+    if (!target) return;
+    const ok = await confirmDialog({
+      title: `Hapus Proyek "${target.title}"?`,
+      description: 'Proyek ini beserta seluruh klip, subtitle karaoke, dan berkas render akan dihapus secara permanen dari server. Tindakan ini tidak dapat dibatalkan.',
+      confirmText: 'Ya, Hapus Proyek',
+      cancelText: 'Batal',
+      variant: 'danger',
+      icon: 'trash',
+      badge: 'Hapus Proyek',
+    });
+    if (!ok) return;
+    if (!target.isDemo) {
       await mutateProject(() => api.deleteProject(projectId));
     }
     setProjects((prev) => prev.filter((p) => p.id !== projectId));
