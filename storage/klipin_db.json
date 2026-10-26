@@ -44,11 +44,11 @@
           "default": "Ternyata Ini Alasan Sebenarnya"
         }
       },
-      "status": "rendering",
-      "progress": 76,
-      "currentStage": "Me-render Segmen 23/45 (FFmpeg)",
-      "stageDetail": "Memotong segmen #23 (660.0s – 690.0s, durasi 30.0s)...",
-      "estimatedRemainingSeconds": 69,
+      "status": "completed",
+      "progress": 100,
+      "currentStage": "Selesai (45/45 Segmen Auto Split Siap Diunduh)",
+      "stageDetail": "Seluruh 45 segmen video selesai dipotong secara berurutan tanpa bagian yang terlewat.",
+      "estimatedRemainingSeconds": 0,
       "retryCount": 0,
       "logs": [
         "[INFO] Berkas Rekomendasi HP TERBAIK buat OKTOBER 2026.mp4 berhasil diunggah via Resumable Chunked Upload (217.07 MB, Durasi: 1349.5s, SHA-256: 9aa0c84011d5) — Mode: Auto Split (30d/segmen).",
@@ -77,10 +77,33 @@
         "[20.24.34] Me-render segmen #20/45 (570.00s - 600.00s)...",
         "[20.25.08] Me-render segmen #21/45 (600.00s - 630.00s)...",
         "[20.26.00] Me-render segmen #22/45 (630.00s - 660.00s)...",
-        "[20.27.05] Me-render segmen #23/45 (660.00s - 690.00s)..."
+        "[20.27.05] Me-render segmen #23/45 (660.00s - 690.00s)...",
+        "[20.28.03] Me-render segmen #24/45 (690.00s - 720.00s)...",
+        "[20.28.52] Me-render segmen #25/45 (720.00s - 750.00s)...",
+        "[20.29.44] Me-render segmen #26/45 (750.00s - 780.00s)...",
+        "[20.30.35] Me-render segmen #27/45 (780.00s - 810.00s)...",
+        "[20.31.27] Me-render segmen #28/45 (810.00s - 840.00s)...",
+        "[20.32.15] Me-render segmen #29/45 (840.00s - 870.00s)...",
+        "[20.33.08] Me-render segmen #30/45 (870.00s - 900.00s)...",
+        "[20.33.45] Me-render segmen #31/45 (900.00s - 930.00s)...",
+        "[20.34.13] Me-render segmen #32/45 (930.00s - 960.00s)...",
+        "[20.34.42] Me-render segmen #33/45 (960.00s - 990.00s)...",
+        "[20.35.12] Me-render segmen #34/45 (990.00s - 1020.00s)...",
+        "[20.35.42] Me-render segmen #35/45 (1020.00s - 1050.00s)...",
+        "[20.36.10] Me-render segmen #36/45 (1050.00s - 1080.00s)...",
+        "[20.36.38] Me-render segmen #37/45 (1080.00s - 1110.00s)...",
+        "[20.37.06] Me-render segmen #38/45 (1110.00s - 1140.00s)...",
+        "[20.37.34] Me-render segmen #39/45 (1140.00s - 1170.00s)...",
+        "[20.38.09] Me-render segmen #40/45 (1170.00s - 1200.00s)...",
+        "[20.38.49] Me-render segmen #41/45 (1200.00s - 1230.00s)...",
+        "[20.39.35] Me-render segmen #42/45 (1230.00s - 1260.00s)...",
+        "[20.40.19] Me-render segmen #43/45 (1260.00s - 1290.00s)...",
+        "[20.41.06] Me-render segmen #44/45 (1290.00s - 1320.00s)...",
+        "[20.41.50] Me-render segmen #45/45 (1320.00s - 1349.54s)...",
+        "[20.42.33] Auto Split selesai! 45 segmen MP4 siap dipratinjau & diunduh."
       ],
       "createdAt": "2026-10-26T00:13:21.667Z",
-      "updatedAt": "2026-10-26T00:27:05.902Z",
+      "updatedAt": "2026-10-26T00:42:33.763Z",
       "transcript": [
         {
           "id": 1,
@@ -21376,8 +21399,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_023.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_023.mp4",
+          "filesizeBytes": 27989935,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-024",
@@ -21405,8 +21431,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_024.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_024.mp4",
+          "filesizeBytes": 25460599,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-025",
@@ -21434,8 +21463,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_025.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_025.mp4",
+          "filesizeBytes": 24756304,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-026",
@@ -21463,8 +21495,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_026.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_026.mp4",
+          "filesizeBytes": 31677053,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-027",
@@ -21492,8 +21527,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_027.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_027.mp4",
+          "filesizeBytes": 22383385,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-028",
@@ -21521,8 +21559,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_028.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_028.mp4",
+          "filesizeBytes": 24750774,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-029",
@@ -21550,8 +21591,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_029.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_029.mp4",
+          "filesizeBytes": 22417991,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-030",
@@ -21579,8 +21623,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_030.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_030.mp4",
+          "filesizeBytes": 22063472,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-031",
@@ -21608,8 +21655,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_031.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_031.mp4",
+          "filesizeBytes": 26227795,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-032",
@@ -21637,8 +21687,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_032.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_032.mp4",
+          "filesizeBytes": 19698276,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-033",
@@ -21666,8 +21719,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_033.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_033.mp4",
+          "filesizeBytes": 19855240,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-034",
@@ -21695,8 +21751,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_034.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_034.mp4",
+          "filesizeBytes": 16405641,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-035",
@@ -21724,8 +21783,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_035.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_035.mp4",
+          "filesizeBytes": 16264671,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-036",
@@ -21753,8 +21815,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_036.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_036.mp4",
+          "filesizeBytes": 25521943,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-037",
@@ -21782,8 +21847,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_037.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_037.mp4",
+          "filesizeBytes": 13575339,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-038",
@@ -21811,8 +21879,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_038.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_038.mp4",
+          "filesizeBytes": 14321396,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-039",
@@ -21840,8 +21911,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_039.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_039.mp4",
+          "filesizeBytes": 20065524,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-040",
@@ -21869,8 +21943,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_040.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_040.mp4",
+          "filesizeBytes": 25661678,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-041",
@@ -21898,8 +21975,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_041.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_041.mp4",
+          "filesizeBytes": 17432663,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-042",
@@ -21927,8 +22007,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_042.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_042.mp4",
+          "filesizeBytes": 12176435,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-043",
@@ -21956,8 +22039,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_043.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_043.mp4",
+          "filesizeBytes": 15826249,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-044",
@@ -21985,8 +22071,11 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_044.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_044.mp4",
+          "filesizeBytes": 18591961,
+          "segmentStatus": "completed"
         },
         {
           "id": "seg-045",
@@ -22014,11 +22103,14 @@
             "karaokeEnabled": true,
             "maxWordsPerLine": 4
           },
-          "isRendered": false,
-          "segmentStatus": "pending"
+          "isRendered": true,
+          "renderedUrl": "/storage/clips/proj-mvoi6t8j_seg_045.mp4",
+          "downloadUrl": "/api/clips/download/proj-mvoi6t8j_seg_045.mp4",
+          "filesizeBytes": 13715587,
+          "segmentStatus": "completed"
         }
       ],
-      "stageStartedAt": "2026-10-26T00:27:05.902Z",
+      "stageStartedAt": "2026-10-26T00:41:50.781Z",
       "transcriptCached": true,
       "estimatedSegmentCount": 45,
       "manifest": {
@@ -22280,7 +22372,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_023.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_023.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_023.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 27989935
           },
           {
             "index": 24,
@@ -22290,7 +22383,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_024.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_024.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_024.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 25460599
           },
           {
             "index": 25,
@@ -22300,7 +22394,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_025.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_025.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_025.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 24756304
           },
           {
             "index": 26,
@@ -22310,7 +22405,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_026.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_026.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_026.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 31677053
           },
           {
             "index": 27,
@@ -22320,7 +22416,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_027.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_027.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_027.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 22383385
           },
           {
             "index": 28,
@@ -22330,7 +22427,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_028.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_028.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_028.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 24750774
           },
           {
             "index": 29,
@@ -22340,7 +22438,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_029.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_029.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_029.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 22417991
           },
           {
             "index": 30,
@@ -22350,7 +22449,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_030.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_030.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_030.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 22063472
           },
           {
             "index": 31,
@@ -22360,7 +22460,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_031.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_031.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_031.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 26227795
           },
           {
             "index": 32,
@@ -22370,7 +22471,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_032.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_032.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_032.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 19698276
           },
           {
             "index": 33,
@@ -22380,7 +22482,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_033.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_033.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_033.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 19855240
           },
           {
             "index": 34,
@@ -22390,7 +22493,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_034.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_034.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_034.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 16405641
           },
           {
             "index": 35,
@@ -22400,7 +22504,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_035.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_035.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_035.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 16264671
           },
           {
             "index": 36,
@@ -22410,7 +22515,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_036.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_036.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_036.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 25521943
           },
           {
             "index": 37,
@@ -22420,7 +22526,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_037.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_037.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_037.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 13575339
           },
           {
             "index": 38,
@@ -22430,7 +22537,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_038.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_038.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_038.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 14321396
           },
           {
             "index": 39,
@@ -22440,7 +22548,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_039.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_039.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_039.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 20065524
           },
           {
             "index": 40,
@@ -22450,7 +22559,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_040.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_040.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_040.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 25661678
           },
           {
             "index": 41,
@@ -22460,7 +22570,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_041.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_041.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_041.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 17432663
           },
           {
             "index": 42,
@@ -22470,7 +22581,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_042.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_042.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_042.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 12176435
           },
           {
             "index": 43,
@@ -22480,7 +22592,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_043.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_043.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_043.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 15826249
           },
           {
             "index": 44,
@@ -22490,7 +22603,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_044.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_044.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_044.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 18591961
           },
           {
             "index": 45,
@@ -22500,7 +22614,8 @@
             "output_path": "/home/walzetass-kar/Documents/ProjectIhwal/REA Cloppost/klipinai/storage/clips/proj-mvoi6t8j_seg_045.mp4",
             "rendered_url": "/storage/clips/proj-mvoi6t8j_seg_045.mp4",
             "download_url": "/api/clips/download/proj-mvoi6t8j_seg_045.mp4",
-            "status": "pending"
+            "status": "completed",
+            "filesize_bytes": 13715587
           }
         ]
       },

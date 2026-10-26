@@ -578,6 +578,32 @@ export class ApiClient {
     return data;
   }
 
+  async fetchUrlInfo(params: {
+    url: string;
+    cookiesTxt?: string;
+    proxyUrl?: string;
+    signal?: AbortSignal;
+  }): Promise<{
+    title: string;
+    duration: number;
+    thumbnail: string;
+    channel: string;
+    webpageUrl: string;
+  }> {
+    const { signal, ...body } = params;
+    const res = await fetch(`${this.baseUrl}/api/projects/fetch-url-info`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Gagal mengambil informasi tautan video');
+    }
+    return data;
+  }
+
   async cancelProjectJob(projectId: string): Promise<Project> {
     const res = await fetch(`${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/cancel`, {
       method: 'POST',

@@ -218,7 +218,16 @@ async function runTests() {
       }),
     });
     assert.equal(ssrfRes.status, 400);
-    console.log('[PASS] 4. POST /api/projects/source-url blocks SSRF requests');
+
+    const ssrfInfoRes = await fetch(`${baseUrl}/api/projects/fetch-url-info`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        url: 'http://169.254.169.254/latest/meta-data/',
+      }),
+    });
+    assert.equal(ssrfInfoRes.status, 400);
+    console.log('[PASS] 4. POST /api/projects/source-url & /fetch-url-info block SSRF requests');
 
     const storageRoot = process.env.KLIPIN_STORAGE_DIR as string;
     const tempVideoPath = path.join(storageRoot, 'temp', 'e2e_test_input.mp4');

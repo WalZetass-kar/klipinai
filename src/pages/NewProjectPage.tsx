@@ -158,6 +158,14 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
   const [isCheckingFile, setIsCheckingFile] = useState(false);
   const [chunkSizeMb, setChunkSizeMb] = useState<number>(defaultChunkSizeMb);
   const [sourceUrl, setSourceUrl] = useState('');
+  const [urlVideoInfo, setUrlVideoInfo] = useState<{
+    title: string;
+    duration: number;
+    thumbnail: string;
+    channel: string;
+    webpageUrl: string;
+  } | null>(null);
+  const [isFetchingUrlInfo, setIsFetchingUrlInfo] = useState(false);
   const [cookiesTxt, setCookiesTxt] = useState('');
   const [proxyUrl, setProxyUrl] = useState('');
   const [showYoutubeBypass, setShowYoutubeBypass] = useState(false);
@@ -397,6 +405,48 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
     } finally { setIsCancelling(false); }
   };
 
+  const handleFetchUrlInfo = async (customUrl?: string) => {
+    const target = (customUrl || sourceUrl).trim();
+    if (!target) return;
+    try {
+      if (!['http:', 'https:'].includes(new URL(target).protocol)) {
+        setValidationError('Protokol URL harus HTTP atau HTTPS');
+        return;
+      }
+    } catch {
+      setValidationError('Format URL tidak valid. Gunakan URL HTTP/HTTPS yang benar.');
+      return;
+    }
+
+    setIsFetchingUrlInfo(true);
+    setValidationError(null);
+    try {
+      const info = await api.fetchUrlInfo({
+        url: target,
+        cookiesTxt: cookiesTxt.trim() || undefined,
+        proxyUrl: proxyUrl.trim() || undefined,
+      });
+      setUrlVideoInfo(info);
+      if (info.title && (!title.trim() || title === 'Proyek Video dari URL')) {
+        setTitle(info.title);
+      }
+      if (info.duration && info.duration > 0) {
+        setProbedDuration(info.duration);
+      }
+      if (info.thumbnail) {
+        setPreviewObjectUrl(info.thumbnail);
+      }
+    } catch (err: any) {
+      const msg = err.message || 'Gagal memeriksa info tautan video.';
+      setValidationError(msg);
+      if (msg.toLowerCase().includes('bot') || msg.toLowerCase().includes('cookies') || err.needsAuth) {
+        setShowYoutubeBypass(true);
+      }
+    } finally {
+      setIsFetchingUrlInfo(false);
+    }
+  };
+
   const handleProceedToDetailFromUrl = () => {
     const trimmed = sourceUrl.trim();
     if (!trimmed) {
@@ -409,9 +459,9 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
       setValidationError('Format URL tidak valid. Gunakan URL HTTP/HTTPS yang benar.');
       return;
     }
-    setPreviewObjectUrl(trimmed);
+    setPreviewObjectUrl(urlVideoInfo?.thumbnail || trimmed);
     if (!title.trim()) {
-      setTitle('Proyek Video dari URL');
+      setTitle(urlVideoInfo?.title || 'Proyek Video dari URL');
     }
     setViewMode('detail');
   };
@@ -786,26 +836,139 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
         ) : (
           <div className="bg-neutral-900 border border-neutral-800 rounded-md p-5 space-y-4">
             <div className="space-y-2">
-              <label className="block text-xs font-medium text-neutral-300">
-                URL Berkas Video Publik (.mp4 / .webm) atau Tautan YouTube
-              </label>
-              <input
-                type="url"
-                value={sourceUrl}
-                onChange={(e) => {
-                  setSourceUrl(e.target.value);
-                  if (/youtube\.com|youtu\.be/i.test(e.target.value)) {
-                    setShowYoutubeBypass(true);
-                  }
-                }}
-                placeholder="https://contoh-cdn.id/media/wawancara-podcast.mp4 atau https://www.youtube.com/watch?v=..."
-                className="w-full px-3.5 py-2.5 text-xs bg-neutral-950 border border-neutral-800 rounded text-neutral-100 placeholder-neutral-600 focus:outline-none focus:border-lime-400 font-mono"
-              />
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <label className="block text-xs font-semibold text-neutral-200">
+                  Tautan Video (YouTube, TikTok, Reels, Twitter/X, atau URL MP4 Langsung)
+                </label>
+                <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                  <span className="px-1.5 py-0.5 rounded bg-red-950/60 border border-red-800/40 text-red-400 font-mono">
+                    YouTube
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-pink-950/60 border border-pink-800/40 text-pink-400 font-mono">
+                    TikTok
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-purple-950/60 border border-purple-800/40 text-purple-400 font-mono">
+                    Reels
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-blue-950/60 border border-blue-800/40 text-blue-400 font-mono">
+                    X / Twitter
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-950/60 border border-emerald-800/40 text-emerald-400 font-mono">
+                    MP4 Publik
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={sourceUrl}
+                  onChange={(e) => {
+                    setSourceUrl(e.target.value);
+                    if (urlVideoInfo) setUrlVideoInfo(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleFetchUrlInfo();
+                    }
+                  }}
+                  placeholder="Contoh: https://www.youtube.com/watch?v=... atau https://contoh-cdn.id/video.mp4"
+                  className="flex-1 px-3.5 py-2.5 text-xs bg-neutral-950 border border-neutral-800 rounded text-neutral-100 placeholder-neutral-600 focus:outline-none focus:border-lime-400 font-mono"
+                />
+                <button
+                  type="button"
+                  disabled={!sourceUrl.trim() || isFetchingUrlInfo}
+                  onClick={() => handleFetchUrlInfo()}
+                  className="px-3.5 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 hover:bg-lime-300 disabled:opacity-50 rounded transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-sm"
+                >
+                  {isFetchingUrlInfo ? (
+                    <>
+                      <span className="w-3.5 h-3.5 rounded-full border-2 border-neutral-950 border-t-transparent animate-spin" />
+                      <span>Memeriksa...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Periksa Tautan</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
+
+            {/* Video Info Preview Card if fetched */}
+            {urlVideoInfo && (
+              <motion.div
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="p-3.5 bg-neutral-950 border border-lime-400/30 rounded-md flex flex-col sm:flex-row gap-3.5 items-start sm:items-center justify-between shadow-inner"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  {urlVideoInfo.thumbnail ? (
+                    <div className="relative w-24 h-16 rounded overflow-hidden bg-neutral-900 shrink-0 border border-neutral-800">
+                      <img
+                        src={urlVideoInfo.thumbnail}
+                        alt="Thumbnail"
+                        className="w-full h-full object-cover"
+                      />
+                      {urlVideoInfo.duration > 0 && (
+                        <span className="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-black/85 text-[10px] text-white font-mono font-semibold">
+                          {formatDurationHuman(urlVideoInfo.duration)}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="w-12 h-12 rounded bg-neutral-800 flex items-center justify-center shrink-0">
+                      <Film className="w-5 h-5 text-neutral-400" />
+                    </div>
+                  )}
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-xs font-bold text-neutral-100 truncate">
+                      {urlVideoInfo.title}
+                    </p>
+                    <div className="flex items-center gap-2 text-[11px] text-neutral-400">
+                      {urlVideoInfo.channel && (
+                        <span className="text-lime-400 font-medium">@{urlVideoInfo.channel}</span>
+                      )}
+                      <span>•</span>
+                      <span>
+                        {urlVideoInfo.duration > 0
+                          ? formatDurationHuman(urlVideoInfo.duration)
+                          : 'Durasi terdeteksi saat unduh'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleProceedToDetailFromUrl}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-orange-500 to-amber-500 rounded hover:from-orange-400 hover:to-amber-400 shadow-sm cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Buka Detail Video ➔</span>
+                  </button>
+                </div>
+              </motion.div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] text-neutral-500">Uji coba cepat tanpa setup:</span>
+                <span className="text-[11px] text-neutral-500">Uji coba cepat:</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const testUrl = 'https://www.youtube.com/watch?v=jNQXAC9IVRw';
+                    setSourceUrl(testUrl);
+                    handleFetchUrlInfo(testUrl);
+                  }}
+                  className="text-[11px] text-lime-400 hover:underline cursor-pointer font-medium"
+                >
+                  YouTube Sampel (19s)
+                </button>
+                <span className="text-neutral-700">•</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -814,22 +977,13 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                     setPreviewObjectUrl(testUrl);
                     setTitle('Sampel Video Publik (15 Detik)');
                     setProbedDuration(15);
+                    setUrlVideoInfo(null);
                     setValidationError(null);
                   }}
-                  className="text-[11px] text-lime-400 hover:underline cursor-pointer"
+                  className="text-[11px] text-neutral-400 hover:underline cursor-pointer"
                 >
-                  Gunakan URL Video MP4 Publik (15s)
+                  MP4 CDN Publik (15s)
                 </button>
-                {sourceUrl.trim() && (
-                  <button
-                    type="button"
-                    onClick={handleProceedToDetailFromUrl}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-gradient-to-r from-orange-500 to-amber-500 rounded hover:from-orange-400 hover:to-amber-400 cursor-pointer shadow-sm transition-all"
-                  >
-                    <Sparkles className="w-3 h-3" />
-                    <span>Lanjut ke Detail Video ➔</span>
-                  </button>
-                )}
               </div>
 
               <button
@@ -838,12 +992,12 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
                 className="text-[11px] font-mono text-amber-400 hover:underline cursor-pointer"
               >
                 {showYoutubeBypass
-                  ? 'Sembunyikan Opsi Bypass YouTube (Cookies / Proxy)'
-                  : 'Opsi Bypass Anti-Bot YouTube (Cookies / Proxy)'}
+                  ? 'Tutup Opsi Cookies / Proxy'
+                  : 'Opsi Tambahan: Cookies / Proxy YouTube'}
               </button>
             </div>
 
-            {(isYoutubeOrSocialUrl || showYoutubeBypass) && (
+            {showYoutubeBypass && (
               <div className="p-4 bg-neutral-950 border border-amber-500/40 rounded space-y-3">
                 <div className="space-y-1">
                   <p className="text-xs font-semibold text-amber-300">

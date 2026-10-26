@@ -651,7 +651,15 @@ function runTrackedCommand(
         ...process.env,
         GROQ_API_KEY: db.settings.groqApiKey || process.env.GROQ_API_KEY || '',
         GEMINI_API_KEY: db.settings.geminiApiKey || process.env.GEMINI_API_KEY || '',
-        PYTHONPATH: `/root/.local/lib/python3.10/site-packages:${process.cwd()}`,
+        PYTHONPATH: [
+          process.env.PYTHONPATH,
+          `${process.env.HOME || '/home/walzetass-kar'}/.local/lib/python3.13/site-packages`,
+          `${process.env.HOME || '/home/walzetass-kar'}/.local/lib/python3.10/site-packages`,
+          '/usr/lib/python3/dist-packages',
+          process.cwd(),
+        ]
+          .filter(Boolean)
+          .join(':'),
       },
     });
     registerProcess(projectId, child);
@@ -869,12 +877,24 @@ export function isSocialPlatformUrl(urlObj: URL): boolean {
     'vm.tiktok.com',
     'instagram.com',
     'www.instagram.com',
-    'vimeo.com',
-    'www.vimeo.com',
+    'facebook.com',
+    'www.facebook.com',
+    'fb.watch',
     'twitter.com',
     'x.com',
+    'vimeo.com',
+    'www.vimeo.com',
     'dailymotion.com',
     'www.dailymotion.com',
+    'reddit.com',
+    'www.reddit.com',
+    'twitch.tv',
+    'www.twitch.tv',
+    'pinterest.com',
+    'pin.it',
+    'threads.net',
+    'bilibili.tv',
+    'bilibili.com',
   ].some((d) => host === d || host.endsWith(`.${d}`));
 }
 
@@ -882,21 +902,29 @@ async function downloadWithYtDlp(
   targetUrl: string,
   outputMp4Path: string,
   options?: { cookiesTxt?: string; proxyUrl?: string }
-): Promise<void> {
+): Promise<{ extractedTitle?: string }> {
   let tempCookiesPath: string | null = null;
+  let extractedTitle: string | undefined;
   try {
     const args: string[] = [
       '-m',
       'yt_dlp',
       '--js-runtimes',
       'node',
+      '--remote-components',
+      'ejs:github',
       '--no-playlist',
+      '--print',
+      'after_move:title',
       '--max-filesize',
       '2048M',
     ];
 
     if (options?.cookiesTxt && options.cookiesTxt.trim().length > 10) {
-      tempCookiesPath = path.join(TEMP_DIR, `yt_cookies_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.txt`);
+      tempCookiesPath = path.join(
+        TEMP_DIR,
+        `yt_cookies_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.txt`
+      );
       fs.writeFileSync(tempCookiesPath, options.cookiesTxt, { mode: 0o600 });
       args.push('--cookies', tempCookiesPath);
     }
@@ -907,7 +935,7 @@ async function downloadWithYtDlp(
 
     args.push(
       '-f',
-      'bestvideo[ext=mp4][height<=720]+bestaudio[ext=m4a]/best[ext=mp4]/best',
+      'bestvideo[height<=1080]+bestaudio/best[height<=1080]/best',
       '--merge-output-format',
       'mp4',
       '-o',
@@ -915,7 +943,14 @@ async function downloadWithYtDlp(
       targetUrl
     );
 
-    await runTrackedCommand('ytdlp-fetch', 'python3', args, 180000);
+    const { stdout } = await runTrackedCommand('ytdlp-fetch', 'python3', args, 300000);
+    if (stdout && stdout.trim()) {
+      const lines = stdout.trim().split('\n').map((l) => l.trim()).filter(Boolean);
+      if (lines.length > 0) {
+        extractedTitle = lines[lines.length - 1];
+      }
+    }
+    return { extractedTitle };
   } catch (err: any) {
     const rawMsg = String(err.message || '');
     if (
@@ -924,11 +959,11 @@ async function downloadWithYtDlp(
       rawMsg.includes('cookies')
     ) {
       throw new Error(
-        'YouTube memblokir unduhan otomatis tanpa autentikasi dari alamat IP Server Cloud ("Sign in to confirm you\'re not a bot"). Solusi: (1) Gunakan tab "Unggah Berkas Video" untuk mengunggah file .MP4 dari perangkat Anda, (2) Tempel berkas cookies.txt Netscape atau Proxy pada kotak "Opsi Bypass Anti-Bot YouTube" di bawah, atau (3) Gunakan tautan langsung ke berkas .mp4 publik.'
+        'YouTube membatasi unduhan otomatis tanpa autentikasi ("Sign in to confirm you\'re not a bot"). Solusi: (1) Buka menu "Opsi Bypass Anti-Bot YouTube" lalu tempel cookies.txt dari browser Anda, atau (2) Gunakan tab "Unggah Berkas Video" untuk mengunggah file langsung.'
       );
     }
     throw new Error(
-      `Gagal mengekstrak stream video dari halaman web tersebut: ${rawMsg.split('\n').pop() || rawMsg}`
+      `Gagal mengekstrak video dari URL: ${rawMsg.split('\n').pop() || rawMsg}`
     );
   } finally {
     if (tempCookiesPath && fs.existsSync(tempCookiesPath)) {
@@ -2712,7 +2747,15 @@ export async function createAppServer(attachVite = true) {
             timeout: 3000,
             env: {
               ...process.env,
-              PYTHONPATH: `/root/.local/lib/python3.10/site-packages:${process.cwd()}`,
+              PYTHONPATH: [
+          process.env.PYTHONPATH,
+          `${process.env.HOME || '/home/walzetass-kar'}/.local/lib/python3.13/site-packages`,
+          `${process.env.HOME || '/home/walzetass-kar'}/.local/lib/python3.10/site-packages`,
+          '/usr/lib/python3/dist-packages',
+          process.cwd(),
+        ]
+          .filter(Boolean)
+          .join(':'),
             },
           }
         );
@@ -3521,48 +3564,48 @@ export async function createAppServer(attachVite = true) {
         proxyUrl: typeof proxyUrl === 'string' ? proxyUrl : db.settings.youtubeProxyUrl,
       };
 
+      let extractedTitle: string | undefined;
       if (isSocialPlatformUrl(validatedUrl)) {
-        await downloadWithYtDlp(validatedUrl.toString(), localPath, ytOptions);
+        const dlRes = await downloadWithYtDlp(validatedUrl.toString(), localPath, ytOptions);
+        extractedTitle = dlRes.extractedTitle;
       } else {
-        const { response, finalUrl } = await fetchWithSafeRedirects(
-          validatedUrl.toString(),
-          30000,
-          5
-        );
+        let downloadedDirectly = false;
+        try {
+          const { response, finalUrl } = await fetchWithSafeRedirects(
+            validatedUrl.toString(),
+            30000,
+            5
+          );
 
-        if (!response.ok) {
-          return res.status(400).json({
-            error: `Gagal mengunduh video dari URL (Status HTTP ${response.status}). Pastikan tautan dapat diakses secara publik.`,
-          });
+          const contentType = (response.headers.get('content-type') || '').toLowerCase();
+          if (response.ok && !contentType.includes('text/html') && !contentType.includes('application/json')) {
+            const contentLength = Number(response.headers.get('content-length') || 0);
+            if (contentLength > MAX_REMOTE_URL_BYTES) {
+              return res.status(413).json({
+                error: `Ukuran berkas video pada URL melebihi batas aman (${Math.round(MAX_REMOTE_URL_BYTES / (1024 * 1024))} MB).`,
+              });
+            }
+
+            const arrayBuffer = await response.arrayBuffer();
+            const buffer = Buffer.from(arrayBuffer);
+            if (buffer.length > MAX_REMOTE_URL_BYTES) {
+              return res.status(413).json({
+                error: `Ukuran berkas video pada URL melebihi batas aman (${Math.round(MAX_REMOTE_URL_BYTES / (1024 * 1024))} MB).`,
+              });
+            }
+
+            if (validateVideoMagicBytes(buffer)) {
+              fs.writeFileSync(localPath, buffer);
+              downloadedDirectly = true;
+            }
+          }
+        } catch {
+          // Direct fetch failed or was blocked; fall back to yt-dlp below
         }
 
-        const contentType = (response.headers.get('content-type') || '').toLowerCase();
-        if (contentType.includes('text/html')) {
-          await downloadWithYtDlp(finalUrl.toString(), localPath, ytOptions);
-        } else {
-          const contentLength = Number(response.headers.get('content-length') || 0);
-          if (contentLength > MAX_REMOTE_URL_BYTES) {
-            return res.status(413).json({
-              error: `Ukuran berkas video pada URL melebihi batas aman (${Math.round(MAX_REMOTE_URL_BYTES / (1024 * 1024))} MB).`,
-            });
-          }
-
-          const arrayBuffer = await response.arrayBuffer();
-          const buffer = Buffer.from(arrayBuffer);
-          if (buffer.length > MAX_REMOTE_URL_BYTES) {
-            return res.status(413).json({
-              error: `Ukuran berkas video pada URL melebihi batas aman (${Math.round(MAX_REMOTE_URL_BYTES / (1024 * 1024))} MB).`,
-            });
-          }
-
-          if (!validateVideoMagicBytes(buffer)) {
-            return res.status(400).json({
-              error:
-                'URL tidak mengembalikan kontainer video MP4/MOV/WebM yang valid. Gunakan tautan langsung ke berkas .mp4 atau unggah berkas video dari perangkat Anda.',
-            });
-          }
-
-          fs.writeFileSync(localPath, buffer);
+        if (!downloadedDirectly) {
+          const dlRes = await downloadWithYtDlp(validatedUrl.toString(), localPath, ytOptions);
+          extractedTitle = dlRes.extractedTitle;
         }
       }
 
@@ -3574,10 +3617,16 @@ export async function createAppServer(attachVite = true) {
       const fileSize = fs.statSync(localPath).size;
       const cfg = parseProjectSplitConfig(req.body);
 
+      const projectTitle = (
+        (title && title !== 'Proyek Video dari URL' ? title : extractedTitle) ||
+        title ||
+        'Proyek Video dari URL'
+      ).trim();
+
       const projectId = `proj-${Date.now().toString(36)}`;
       const newProject: Project = {
         id: projectId,
-        title: (title || 'Proyek Video dari URL').trim(),
+        title: projectTitle,
         isDemo: false,
         sourceType: 'url',
         sourceUrl: validatedUrl.toString(),
@@ -3649,6 +3698,103 @@ export async function createAppServer(attachVite = true) {
       res.status(201).json(newProject);
     } catch (err: any) {
       res.status(400).json({ error: err.message || 'Gagal mengambil video dari URL.' });
+    }
+  });
+
+  // 4b. Fetch Video Metadata & Preview from URL (YouTube, TikTok, Reels, etc.)
+  app.post('/api/projects/fetch-url-info', async (req, res) => {
+    try {
+      const { url, cookiesTxt, proxyUrl } = req.body || {};
+      if (!url || typeof url !== 'string') {
+        return res.status(400).json({ error: 'URL video wajib diisi.' });
+      }
+
+      const validatedUrl = await validateSafeRemoteUrl(url.trim());
+      const ytOptions = {
+        cookiesTxt: typeof cookiesTxt === 'string' ? cookiesTxt : db.settings.youtubeCookiesTxt,
+        proxyUrl: typeof proxyUrl === 'string' ? proxyUrl : db.settings.youtubeProxyUrl,
+      };
+
+      let tempCookiesPath: string | null = null;
+      try {
+        const args: string[] = [
+          '-m',
+          'yt_dlp',
+          '--js-runtimes',
+          'node',
+          '--remote-components',
+          'ejs:github',
+          '--no-playlist',
+          '--dump-json',
+          '--skip-download',
+        ];
+
+        if (ytOptions.cookiesTxt && ytOptions.cookiesTxt.trim().length > 10) {
+          tempCookiesPath = path.join(
+            TEMP_DIR,
+            `yt_cookies_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.txt`
+          );
+          fs.writeFileSync(tempCookiesPath, ytOptions.cookiesTxt, { mode: 0o600 });
+          args.push('--cookies', tempCookiesPath);
+        }
+
+        if (ytOptions.proxyUrl && ytOptions.proxyUrl.trim().length > 5) {
+          args.push('--proxy', ytOptions.proxyUrl.trim());
+        }
+
+        args.push(validatedUrl.toString());
+
+        const { stdout } = await runTrackedCommand('ytdlp-info', 'python3', args, 25000);
+        if (stdout && stdout.trim()) {
+          const jsonLine = stdout.trim().split('\n').find((l) => l.trim().startsWith('{'));
+          if (jsonLine) {
+            const data = JSON.parse(jsonLine);
+            return res.json({
+              title: data.title || 'Video dari URL',
+              duration: data.duration || 0,
+              thumbnail: data.thumbnail || '',
+              channel: data.channel || data.uploader || '',
+              webpageUrl: data.webpage_url || validatedUrl.toString(),
+            });
+          }
+        }
+      } catch (err: any) {
+        // If yt-dlp fails and it's a direct mp4, attempt quick probe
+        try {
+          const { response } = await fetchWithSafeRedirects(validatedUrl.toString(), 10000, 3);
+          const ct = (response.headers.get('content-type') || '').toLowerCase();
+          if (response.ok && (ct.includes('video/') || ct.includes('octet-stream'))) {
+            return res.json({
+              title: path.basename(validatedUrl.pathname) || 'Berkas Video MP4 Publik',
+              duration: 0,
+              thumbnail: '',
+              channel: validatedUrl.hostname,
+              webpageUrl: validatedUrl.toString(),
+            });
+          }
+        } catch {}
+
+        const msg = String(err.message || '');
+        if (msg.includes('Sign in to confirm') || msg.includes('not a bot')) {
+          return res.status(403).json({
+            error: 'YouTube membatasi akses tanpa autentikasi ("Sign in to confirm you\'re not a bot"). Silakan tempel cookies.txt pada opsi bypass atau unggah file video langsung.',
+            needsAuth: true,
+          });
+        }
+        return res.status(400).json({
+          error: `Tidak dapat membaca informasi video dari URL ini: ${msg.split('\n').pop() || msg}`,
+        });
+      } finally {
+        if (tempCookiesPath && fs.existsSync(tempCookiesPath)) {
+          try {
+            fs.unlinkSync(tempCookiesPath);
+          } catch {}
+        }
+      }
+
+      res.status(400).json({ error: 'Gagal mengambil informasi metadata video dari URL.' });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message || 'URL tidak valid.' });
     }
   });
 
