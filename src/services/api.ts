@@ -122,17 +122,33 @@ async function parseJsonResponse<T>(
   }
 }
 
+function sanitizeBaseUrl(url?: string | null): string {
+  if (!url) return '';
+  return String(url)
+    .trim()
+    .replace(/%20/gi, '')
+    .replace(/[\s\r\n\t]+$/, '')
+    .replace(/\/+$/, '');
+}
+
 export class ApiClient {
   private baseUrl: string;
 
   constructor(baseUrl = '') {
     const envUrl = typeof import.meta !== 'undefined' ? (import.meta as any).env?.VITE_API_URL : '';
     const storedUrl = typeof window !== 'undefined' ? localStorage.getItem('klipin_backend_url') : '';
-    this.baseUrl = (baseUrl || storedUrl || envUrl || '').replace(/\/+$/, '');
+    this.baseUrl = sanitizeBaseUrl(baseUrl || storedUrl || envUrl || '');
+    if (typeof window !== 'undefined' && storedUrl && storedUrl !== this.baseUrl) {
+      if (this.baseUrl) {
+        localStorage.setItem('klipin_backend_url', this.baseUrl);
+      } else {
+        localStorage.removeItem('klipin_backend_url');
+      }
+    }
   }
 
   setBaseUrl(url: string) {
-    this.baseUrl = (url || '').replace(/\/+$/, '');
+    this.baseUrl = sanitizeBaseUrl(url);
     if (typeof window !== 'undefined') {
       if (this.baseUrl) {
         localStorage.setItem('klipin_backend_url', this.baseUrl);
