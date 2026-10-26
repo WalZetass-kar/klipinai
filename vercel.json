@@ -4,6 +4,14 @@
   "framework": "vite",
   "rewrites": [
     {
+      "source": "/api/:match*",
+      "destination": "https://tin-steering-affiliate-fur.trycloudflare.com/api/:match*"
+    },
+    {
+      "source": "/storage/:match*",
+      "destination": "https://tin-steering-affiliate-fur.trycloudflare.com/storage/:match*"
+    },
+    {
       "source": "/((?!api|storage).*)",
       "destination": "/index.html"
     }
