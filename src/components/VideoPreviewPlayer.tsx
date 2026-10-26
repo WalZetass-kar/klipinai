@@ -57,6 +57,47 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
   } | null>(null);
   const animRef = useRef<number | null>(null);
   const lastTickRef = useRef<number>(performance.now());
+  const bufferingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearBufferingTimer = () => {
+    if (bufferingTimerRef.current) {
+      clearTimeout(bufferingTimerRef.current);
+      bufferingTimerRef.current = null;
+    }
+  };
+
+  const handleWaiting = () => {
+    clearBufferingTimer();
+    // Only display "Memuat video..." if buffering/stall lasts > 280ms.
+    // This stops micro-decode waits and minor frame updates from flashing the loading badge repeatedly.
+    bufferingTimerRef.current = setTimeout(() => {
+      setIsBuffering(true);
+    }, 280);
+  };
+
+  const handleCanPlay = () => {
+    clearBufferingTimer();
+    setIsBuffering(false);
+    setHasVideoError(false);
+  };
+
+  const handlePlaying = () => {
+    clearBufferingTimer();
+    setIsBuffering(false);
+    setIsPlaying(true);
+    setHasVideoError(false);
+  };
+
+  const handleSeeked = () => {
+    clearBufferingTimer();
+    setIsBuffering(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      clearBufferingTimer();
+    };
+  }, []);
 
   // Check browser codec capability (specifically Firefox ESR on Linux which lacks H.264 decoders by default)
   useEffect(() => {
@@ -70,6 +111,8 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
   // Automatically switch to rendered preview when a new render finishes, or live mode when unrendered
   useEffect(() => {
     setHasVideoError(false);
+    clearBufferingTimer();
+    setIsBuffering(false);
     if (isRendered && renderedClipUrl && !isDemo) {
       setPreviewMode('rendered');
     } else {
@@ -101,11 +144,26 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
   useEffect(() => {
     if (currentTime < startTime || currentTime > endTime) {
       onTimeUpdate(startTime);
-      if (videoRef.current) {
+      if (videoRef.current && activeVideoUrl && !isDemo) {
         videoRef.current.currentTime = isPlayingRenderedFile ? 0 : startTime;
       }
     }
-  }, [startTime, endTime, isPlayingRenderedFile]);
+  }, [startTime, endTime, isPlayingRenderedFile, activeVideoUrl, isDemo]);
+
+  // Sync external currentTime (e.g. clicking transcript segment or trim handle) with <video> element
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid || !activeVideoUrl || isDemo) return;
+
+    const targetTime = isPlayingRenderedFile
+      ? Math.max(0, currentTime - startTime)
+      : currentTime;
+
+    // Only seek if the difference is substantial (> 0.25s) to avoid fighting native playback
+    if (Math.abs(vid.currentTime - targetTime) > 0.25) {
+      vid.currentTime = targetTime;
+    }
+  }, [currentTime, startTime, isPlayingRenderedFile, activeVideoUrl, isDemo]);
 
   // Handle real <video> element playback sync
   useEffect(() => {
@@ -115,6 +173,9 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
     const clipDur = Math.max(0.5, endTime - startTime);
 
     const handleTime = () => {
+      clearBufferingTimer();
+      setIsBuffering(false);
+
       if (isPlayingRenderedFile) {
         const mappedTime = startTime + vid.currentTime;
         if (vid.currentTime >= clipDur || vid.ended) {
@@ -138,6 +199,8 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
     };
 
     const handleEnded = () => {
+      clearBufferingTimer();
+      setIsBuffering(false);
       setIsPlaying(false);
       vid.currentTime = isPlayingRenderedFile ? 0 : startTime;
       onTimeUpdate(startTime);
@@ -469,8 +532,9 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
             ref={videoRef}
             muted={isMuted}
             playsInline
-            preload="metadata"
+            preload="auto"
             onLoadedMetadata={() => {
+              clearBufferingTimer();
               setIsBuffering(false);
               setHasVideoError(false);
               if (videoRef.current) {
@@ -478,18 +542,16 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
                 videoRef.current.currentTime = targetTime;
               }
             }}
-            onCanPlay={() => {
-              setIsBuffering(false);
-              setHasVideoError(false);
+            onCanPlay={handleCanPlay}
+            onWaiting={handleWaiting}
+            onPlaying={handlePlaying}
+            onSeeked={handleSeeked}
+            onPause={() => {
+              clearBufferingTimer();
+              setIsPlaying(false);
             }}
-            onWaiting={() => setIsBuffering(true)}
-            onPlaying={() => {
-              setIsBuffering(false);
-              setIsPlaying(true);
-              setHasVideoError(false);
-            }}
-            onPause={() => setIsPlaying(false)}
             onError={() => {
+              clearBufferingTimer();
               const mediaErr = videoRef.current?.error;
               console.warn('[Video Element Error]:', mediaErr);
               setIsPlaying(false);
@@ -515,7 +577,7 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
 
         {/* Buffering Indicator */}
         {isBuffering && !hasVideoError && (
-          <div className="absolute top-12 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-2 px-3 py-1 rounded-full bg-black/80 backdrop-blur border border-white/10 text-[11px] text-neutral-200 font-mono shadow-lg">
+          <div className="absolute top-12 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-2 px-3 py-1 rounded-full bg-black/85 backdrop-blur-md border border-white/10 text-[11px] text-neutral-200 font-mono shadow-lg transition-all duration-150 animate-in fade-in">
             <span className="w-2.5 h-2.5 rounded-full border-2 border-lime-400 border-t-transparent animate-spin" />
             <span>Memuat video...</span>
           </div>

@@ -2783,7 +2783,17 @@ export async function createAppServer(attachVite = true) {
   app.use(express.json({ limit: '50mb' }));
   app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
-  app.use('/storage/uploads', express.static(UPLOADS_DIR));
+  const staticVideoOptions = {
+    maxAge: '1d',
+    setHeaders: (res: Response, filePath: string) => {
+      if (filePath.endsWith('.mp4') || filePath.endsWith('.webm')) {
+        res.setHeader('Accept-Ranges', 'bytes');
+        res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+      }
+    },
+  };
+
+  app.use('/storage/uploads', express.static(UPLOADS_DIR, staticVideoOptions));
   // Lazy on-demand WebM transcode for Linux browsers (e.g. Firefox ESR) requesting .webm
   app.get('/storage/clips/:filename', async (req, res, next) => {
     if (!req.params.filename.endsWith('.webm')) return next();
@@ -2810,13 +2820,18 @@ export async function createAppServer(attachVite = true) {
         'libopus',
         webmPath,
       ]);
-      return res.sendFile(webmPath);
+      return res.sendFile(webmPath, {
+        headers: {
+          'Accept-Ranges': 'bytes',
+          'Cache-Control': 'public, max-age=86400',
+        },
+      });
     } catch {
       next();
     }
   });
 
-  app.use('/storage/clips', express.static(CLIPS_DIR));
+  app.use('/storage/clips', express.static(CLIPS_DIR, staticVideoOptions));
 
   // 1. Backend Health Check & Storage Capacity Info
   app.get('/api/backend-health', async (_req, res) => {
