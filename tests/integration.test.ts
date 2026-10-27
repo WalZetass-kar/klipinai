@@ -819,9 +819,81 @@ async function runTests() {
     assert.equal(badDownloadRes.status, 400);
 
     console.log('[PASS] 10. Security Hardening verified (Headers, SSRF settings guard, Key Masking, Strict Download)');
-    assert.equal(badDownloadRes.status, 400);
 
-    console.log('[PASS] 10. Security Hardening verified (Headers, SSRF settings guard, Key Masking, Strict Download)');
+    // ------------------------------------------------------------------------
+    // 11. CORS Allowlist, Rate Limiting & Resilience Test Suite
+    // ------------------------------------------------------------------------
+    // 11a. CORS Preflight Allowed Origin
+    const corsAllowedRes = await fetch(`${baseUrl}/api/backend-health`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://preview-deploy.vercel.app',
+        'Access-Control-Request-Method': 'GET',
+      },
+    });
+    assert.equal(corsAllowedRes.status, 204);
+    assert.equal(corsAllowedRes.headers.get('access-control-allow-origin'), 'https://preview-deploy.vercel.app');
+    assert.equal(corsAllowedRes.headers.get('access-control-allow-credentials'), 'true');
+
+    // 11b. CORS Preflight Disallowed Origin
+    const corsBlockedRes = await fetch(`${baseUrl}/api/backend-health`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://malicious-external-domain.com',
+        'Access-Control-Request-Method': 'GET',
+      },
+    });
+    assert.equal(corsBlockedRes.status, 403);
+    const corsErr: any = await corsBlockedRes.json();
+    assert.equal(corsErr.error.includes('CORS'), true);
+
+    // 11c. Rate Limiting sliding window (x-test-rate-limit: true)
+    let rateLimited = false;
+    let retryAfterHeader = '';
+    for (let i = 0; i < 25; i++) {
+      const rlRes = await fetch(`${baseUrl}/api/auth/session`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-test-rate-limit': 'true',
+        },
+      });
+      if (rlRes.status === 429) {
+        rateLimited = true;
+        retryAfterHeader = rlRes.headers.get('retry-after') || '';
+        const rlBody: any = await rlRes.json();
+        assert.equal(rlBody.retryAfterSeconds > 0, true);
+        break;
+      }
+    }
+    assert.equal(rateLimited, true, 'Repeated requests must trigger HTTP 429 Too Many Requests');
+    assert.notEqual(retryAfterHeader, '', 'HTTP 429 must include Retry-After header');
+
+    // 11d. Chunk bounds validation (negative index or out of bounds)
+    const badChunkRes = await fetch(`${baseUrl}/api/projects/upload-chunk?uploadId=test_up_bounds&chunkIndex=-1`, {
+      method: 'POST',
+      headers: {
+        ...authHeaders,
+        'Content-Type': 'application/octet-stream',
+      },
+      body: Buffer.from('test'),
+    });
+    assert.equal(badChunkRes.status, 400);
+
+    // 11e. Fake video upload rejection
+    const fakeVideoBuffer = Buffer.from('This is a plain text file pretending to be video container');
+    const fakeUploadFormData = new FormData();
+    fakeUploadFormData.append('video', new Blob([fakeVideoBuffer]), 'fake_video.mp4');
+    const fakeUploadRes2 = await fetch(`${baseUrl}/api/projects/upload`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${authToken}` },
+      body: fakeUploadFormData,
+    });
+    assert.equal(fakeUploadRes2.status, 400);
+    const fakeErr2: any = await fakeUploadRes2.json();
+    assert.equal(fakeErr2.error.includes('header biner bukan kontainer video'), true);
+
+    console.log('[PASS] 11. CORS allowlist, Rate Limiting (429 & Retry-After), Chunk bounds, and Fake Video rejection verified');
   } finally {
     server.close();
   }

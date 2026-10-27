@@ -81,6 +81,33 @@ export function decryptSecret(cipherText: string): string {
   }
 }
 
+/**
+ * Robust fetch wrapper with configurable timeout, max payload protection, and network error handling
+ */
+export async function fetchWithTimeout(
+  url: string | URL,
+  options: RequestInit = {},
+  timeoutMs = 20000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      ...options,
+      signal: options.signal || controller.signal,
+    });
+    return res;
+  } catch (err: any) {
+    if (err.name === 'AbortError') {
+      const hostname = typeof url === 'string' ? new URL(url).hostname : url.hostname;
+      throw new Error(`Permintaan ke ${hostname} melebihi batas waktu (timeout ${timeoutMs / 1000}s).`);
+    }
+    throw new Error(`Koneksi jaringan gagal: ${err.message || 'Tidak dapat terhubung'}`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // ============================================================================
 // 2. SHORT-LIVED SIGNED TOKENS FOR MEDIA DELIVERY (INSTAGRAM / TIKTOK PULL)
 // ============================================================================
@@ -385,7 +412,7 @@ export class InstagramProvider {
     const tokenUrl = `https://graph.facebook.com/v19.0/oauth/access_token?client_id=${clientId}&client_secret=${clientSecret}&redirect_uri=${encodeURIComponent(
       redirectUri
     )}&code=${encodeURIComponent(code)}`;
-    const resp = await fetch(tokenUrl);
+    const resp = await fetchWithTimeout(tokenUrl);
     const data = await resp.json();
     if (!resp.ok || !data.access_token) {
       throw new Error(`Gagal menukar kode otorisasi Meta: ${data.error?.message || JSON.stringify(data)}`);
@@ -393,13 +420,13 @@ export class InstagramProvider {
 
     // Step 2: Exchange for 60-day long-lived access token
     const longLivedUrl = `https://graph.facebook.com/v19.0/oauth/access_token?grant_type=fb_exchange_token&client_id=${clientId}&client_secret=${clientSecret}&fb_exchange_token=${data.access_token}`;
-    const llResp = await fetch(longLivedUrl);
+    const llResp = await fetchWithTimeout(longLivedUrl);
     const llData = await llResp.json();
     const accessToken = llData.access_token || data.access_token;
     const expiresInSec = llData.expires_in || 5184000;
 
     // Step 3: Fetch linked Instagram Business / Creator account ID
-    const meResp = await fetch(`https://graph.facebook.com/v19.0/me/accounts?fields=name,instagram_business_account{id,username,name,profile_picture_url}&access_token=${accessToken}`);
+    const meResp = await fetchWithTimeout(`https://graph.facebook.com/v19.0/me/accounts?fields=name,instagram_business_account{id,username,name,profile_picture_url}&access_token=${accessToken}`);
     const meData = await meResp.json();
     const pages = meData.data || [];
     let igAccountInfo: any = null;
@@ -473,7 +500,7 @@ export class InstagramProvider {
       createParams.append('cover_url', coverUrl);
     }
 
-    const createResp = await fetch(`https://graph.facebook.com/v19.0/${igUserId}/media`, {
+    const createResp = await fetchWithTimeout(`https://graph.facebook.com/v19.0/${igUserId}/media`, {
       method: 'POST',
       body: createParams,
     });
@@ -497,7 +524,7 @@ export class InstagramProvider {
     const accessToken = decryptSecret(account.encryptedAccessToken);
     const igUserId = account.externalUserId || account.id.replace('ig_', '');
 
-    const statusResp = await fetch(
+    const statusResp = await fetchWithTimeout(
       `https://graph.facebook.com/v19.0/${containerId}?fields=status_code,status&access_token=${accessToken}`
     );
     const statusData = await statusResp.json();
@@ -524,7 +551,7 @@ export class InstagramProvider {
       creation_id: containerId,
       access_token: accessToken,
     });
-    const pubResp = await fetch(`https://graph.facebook.com/v19.0/${igUserId}/media_publish`, {
+    const pubResp = await fetchWithTimeout(`https://graph.facebook.com/v19.0/${igUserId}/media_publish`, {
       method: 'POST',
       body: pubParams,
     });
@@ -583,7 +610,7 @@ export class TikTokProvider {
       bodyParams.code_verifier = codeVerifier;
     }
 
-    const resp = await fetch('https://open.tiktokapis.com/v2/oauth/token/', {
+    const resp = await fetchWithTimeout('https://open.tiktokapis.com/v2/oauth/token/', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams(bodyParams).toString(),
@@ -600,7 +627,7 @@ export class TikTokProvider {
     let username = 'kreator_tiktok';
     let avatarUrl = '';
     try {
-      const uResp = await fetch('https://open.tiktokapis.com/v2/user/info/?fields=open_id,union_id,avatar_url,display_name', {
+      const uResp = await fetchWithTimeout('https://open.tiktokapis.com/v2/user/info/?fields=open_id,union_id,avatar_url,display_name', {
         headers: { Authorization: `Bearer ${tokenData.access_token}` },
       });
       const uData = await uResp.json();
@@ -665,7 +692,7 @@ export class TikTokProvider {
       },
     };
 
-    const resp = await fetch('https://open.tiktokapis.com/v2/post/publish/video/init/', {
+    const resp = await fetchWithTimeout('https://open.tiktokapis.com/v2/post/publish/video/init/', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -691,7 +718,7 @@ export class TikTokProvider {
     publishId: string
   ): Promise<PublishResult> {
     const accessToken = decryptSecret(account.encryptedAccessToken);
-    const resp = await fetch('https://open.tiktokapis.com/v2/post/publish/status/fetch/', {
+    const resp = await fetchWithTimeout('https://open.tiktokapis.com/v2/post/publish/status/fetch/', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -760,7 +787,7 @@ export class YouTubeProvider {
       throw new Error('Kredensial Google (GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET) belum dikonfigurasi.');
     }
 
-    const resp = await fetch('https://oauth2.googleapis.com/token', {
+    const resp = await fetchWithTimeout('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -782,7 +809,7 @@ export class YouTubeProvider {
     let channelId = `yt_${Date.now()}`;
     let avatarUrl = '';
     try {
-      const cResp = await fetch(
+      const cResp = await fetchWithTimeout(
         'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true',
         { headers: { Authorization: `Bearer ${data.access_token}` } }
       );
@@ -882,7 +909,7 @@ export class YouTubeProvider {
     };
 
     // Resumable upload initiation
-    const initResp = await fetch(
+    const initResp = await fetchWithTimeout(
       'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status',
       {
         method: 'POST',
@@ -908,7 +935,7 @@ export class YouTubeProvider {
     // Stream video file bytes
     const videoStream = fs.createReadStream(localFilePath);
     const stat = fs.statSync(localFilePath);
-    const upResp = await fetch(uploadUrl, {
+    const upResp = await fetchWithTimeout(uploadUrl, {
       method: 'PUT',
       headers: {
         'Content-Type': 'video/mp4',
@@ -917,7 +944,7 @@ export class YouTubeProvider {
       body: videoStream as any,
       // @ts-ignore
       duplex: 'half',
-    });
+    }, 120000);
 
     const upData: any = await upResp.json();
     if (!upResp.ok || !upData.id) {

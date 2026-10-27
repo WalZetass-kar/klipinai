@@ -148,6 +148,81 @@ const ABANDONED_UPLOAD_TTL_MS = Number(
 );
 const ALLOWED_EXTENSIONS = new Set(['.mp4', '.mov', '.webm', '.mkv', '.m4v']);
 
+export const MAX_PROJECTS_PER_USER = Math.max(
+  5,
+  Number(process.env.KLIPIN_MAX_PROJECTS_PER_USER || 25)
+);
+export const MAX_VIDEO_DURATION_SECONDS = Math.max(
+  300,
+  Number(process.env.KLIPIN_MAX_VIDEO_DURATION_SEC || 14400) // Default 4 hours
+);
+export const MAX_AI_INPUT_CHARS = 50000;
+
+export function safeSanitizeFilename(filename: string): string {
+  const base = path.basename(filename || 'video.mp4');
+  return base.replace(/[\0\r\n\\/:*?"<>|]/g, '_').replace(/^\.+/, '') || 'video.mp4';
+}
+
+export function isOriginAllowed(origin?: string): boolean {
+  if (!origin) return true;
+  const trimmed = origin.trim();
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:[0-9]+)?$/i.test(trimmed)) {
+    return true;
+  }
+  if (/^https:\/\/[a-zA-Z0-9_-]+\.vercel\.app$/i.test(trimmed)) {
+    return true;
+  }
+  const extraOrigins = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  if (process.env.APP_URL) {
+    extraOrigins.push(process.env.APP_URL.trim());
+  }
+  if (extraOrigins.some((allowed) => allowed === trimmed || trimmed.startsWith(allowed))) {
+    return true;
+  }
+  return false;
+}
+
+export class AsyncSemaphore {
+  private current = 0;
+  private queue: Array<() => void> = [];
+  constructor(private readonly max: number) {}
+
+  async acquire(): Promise<void> {
+    if (this.current < this.max) {
+      this.current++;
+      return;
+    }
+    return new Promise((resolve) => {
+      this.queue.push(resolve);
+    });
+  }
+
+  release(): void {
+    this.current--;
+    const next = this.queue.shift();
+    if (next) {
+      this.current++;
+      next();
+    }
+  }
+
+  async runExclusive<T>(fn: () => Promise<T>): Promise<T> {
+    await this.acquire();
+    try {
+      return await fn();
+    } finally {
+      this.release();
+    }
+  }
+}
+
+export const ffmpegRenderSemaphore = new AsyncSemaphore(
+  Math.max(1, Number(process.env.KLIPIN_MAX_CONCURRENT_RENDERS || 2))
+);
+
 for (const dir of [STORAGE_ROOT, UPLOADS_DIR, CLIPS_DIR, TEMP_DIR]) {
   fs.mkdirSync(dir, { recursive: true });
 }
@@ -1344,8 +1419,9 @@ function getGeminiClient(): GoogleGenAI | null {
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
   filename: (_req, file, cb) => {
-    const base = path.basename(file.originalname).replace(/[^a-zA-Z0-9._-]/g, '_');
-    cb(null, `${Date.now()}_${base || 'video.mp4'}`);
+    const cleanBase = safeSanitizeFilename(file.originalname);
+    const rand = crypto.randomBytes(6).toString('hex');
+    cb(null, `${Date.now()}_${rand}_${cleanBase}`);
   },
 });
 
@@ -2118,6 +2194,7 @@ async function renderClipWithFfmpeg(
     skipWebm?: boolean;
   }
 ): Promise<void> {
+  return await ffmpegRenderSemaphore.runExclusive(async () => {
   const {
     sourcePath,
     outputPath,
@@ -2327,6 +2404,7 @@ async function renderClipWithFfmpeg(
       console.warn('[WebM transcode optional warning]:', webmErr);
     }
   }
+  });
 }
 
 /**
@@ -3031,7 +3109,25 @@ export function cleanupAbandonedUploads(ttlMs = ABANDONED_UPLOAD_TTL_MS): {
   const now = Date.now();
   if (!fs.existsSync(UPLOADS_DIR)) return { removedSessions, freedBytes };
 
+  // Collect active files that MUST NEVER be touched
+  const activeFiles = new Set<string>();
+  if (Array.isArray(db.projects)) {
+    for (const p of db.projects) {
+      if (p.videoUrl) activeFiles.add(path.basename(p.videoUrl.split('?')[0]));
+      if (p.sourceFilename) activeFiles.add(path.basename(p.sourceFilename));
+      if (p.metadata?.filepath) activeFiles.add(path.basename(p.metadata.filepath));
+      if (Array.isArray(p.clips)) {
+        for (const c of p.clips) {
+          if (c.renderedUrl) activeFiles.add(path.basename(c.renderedUrl.split('?')[0]));
+          if (c.downloadUrl) activeFiles.add(path.basename(c.downloadUrl.split('?')[0]));
+        }
+      }
+    }
+  }
+
+  // 1. Clean abandoned upload chunks in UPLOADS_DIR
   for (const f of fs.readdirSync(UPLOADS_DIR)) {
+    if (activeFiles.has(f)) continue;
     if (f.endsWith('.part') || f.endsWith('.meta.json')) {
       const fullPath = path.join(UPLOADS_DIR, f);
       try {
@@ -3044,26 +3140,88 @@ export function cleanupAbandonedUploads(ttlMs = ABANDONED_UPLOAD_TTL_MS): {
       } catch {}
     }
   }
+
+  // 2. Clean temporary files in TEMP_DIR older than 2 hours
+  if (fs.existsSync(TEMP_DIR)) {
+    const TEMP_TTL_MS = 2 * 60 * 60 * 1000;
+    for (const f of fs.readdirSync(TEMP_DIR)) {
+      if (activeFiles.has(f)) continue;
+      const fullPath = path.join(TEMP_DIR, f);
+      try {
+        const st = fs.statSync(fullPath);
+        if (now - st.mtimeMs > TEMP_TTL_MS) {
+          freedBytes += st.size;
+          fs.unlinkSync(fullPath);
+        }
+      } catch {}
+    }
+  }
+
+  // 3. Clean temporary export zip files older than 1 hour in STORAGE_ROOT
+  if (fs.existsSync(STORAGE_ROOT)) {
+    const ZIP_TTL_MS = 60 * 60 * 1000;
+    for (const f of fs.readdirSync(STORAGE_ROOT)) {
+      if (f.endsWith('.zip')) {
+        const fullPath = path.join(STORAGE_ROOT, f);
+        try {
+          const st = fs.statSync(fullPath);
+          if (now - st.mtimeMs > ZIP_TTL_MS) {
+            freedBytes += st.size;
+            fs.unlinkSync(fullPath);
+          }
+        } catch {}
+      }
+    }
+  }
+
   return { removedSessions, freedBytes };
+}
+
+let scheduledCleanupTimer: NodeJS.Timeout | null = null;
+export function startScheduledStorageCleanup(intervalMs = 15 * 60 * 1000): NodeJS.Timeout {
+  if (scheduledCleanupTimer) return scheduledCleanupTimer;
+  scheduledCleanupTimer = setInterval(() => {
+    try {
+      cleanupAbandonedUploads();
+    } catch (e) {
+      console.error('[STORAGE CLEANUP ERROR]', e);
+    }
+  }, intervalMs);
+  if (scheduledCleanupTimer.unref) scheduledCleanupTimer.unref();
+  return scheduledCleanupTimer;
 }
 
 export async function createAppServer(attachVite = true) {
   const app = express();
+  startScheduledStorageCleanup();
 
-  // Cross-Origin Resource Sharing (CORS) for external frontend clients (e.g. Vercel deployment)
+  // Cross-Origin Resource Sharing (CORS) with explicit allowlist (Localhost, Vercel, APP_URL, ALLOWED_ORIGINS)
   app.use((req, res, next) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS, PATCH');
-    res.setHeader(
-      'Access-Control-Allow-Headers',
-      'Content-Type, Authorization, Range, X-Requested-With, Cache-Control'
-    );
-    res.setHeader(
-      'Access-Control-Expose-Headers',
-      'Content-Range, Accept-Ranges, Content-Length, Content-Disposition'
-    );
-    if (req.method === 'OPTIONS') {
-      return res.sendStatus(204);
+    const origin = req.headers.origin as string | undefined;
+    const allowed = isOriginAllowed(origin);
+
+    if (allowed) {
+      if (origin) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Access-Control-Allow-Credentials', 'true');
+        res.setHeader('Vary', 'Origin');
+      }
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS, PATCH');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Content-Type, Authorization, Range, X-Requested-With, Cache-Control, x-test-rate-limit, x-bypass-ratelimit'
+      );
+      res.setHeader(
+        'Access-Control-Expose-Headers',
+        'Content-Range, Accept-Ranges, Content-Length, Content-Disposition'
+      );
+      if (req.method === 'OPTIONS') {
+        return res.sendStatus(204);
+      }
+    } else {
+      if (req.method === 'OPTIONS') {
+        return res.status(403).json({ error: 'Origin tidak diizinkan oleh kebijakan CORS.' });
+      }
     }
     next();
   });
@@ -3083,25 +3241,33 @@ export async function createAppServer(attachVite = true) {
     next();
   });
 
-  // In-Memory Sliding Window Rate Limiter
+  // Global Authentication Parser (extracts Bearer token, x-klipin-token, or signed query token)
+  app.use(authenticateUserMiddleware);
+
+  // In-Memory Sliding Window Rate Limiter based on User ID or Client IP
   interface RateLimitEntry {
     timestamps: number[];
   }
   const createRateLimiter = (options: { maxRequests: number; windowMs: number; message?: string }) => {
     const buckets = new Map<string, RateLimitEntry>();
     return (req: Request, res: Response, next: NextFunction) => {
-      if (process.env.NODE_ENV === 'test' || req.headers['x-bypass-ratelimit'] === 'klipin-test-suite') {
+      if (
+        (process.env.NODE_ENV === 'test' && req.headers['x-test-rate-limit'] !== 'true') ||
+        req.headers['x-bypass-ratelimit'] === 'klipin-test-suite'
+      ) {
         return next();
       }
       const clientIp =
         (req.headers['x-forwarded-for'] as string)?.split(',')[0].trim() ||
         req.socket.remoteAddress ||
         'unknown-ip';
+      const user = (req as any).user as AuthUser | undefined;
+      const rateKey = user?.id ? `u:${user.id}` : `ip:${clientIp}`;
       const now = Date.now();
-      let bucket = buckets.get(clientIp);
+      let bucket = buckets.get(rateKey);
       if (!bucket) {
         bucket = { timestamps: [] };
-        buckets.set(clientIp, bucket);
+        buckets.set(rateKey, bucket);
       }
       bucket.timestamps = bucket.timestamps.filter((ts) => now - ts < options.windowMs);
       if (bucket.timestamps.length >= options.maxRequests) {
@@ -3118,10 +3284,22 @@ export async function createAppServer(attachVite = true) {
     };
   };
 
+  const authRateLimiter = createRateLimiter({
+    maxRequests: 20,
+    windowMs: 5 * 60 * 1000,
+    message: 'Batas permintaan autentikasi terlampaui (maksimal 20 per 5 menit). Silakan coba lagi nanti.',
+  });
+
   const uploadInitLimiter = createRateLimiter({
     maxRequests: 30,
     windowMs: 15 * 60 * 1000,
     message: 'Batas inisiasi sesi unggah terlampaui (maksimal 30 sesi per 15 menit). Silakan coba lagi nanti.',
+  });
+
+  const uploadChunkLimiter = createRateLimiter({
+    maxRequests: 2000,
+    windowMs: 10 * 60 * 1000,
+    message: 'Batas pengiriman potongan berkas terlampaui (maksimal 2000 chunks per 10 menit). Silakan coba lagi nanti.',
   });
 
   const sourceUrlLimiter = createRateLimiter({
@@ -3136,6 +3314,24 @@ export async function createAppServer(attachVite = true) {
     message: 'Batas pembuatan konten AI terlampaui (maksimal 40 permintaan per 10 menit). Silakan coba lagi nanti.',
   });
 
+  const renderLimiter = createRateLimiter({
+    maxRequests: 30,
+    windowMs: 5 * 60 * 1000,
+    message: 'Batas antrean rendering klip terlampaui (maksimal 30 per 5 menit). Silakan tunggu proses selesai.',
+  });
+
+  const exportLimiter = createRateLimiter({
+    maxRequests: 20,
+    windowMs: 5 * 60 * 1000,
+    message: 'Batas ekspor arsip klip terlampaui (maksimal 20 per 5 menit). Silakan coba lagi nanti.',
+  });
+
+  const publishingLimiter = createRateLimiter({
+    maxRequests: 30,
+    windowMs: 5 * 60 * 1000,
+    message: 'Batas publikasi media sosial terlampaui (maksimal 30 per 5 menit). Silakan coba lagi nanti.',
+  });
+
   const staticVideoOptions = {
     maxAge: '1d',
     setHeaders: (res: Response, filePath: string) => {
@@ -3146,15 +3342,12 @@ export async function createAppServer(attachVite = true) {
     },
   };
 
-  // Global Authentication Parser (extracts Bearer token, x-klipin-token, or signed query token)
-  app.use(authenticateUserMiddleware);
-
   // ============================================================================
   // AUTHENTICATION & SESSION ENDPOINTS
   // ============================================================================
 
   // Auto-bootstrap / ensure active session for client (Zero-friction local owner auth)
-  app.post('/api/auth/session', (req, res) => {
+  app.post('/api/auth/session', authRateLimiter, (req, res) => {
     const adminUser = db.users?.find((u) => u.role === 'admin') || DEFAULT_ADMIN_USER;
     const token = generateSessionToken(adminUser, 86400 * 30); // 30 days
     res.json({
@@ -3170,7 +3363,7 @@ export async function createAppServer(attachVite = true) {
   });
 
   // User Registration
-  app.post('/api/auth/register', (req, res) => {
+  app.post('/api/auth/register', authRateLimiter, (req, res) => {
     const { username, password } = req.body || {};
     const cleanUsername = String(username || '').trim().toLowerCase();
     const cleanPassword = String(password || '');
@@ -3218,7 +3411,7 @@ export async function createAppServer(attachVite = true) {
   });
 
   // User Login
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', authRateLimiter, (req, res) => {
     const { username, password } = req.body || {};
     const cleanUsername = String(username || '').trim().toLowerCase();
     const cleanPassword = String(password || '');
@@ -3723,6 +3916,13 @@ export async function createAppServer(attachVite = true) {
   app.post('/api/uploads/init', requireAuth, uploadInitLimiter, (req, res) => {
     try {
       const user = (req as any).user as AuthUser;
+      const userProjects = (db.projects || []).filter((p) => p.ownerId === user.id);
+      if (user.role !== 'admin' && userProjects.length >= MAX_PROJECTS_PER_USER) {
+        return res.status(403).json({
+          error: `Batas kuota proyek tercapai (maksimal ${MAX_PROJECTS_PER_USER} proyek per pengguna). Silakan hapus proyek lama terlebih dahulu.`,
+        });
+      }
+
       const {
         uploadId: requestedUploadId,
         filename: rawFilename = 'video.mp4',
@@ -3902,11 +4102,21 @@ export async function createAppServer(attachVite = true) {
   });
 
   // 3B. Direct Streaming Upload & Start Real Pipeline
-  app.post('/api/projects/upload', requireAuth, uploadSingleVideo, async (req, res) => {
+  app.post('/api/projects/upload', requireAuth, uploadInitLimiter, uploadSingleVideo, async (req, res) => {
     try {
       const user = (req as any).user as AuthUser;
       if (!req.file) {
         return res.status(400).json({ error: 'Berkas video tidak ditemukan dalam permintaan.' });
+      }
+
+      const userProjects = (db.projects || []).filter((p) => p.ownerId === user.id);
+      if (user.role !== 'admin' && userProjects.length >= MAX_PROJECTS_PER_USER) {
+        try {
+          fs.unlinkSync(req.file.path);
+        } catch {}
+        return res.status(403).json({
+          error: `Batas kuota proyek tercapai (maksimal ${MAX_PROJECTS_PER_USER} proyek per pengguna). Silakan hapus proyek lama terlebih dahulu.`,
+        });
       }
 
       const spaceCheck = checkDiskSpaceForUpload(req.file.size);
@@ -3935,6 +4145,29 @@ export async function createAppServer(attachVite = true) {
       const fileSha256 = computeFileSha256(req.file.path);
 
       const projectId = `proj-${Date.now().toString(36)}`;
+
+      let probedMeta: VideoMetadata;
+      try {
+        probedMeta = await probeVideoFile(projectId, req.file.path);
+        probedMeta.sha256 = fileSha256;
+      } catch (probeErr: any) {
+        try {
+          fs.unlinkSync(req.file.path);
+        } catch {}
+        return res.status(400).json({
+          error: `Berkas video tidak dapat dibaca oleh ffprobe: ${probeErr.message}`,
+        });
+      }
+
+      if (probedMeta.duration && probedMeta.duration > MAX_VIDEO_DURATION_SECONDS) {
+        try {
+          fs.unlinkSync(req.file.path);
+        } catch {}
+        return res.status(400).json({
+          error: `Durasi video melebihi batas kuota maksimum (${Math.round(MAX_VIDEO_DURATION_SECONDS / 3600)} jam).`,
+        });
+      }
+
       const newProject: Project = {
         id: projectId,
         ownerId: user.id,
@@ -3943,21 +4176,7 @@ export async function createAppServer(attachVite = true) {
         sourceType: 'upload',
         sourceFilename: req.file.originalname,
         videoUrl: `/storage/uploads/${req.file.filename}`,
-        metadata: {
-          filename: req.file.originalname,
-          filepath: req.file.path,
-          filesizeBytes: req.file.size,
-          formatName: 'mp4',
-          duration: 0,
-          width: 1920,
-          height: 1080,
-          fps: 30,
-          videoCodec: 'h264',
-          audioCodec: 'aac',
-          channels: 2,
-          sampleRate: 44100,
-          sha256: fileSha256,
-        },
+        metadata: probedMeta,
         splitMode: cfg.splitMode,
         targetSegmentDuration: cfg.targetSegmentDuration,
         alignToSentences: cfg.alignToSentences,
@@ -4018,7 +4237,7 @@ export async function createAppServer(attachVite = true) {
   });
 
   // 3C. Resumable, Idempotent Offset-Based Chunked Video Upload (supports up to 10 GB)
-  app.post('/api/projects/upload-chunk', requireAuth, uploadChunkMiddleware, (req, res) => {
+  app.post('/api/projects/upload-chunk', requireAuth, uploadChunkLimiter, uploadChunkMiddleware, (req, res) => {
     try {
       const user = (req as any).user as AuthUser;
       const rawUploadId = req.query.uploadId || req.body?.uploadId || '';
@@ -4034,6 +4253,9 @@ export async function createAppServer(attachVite = true) {
 
       if (!uploadId) {
         return res.status(400).json({ error: 'Parameter uploadId wajib diisi.' });
+      }
+      if (!Number.isInteger(chunkIndex) || chunkIndex < 0 || chunkIndex > 10000) {
+        return res.status(400).json({ error: 'Indeks potongan (chunkIndex) tidak valid.' });
       }
       if (!ALLOWED_EXTENSIONS.has(ext)) {
         return res.status(400).json({
@@ -4070,6 +4292,23 @@ export async function createAppServer(attachVite = true) {
 
       if (meta && meta.ownerId && meta.ownerId !== user.id && user.role !== 'admin') {
         return res.status(403).json({ error: 'Akses ditolak: Anda bukan pemilik sesi unggahan ini.' });
+      }
+
+      if (meta) {
+        const sessionAge = Date.now() - new Date(meta.createdAt).getTime();
+        if (sessionAge > 24 * 3600 * 1000) {
+          try {
+            fs.unlinkSync(partPath);
+            fs.unlinkSync(getUploadMetaPath(uploadId));
+          } catch {}
+          return res.status(410).json({ error: 'Sesi unggahan telah kedaluwarsa (melebihi 24 jam).' });
+        }
+
+        if (chunkIndex >= meta.totalChunks) {
+          return res.status(400).json({
+            error: `chunkIndex (${chunkIndex}) melebihi totalChunks (${meta.totalChunks}) yang telah ditetapkan.`,
+          });
+        }
       }
 
       if (chunkIndex === 0 && !validateVideoMagicBytes(chunkBuffer.subarray(0, 64))) {
@@ -4157,6 +4396,13 @@ export async function createAppServer(attachVite = true) {
   app.post('/api/projects/upload-complete', requireAuth, async (req, res) => {
     try {
       const user = (req as any).user as AuthUser;
+      const userProjects = (db.projects || []).filter((p) => p.ownerId === user.id);
+      if (user.role !== 'admin' && userProjects.length >= MAX_PROJECTS_PER_USER) {
+        return res.status(403).json({
+          error: `Batas kuota proyek tercapai (maksimal ${MAX_PROJECTS_PER_USER} proyek per pengguna). Silakan hapus proyek lama terlebih dahulu.`,
+        });
+      }
+
       const {
         uploadId: rawUploadId,
         filename: rawFilename = 'video.mp4',
@@ -4219,11 +4465,14 @@ export async function createAppServer(attachVite = true) {
         });
       }
 
-      const safeBase = path
-        .basename(String(rawFilename))
-        .replace(/[^a-zA-Z0-9._-]/g, '_');
-      const finalFilename = `${Date.now()}_${safeBase}`;
-      const finalPath = path.join(UPLOADS_DIR, finalFilename);
+      const safeBase = safeSanitizeFilename(String(rawFilename));
+      const rand = crypto.randomBytes(6).toString('hex');
+      const finalFilename = `${Date.now()}_${rand}_${safeBase}`;
+      const finalPath = path.resolve(UPLOADS_DIR, finalFilename);
+      if (!finalPath.startsWith(path.resolve(UPLOADS_DIR))) {
+        return res.status(400).json({ error: 'Akses path berkas tidak valid.' });
+      }
+
       fs.renameSync(partPath, finalPath);
       if (fs.existsSync(metaPath)) {
         try {
@@ -4244,6 +4493,17 @@ export async function createAppServer(attachVite = true) {
         }
         return res.status(400).json({
           error: `Berkas video tidak dapat dibaca oleh ffprobe (korup atau codec tidak didukung): ${probeErr.message}`,
+        });
+      }
+
+      if (probedMeta.duration && probedMeta.duration > MAX_VIDEO_DURATION_SECONDS) {
+        if (fs.existsSync(finalPath)) {
+          try {
+            fs.unlinkSync(finalPath);
+          } catch {}
+        }
+        return res.status(400).json({
+          error: `Durasi video melebihi batas kuota maksimum (${Math.round(MAX_VIDEO_DURATION_SECONDS / 3600)} jam).`,
         });
       }
 
@@ -4332,6 +4592,13 @@ export async function createAppServer(attachVite = true) {
   app.post('/api/projects/source-url', requireAuth, sourceUrlLimiter, async (req, res) => {
     try {
       const user = (req as any).user as AuthUser;
+      const userProjects = (db.projects || []).filter((p) => p.ownerId === user.id);
+      if (user.role !== 'admin' && userProjects.length >= MAX_PROJECTS_PER_USER) {
+        return res.status(403).json({
+          error: `Batas kuota proyek tercapai (maksimal ${MAX_PROJECTS_PER_USER} proyek per pengguna). Silakan hapus proyek lama terlebih dahulu.`,
+        });
+      }
+
       const {
         sourceUrl,
         title,
@@ -4344,7 +4611,7 @@ export async function createAppServer(attachVite = true) {
       }
 
       const validatedUrl = await validateSafeRemoteUrl(sourceUrl.trim());
-      const safeFilename = `${Date.now()}_remote_video.mp4`;
+      const safeFilename = `${Date.now()}_${crypto.randomBytes(6).toString('hex')}_remote_video.mp4`;
       const localPath = path.join(UPLOADS_DIR, safeFilename);
       const ytOptions = {
         cookiesTxt: typeof cookiesTxt === 'string' ? cookiesTxt : db.settings.youtubeCookiesTxt,
@@ -4411,6 +4678,32 @@ export async function createAppServer(attachVite = true) {
       ).trim();
 
       const projectId = `proj-${Date.now().toString(36)}`;
+
+      let probedMeta: VideoMetadata;
+      try {
+        probedMeta = await probeVideoFile(projectId, localPath);
+      } catch (probeErr: any) {
+        if (fs.existsSync(localPath)) {
+          try {
+            fs.unlinkSync(localPath);
+          } catch {}
+        }
+        return res.status(400).json({
+          error: `Berkas video dari URL tidak dapat dibaca oleh ffprobe: ${probeErr.message}`,
+        });
+      }
+
+      if (probedMeta.duration && probedMeta.duration > MAX_VIDEO_DURATION_SECONDS) {
+        if (fs.existsSync(localPath)) {
+          try {
+            fs.unlinkSync(localPath);
+          } catch {}
+        }
+        return res.status(400).json({
+          error: `Durasi video melebihi batas kuota maksimum (${Math.round(MAX_VIDEO_DURATION_SECONDS / 3600)} jam).`,
+        });
+      }
+
       const newProject: Project = {
         id: projectId,
         ownerId: user.id,
@@ -4421,18 +4714,10 @@ export async function createAppServer(attachVite = true) {
         sourceFilename: safeFilename,
         videoUrl: `/storage/uploads/${safeFilename}`,
         metadata: {
+          ...probedMeta,
           filename: safeFilename,
           filepath: localPath,
           filesizeBytes: fileSize,
-          formatName: 'mp4',
-          duration: 0,
-          width: 1920,
-          height: 1080,
-          fps: 30,
-          videoCodec: 'h264',
-          audioCodec: 'aac',
-          channels: 2,
-          sampleRate: 44100,
         },
         splitMode: cfg.splitMode,
         targetSegmentDuration: cfg.targetSegmentDuration,
@@ -4494,7 +4779,7 @@ export async function createAppServer(attachVite = true) {
   });
 
   // 4b. Fetch Video Metadata & Preview from URL (YouTube, TikTok, Reels, etc.)
-  app.post('/api/projects/fetch-url-info', requireAuth, async (req, res) => {
+  app.post('/api/projects/fetch-url-info', requireAuth, sourceUrlLimiter, async (req, res) => {
     try {
       const { url, cookiesTxt, proxyUrl } = req.body || {};
       if (!url || typeof url !== 'string') {
@@ -4610,7 +4895,7 @@ export async function createAppServer(attachVite = true) {
   });
 
   // 5b. Retry Failed or Cancelled Job
-  app.post('/api/projects/:id/retry', requireAuth, (req, res) => {
+  app.post('/api/projects/:id/retry', requireAuth, renderLimiter, (req, res) => {
     const user = (req as any).user as AuthUser;
     const auth = getAuthorizedProject(req.params.id, user);
     if (auth.error || !auth.project) {
@@ -4912,11 +5197,11 @@ export async function createAppServer(attachVite = true) {
     }
   };
 
-  app.post('/api/projects/:id/clips/:clipId/render', requireAuth, handleRenderSingleClip);
-  app.post('/api/projects/:id/segments/:clipId/retry', requireAuth, handleRenderSingleClip);
+  app.post('/api/projects/:id/clips/:clipId/render', requireAuth, renderLimiter, handleRenderSingleClip);
+  app.post('/api/projects/:id/segments/:clipId/retry', requireAuth, renderLimiter, handleRenderSingleClip);
 
   // 8b. Batch Render All Clips in a Project with FFmpeg & Synchronized ASS Subtitles
-  app.post('/api/projects/:id/render-all', requireAuth, async (req, res) => {
+  app.post('/api/projects/:id/render-all', requireAuth, renderLimiter, async (req, res) => {
     const user = (req as any).user as AuthUser;
     const auth = getAuthorizedProject(req.params.id, user);
     if (auth.error || !auth.project) {
@@ -5279,8 +5564,8 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     }
   };
 
-  app.post('/api/projects/:id/export-zip', requireAuth, handleExportZip);
-  app.get('/api/projects/:id/export-zip', requireAuth, handleExportZip);
+  app.post('/api/projects/:id/export-zip', requireAuth, exportLimiter, handleExportZip);
+  app.get('/api/projects/:id/export-zip', requireAuth, exportLimiter, handleExportZip);
 
   // 9. Direct MP4 Download Endpoint (authenticated or cryptographically signed token)
   app.get('/api/clips/download/:filename', (req, res) => {
@@ -5335,6 +5620,11 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     const cleanText = String(transcriptText).trim();
     if (!cleanText) {
       return res.status(400).json({ error: 'Teks transkrip kosong.' });
+    }
+    if (cleanText.length > MAX_AI_INPUT_CHARS) {
+      return res.status(400).json({
+        error: `Panjang teks transkrip melebihi batas kuota AI (maksimal ${MAX_AI_INPUT_CHARS.toLocaleString()} karakter).`,
+      });
     }
 
     const ai = getGeminiClient();
@@ -6097,6 +6387,12 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
         clipTitle = '',
       } = req.body || {};
 
+      if (String(transcriptText).length > MAX_AI_INPUT_CHARS) {
+        return res.status(400).json({
+          error: `Panjang teks transkrip melebihi batas kuota AI (maksimal ${MAX_AI_INPUT_CHARS.toLocaleString()} karakter).`,
+        });
+      }
+
       const validAngles = ['curiosity_hook', 'relatable_story', 'actionable_checklist', 'debate_starter'];
       const effectiveAngle = validAngles.includes(creativeAngle) ? creativeAngle : 'curiosity_hook';
 
@@ -6240,7 +6536,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     }
   });
 
-  app.post('/api/social/queue/:id/publish-now', requireAuth, async (req, res) => {
+  app.post('/api/social/queue/:id/publish-now', requireAuth, publishingLimiter, async (req, res) => {
     const user = (req as any).user as AuthUser;
     const job = (db.publishingQueue || []).find((j) => j.id === req.params.id);
     if (!job) return res.status(404).json({ error: 'Tugas publikasi tidak ditemukan.' });
@@ -6259,7 +6555,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     res.json(job);
   });
 
-  app.post('/api/social/queue/:id/retry', requireAuth, async (req, res) => {
+  app.post('/api/social/queue/:id/retry', requireAuth, publishingLimiter, async (req, res) => {
     const user = (req as any).user as AuthUser;
     const job = (db.publishingQueue || []).find((j) => j.id === req.params.id);
     if (!job) return res.status(404).json({ error: 'Tugas publikasi tidak ditemukan.' });
@@ -6325,7 +6621,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     res.json({ success: true, message: 'Tugas berhasil dihapus dari antrean.' });
   });
 
-  app.post('/api/social/queue/batch', requireAuth, async (req, res) => {
+  app.post('/api/social/queue/batch', requireAuth, publishingLimiter, async (req, res) => {
     const user = (req as any).user as AuthUser;
     const { action, jobIds = [], scheduledAt } = req.body || {};
     if (!Array.isArray(jobIds) || jobIds.length === 0) {
