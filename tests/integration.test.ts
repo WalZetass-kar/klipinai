@@ -165,31 +165,85 @@ async function runTests() {
   const baseUrl = `http://127.0.0.1:${port}`;
 
   try {
-    // 3. Health check
+    // 3. Health check (Public Endpoint)
     const healthRes = await fetch(`${baseUrl}/api/backend-health`);
     assert.equal(healthRes.status, 200);
     const health: any = await healthRes.json();
     assert.equal(health.localFfmpegAvailable, true);
     console.log('[PASS] 2. Backend health endpoint verified (FFmpeg active)');
 
+    // ------------------------------------------------------------------------
+    // NEGATIVE SECURITY TEST SUITE (Anonymous Access Rejection)
+    // ------------------------------------------------------------------------
+    const anonProjectsRes = await fetch(`${baseUrl}/api/projects`);
+    assert.equal(anonProjectsRes.status, 401, 'Anonymous GET /api/projects must return 401');
+
+    const anonUploadsRes = await fetch(`${baseUrl}/storage/uploads/private_video.mp4`);
+    assert.equal(anonUploadsRes.status, 401, 'Anonymous GET /storage/uploads must return 401');
+
+    const anonClipsRes = await fetch(`${baseUrl}/storage/clips/private_clip.mp4`);
+    assert.equal(anonClipsRes.status, 401, 'Anonymous GET /storage/clips must return 401');
+
+    const anonDownloadRes = await fetch(`${baseUrl}/api/clips/download/private_clip.mp4`);
+    assert.equal(anonDownloadRes.status, 401, 'Anonymous GET /api/clips/download must return 401');
+
+    const anonSettingsRes = await fetch(`${baseUrl}/api/settings`);
+    assert.equal(anonSettingsRes.status, 401, 'Anonymous GET /api/settings must return 401');
+
+    const anonPutSettingsRes = await fetch(`${baseUrl}/api/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ defaultAspectRatio: '1:1' }),
+    });
+    assert.equal(anonPutSettingsRes.status, 401, 'Anonymous PUT /api/settings must return 401');
+
+    // Tampered Token Rejection
+    const tamperedUploadRes = await fetch(`${baseUrl}/storage/uploads/private_video.mp4?token=fake_tampered_signature`);
+    assert.equal(tamperedUploadRes.status, 401, 'Tampered media token on uploads must return 401');
+
+    const tamperedClipRes = await fetch(`${baseUrl}/storage/clips/private_clip.mp4?token=fake_tampered_signature`);
+    assert.equal(tamperedClipRes.status, 401, 'Tampered media token on clips must return 401');
+
+    const tamperedDlRes = await fetch(`${baseUrl}/api/clips/download/private_clip.mp4?token=fake_tampered_signature`);
+    assert.equal(tamperedDlRes.status, 401, 'Tampered media token on clip download must return 401');
+
+    // Tampered OAuth State Rejection
+    const tamperedOAuthRes = await fetch(`${baseUrl}/api/auth/social/youtube/callback?code=mock_code&state=tampered_oauth_state`);
+    assert.equal(tamperedOAuthRes.status, 400, 'Tampered/unregistered OAuth callback state must return 400');
+
+    console.log('[PASS] 2b. Negative Security Tests verified (Anonymous & Tampered Tokens blocked)');
+
+    // ------------------------------------------------------------------------
+    // Authenticate primary user session (user_owner_default / admin)
+    // ------------------------------------------------------------------------
+    const sessionRes = await fetch(`${baseUrl}/api/auth/session`, { method: 'POST' });
+    assert.equal(sessionRes.status, 200);
+    const sessionData: any = await sessionRes.json();
+    const authToken = sessionData.token;
+    assert.ok(authToken);
+    const authHeaders = {
+      'Authorization': `Bearer ${authToken}`,
+      'Content-Type': 'application/json',
+    };
+
     // 3b. Test POST /api/auto-split/plan endpoint (valid & invalid inputs)
     const badPlanRes = await fetch(`${baseUrl}/api/auto-split/plan`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({ sourceDuration: 1200, targetSegmentDuration: 1 }),
     });
     assert.equal(badPlanRes.status, 400);
 
     const goodPlanRes = await fetch(`${baseUrl}/api/auto-split/plan`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({ sourceDuration: 1250, targetSegmentDuration: 300 }),
     });
     assert.equal(goodPlanRes.status, 200);
     const planManifest: any = await goodPlanRes.json();
     assert.equal(planManifest.estimated_segment_count, 5);
     assert.equal(planManifest.segments[4].duration, 50);
-    console.log('[PASS] 2b. POST /api/auto-split/plan verified for >20m video & invalid inputs');
+    console.log('[PASS] 2c. POST /api/auto-split/plan verified for >20m video & invalid inputs');
 
     // 4. Reject fake disguised MP4 upload (invalid magic bytes)
     const fakeForm = new FormData();
@@ -201,6 +255,7 @@ async function runTests() {
 
     const fakeUploadRes = await fetch(`${baseUrl}/api/projects/upload`, {
       method: 'POST',
+      headers: { Authorization: `Bearer ${authToken}` },
       body: fakeForm,
     });
     assert.equal(fakeUploadRes.status, 400);
@@ -211,7 +266,7 @@ async function runTests() {
     // 5. Reject SSRF URL via HTTP API
     const ssrfRes = await fetch(`${baseUrl}/api/projects/source-url`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({
         sourceUrl: 'http://127.0.0.1:22/secret.mp4',
         title: 'SSRF Attempt',
@@ -221,7 +276,7 @@ async function runTests() {
 
     const ssrfInfoRes = await fetch(`${baseUrl}/api/projects/fetch-url-info`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({
         url: 'http://169.254.169.254/latest/meta-data/',
       }),
@@ -337,6 +392,7 @@ async function runTests() {
 
     const createRes = await fetch(`${baseUrl}/api/projects/upload`, {
       method: 'POST',
+      headers: { Authorization: `Bearer ${authToken}` },
       body: uploadForm,
     });
     assert.equal(createRes.status, 201);
@@ -347,7 +403,9 @@ async function runTests() {
     let finalProj: any = createdProj;
     for (let i = 0; i < 90; i++) {
       await new Promise((r) => setTimeout(r, 400));
-      const pRes = await fetch(`${baseUrl}/api/projects/${createdProj.id}`);
+      const pRes = await fetch(`${baseUrl}/api/projects/${createdProj.id}`, {
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
       finalProj = await pRes.json();
       if (finalProj.status === 'completed' || finalProj.status === 'failed') {
         break;
@@ -366,6 +424,90 @@ async function runTests() {
     assert.ok(firstClip.downloadUrl);
     console.log('[PASS] 5. Full E2E AI Highlight Upload -> ffprobe -> SHA-256 Cache -> Analyzer -> FFmpeg 9:16 Render verified');
 
+    // ------------------------------------------------------------------------
+    // NEGATIVE TEST: Cross-Tenant Authorization Isolation
+    // ------------------------------------------------------------------------
+    const userBRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'user_b_attacker',
+        password: 'PasswordB123!',
+      }),
+    });
+    assert.equal(userBRes.status, 201);
+    const userBData: any = await userBRes.json();
+    const tokenB = userBData.token;
+    assert.ok(tokenB);
+    const headersB = {
+      'Authorization': `Bearer ${tokenB}`,
+      'Content-Type': 'application/json',
+    };
+
+    // User B tries to read User A's project -> 403 Forbidden
+    const crossGetRes = await fetch(`${baseUrl}/api/projects/${createdProj.id}`, {
+      headers: headersB,
+    });
+    assert.equal(crossGetRes.status, 403, 'Cross-tenant GET /api/projects/:id must return 403');
+
+    // User B tries to patch User A's clip -> 403 Forbidden
+    const crossPatchRes = await fetch(
+      `${baseUrl}/api/projects/${createdProj.id}/clips/${firstClip.id}`,
+      {
+        method: 'PATCH',
+        headers: headersB,
+        body: JSON.stringify({ titleId: 'Hacked Title' }),
+      }
+    );
+    assert.equal(crossPatchRes.status, 403, 'Cross-tenant PATCH clip must return 403');
+
+    // User B tries to cancel User A's project -> 403 Forbidden
+    const crossCancelRes = await fetch(`${baseUrl}/api/projects/${createdProj.id}/cancel`, {
+      method: 'POST',
+      headers: headersB,
+    });
+    assert.equal(crossCancelRes.status, 403, 'Cross-tenant POST /cancel must return 403');
+
+    // User B tries to render User A's project -> 403 Forbidden
+    const crossRenderRes = await fetch(`${baseUrl}/api/projects/${createdProj.id}/render-all`, {
+      method: 'POST',
+      headers: headersB,
+    });
+    assert.equal(crossRenderRes.status, 403, 'Cross-tenant POST /render-all must return 403');
+
+    // User B tries to delete User A's project -> 403 Forbidden
+    const crossDeleteRes = await fetch(`${baseUrl}/api/projects/${createdProj.id}`, {
+      method: 'DELETE',
+      headers: headersB,
+    });
+    assert.equal(crossDeleteRes.status, 403, 'Cross-tenant DELETE /api/projects/:id must return 403');
+
+    // User B (non-admin) tries to modify global settings -> 403 Forbidden
+    const nonAdminSettingsRes = await fetch(`${baseUrl}/api/settings`, {
+      method: 'PUT',
+      headers: headersB,
+      body: JSON.stringify({ defaultAspectRatio: '1:1' }),
+    });
+    assert.equal(nonAdminSettingsRes.status, 403, 'Non-admin PUT /api/settings must return 403');
+
+    // Admin tries to save non-allowlisted settings field -> 400 Bad Request
+    const forbiddenFieldRes = await fetch(`${baseUrl}/api/settings`, {
+      method: 'PUT',
+      headers: authHeaders,
+      body: JSON.stringify({ injectedSecretKey: 'backdoor' }),
+    });
+    assert.equal(forbiddenFieldRes.status, 400, 'Non-allowlisted settings field must return 400');
+
+    // Admin tries to set invalid aspect ratio -> 400 Bad Request
+    const badAspectRes = await fetch(`${baseUrl}/api/settings`, {
+      method: 'PUT',
+      headers: authHeaders,
+      body: JSON.stringify({ defaultAspectRatio: '4:3' }),
+    });
+    assert.equal(badAspectRes.status, 400, 'Invalid defaultAspectRatio must return 400');
+
+    console.log('[PASS] 5b. Cross-Tenant Authorization & Settings RBAC/Allowlist verified');
+
     // 7b. Upload real MP4 in Auto Split mode (20s video / 7s target -> 3 segments: 0-7s, 7-14s, 14-20s)
     const autoForm = new FormData();
     autoForm.append(
@@ -382,6 +524,7 @@ async function runTests() {
 
     const autoCreateRes = await fetch(`${baseUrl}/api/projects/upload`, {
       method: 'POST',
+      headers: { Authorization: `Bearer ${authToken}` },
       body: autoForm,
     });
     assert.equal(autoCreateRes.status, 201);
@@ -391,7 +534,9 @@ async function runTests() {
     let autoProjFinal: any = autoProjInit;
     for (let i = 0; i < 90; i++) {
       await new Promise((r) => setTimeout(r, 400));
-      const pRes = await fetch(`${baseUrl}/api/projects/${autoProjInit.id}`);
+      const pRes = await fetch(`${baseUrl}/api/projects/${autoProjInit.id}`, {
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
       autoProjFinal = await pRes.json();
       if (autoProjFinal.status === 'completed' || autoProjFinal.status === 'failed') {
         break;
@@ -415,28 +560,36 @@ async function runTests() {
     assert.equal(autoProjFinal.manifest.segments[2].duration, 6);
 
     // Verify GET /api/projects/:id/manifest and individual segment retry endpoint
-    const manRes = await fetch(`${baseUrl}/api/projects/${autoProjInit.id}/manifest`);
+    const manRes = await fetch(`${baseUrl}/api/projects/${autoProjInit.id}/manifest`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
     assert.equal(manRes.status, 200);
 
     const retrySegRes = await fetch(
       `${baseUrl}/api/projects/${autoProjInit.id}/segments/${autoProjFinal.clips[2].id}/retry`,
-      { method: 'POST' }
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+      }
     );
     assert.equal(retrySegRes.status, 200);
     const retriedAutoProj: any = await retrySegRes.json();
     assert.equal(retriedAutoProj.clips[2].isRendered, true);
     assert.equal(retriedAutoProj.clips[2].aspectRatio, 'original');
-    console.log('[PASS] 5b. Full E2E Auto Split Mode (3 contiguous segments, partial final segment, manifest, & individual segment retry) verified');
+    console.log('[PASS] 5c. Full E2E Auto Split Mode (3 contiguous segments, partial final segment, manifest, & individual segment retry) verified');
 
     // Clean up Auto Split project
-    await fetch(`${baseUrl}/api/projects/${autoProjInit.id}`, { method: 'DELETE' });
+    await fetch(`${baseUrl}/api/projects/${autoProjInit.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
 
     // 8. Test clip boundary validation (reject end <= start and end > duration)
     const badPatchRes = await fetch(
       `${baseUrl}/api/projects/${createdProj.id}/clips/${firstClip.id}`,
       {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({ startTime: 12, endTime: 5 }),
       }
     );
@@ -446,7 +599,7 @@ async function runTests() {
       `${baseUrl}/api/projects/${createdProj.id}/clips/${firstClip.id}`,
       {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({ startTime: 0, endTime: 999 }),
       }
     );
@@ -457,7 +610,7 @@ async function runTests() {
       `${baseUrl}/api/projects/${createdProj.id}/clips/${firstClip.id}`,
       {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({
           titleId: 'Judul Baru Hasil Suntingan',
           startTime: 1.0,
@@ -475,7 +628,10 @@ async function runTests() {
     // 9. Rerender edited clip and download the resulting MP4
     const rerenderRes = await fetch(
       `${baseUrl}/api/projects/${createdProj.id}/clips/${firstClip.id}/render`,
-      { method: 'POST' }
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+      }
     );
     assert.equal(rerenderRes.status, 200);
     const rerenderedProj: any = await rerenderRes.json();
@@ -495,7 +651,7 @@ async function runTests() {
     try {
       const lowDiskRes = await fetch(`${baseUrl}/api/uploads/init`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({
           filename: 'huge_10gb.mp4',
           totalSizeBytes: 50 * 1024 * 1024,
@@ -514,7 +670,7 @@ async function runTests() {
 
     const initUpRes = await fetch(`${baseUrl}/api/uploads/init`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({
         filename: 'resumable_e2e.mp4',
         totalSizeBytes: videoBuffer.length,
@@ -529,7 +685,7 @@ async function runTests() {
     // Upload chunk 0 via base64 JSON
     const c0UpRes = await fetch(`${baseUrl}/api/projects/upload-chunk`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({
         uploadId: resumeUploadId,
         chunkIndex: 0,
@@ -543,7 +699,9 @@ async function runTests() {
     assert.equal(c0UpRes.status, 200);
 
     // Check status after simulated interruption -> chunk 0 completed, chunk 1 missing
-    const statusUpRes = await fetch(`${baseUrl}/api/uploads/${resumeUploadId}/status`);
+    const statusUpRes = await fetch(`${baseUrl}/api/uploads/${resumeUploadId}/status`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
     assert.equal(statusUpRes.status, 200);
     const statusUpData: any = await statusUpRes.json();
     assert.deepEqual(statusUpData.completedChunks, [0]);
@@ -552,7 +710,7 @@ async function runTests() {
     // Submit duplicate chunk 0 again (must overwrite at byte offset 0 idempotently!)
     const dupUpRes = await fetch(`${baseUrl}/api/projects/upload-chunk`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({
         uploadId: resumeUploadId,
         chunkIndex: 0,
@@ -568,7 +726,7 @@ async function runTests() {
     // Premature upload-complete before chunk 1 must fail with 400
     const prematureCompRes = await fetch(`${baseUrl}/api/projects/upload-complete`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({
         uploadId: resumeUploadId,
         filename: 'resumable_e2e.mp4',
@@ -580,13 +738,17 @@ async function runTests() {
     // Cancel the upload session and verify cleanup
     const cancelUpRes = await fetch(`${baseUrl}/api/uploads/${resumeUploadId}`, {
       method: 'DELETE',
+      headers: { Authorization: `Bearer ${authToken}` },
     });
     assert.equal(cancelUpRes.status, 200);
 
     // 10c. Test deleting individual rendered clip file and deleting source video file
     const delClipFileRes = await fetch(
       `${baseUrl}/api/projects/${createdProj.id}/clips/${firstClip.id}/file`,
-      { method: 'DELETE' }
+      {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${authToken}` },
+      }
     );
     assert.equal(delClipFileRes.status, 200);
     const delClipFileData: any = await delClipFileRes.json();
@@ -594,7 +756,10 @@ async function runTests() {
 
     const delSourceRes = await fetch(
       `${baseUrl}/api/projects/${createdProj.id}/source-video`,
-      { method: 'DELETE' }
+      {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${authToken}` },
+      }
     );
     assert.equal(delSourceRes.status, 200);
     const delSourceData: any = await delSourceRes.json();
@@ -604,6 +769,7 @@ async function runTests() {
     // 11. Clean up test project
     const delRes = await fetch(`${baseUrl}/api/projects/${createdProj.id}`, {
       method: 'DELETE',
+      headers: { Authorization: `Bearer ${authToken}` },
     });
     assert.equal(delRes.status, 200);
     for (const f of [tempVideoPath, tempWavPath]) {
@@ -620,7 +786,7 @@ async function runTests() {
     // Bad pythonBackendUrl rejection (SSRF guard)
     const badPyRes = await fetch(`${baseUrl}/api/settings`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({ pythonBackendUrl: 'http://169.254.169.254/latest/meta-data/' }),
     });
     assert.equal(badPyRes.status, 400);
@@ -628,7 +794,7 @@ async function runTests() {
     // Safe pythonBackendUrl acceptance
     const goodPyRes = await fetch(`${baseUrl}/api/settings`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({ pythonBackendUrl: 'http://127.0.0.1:8085' }),
     });
     assert.equal(goodPyRes.status, 200);
@@ -637,7 +803,7 @@ async function runTests() {
     const testSecretKey = 'gsk_test_api_key_secret_for_hardening_audit';
     const putKeyRes = await fetch(`${baseUrl}/api/settings`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({ groqApiKey: testSecretKey }),
     });
     assert.equal(putKeyRes.status, 200);
@@ -647,7 +813,12 @@ async function runTests() {
     assert.equal(keyData.groqApiKey.includes('••••'), true);
 
     // Strict clip download extension check
-    const badDownloadRes = await fetch(`${baseUrl}/api/clips/download/malicious.sh`);
+    const badDownloadRes = await fetch(`${baseUrl}/api/clips/download/malicious.sh`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    assert.equal(badDownloadRes.status, 400);
+
+    console.log('[PASS] 10. Security Hardening verified (Headers, SSRF settings guard, Key Masking, Strict Download)');
     assert.equal(badDownloadRes.status, 400);
 
     console.log('[PASS] 10. Security Hardening verified (Headers, SSRF settings guard, Key Masking, Strict Download)');

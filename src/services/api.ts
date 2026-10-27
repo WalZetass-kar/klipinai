@@ -133,11 +133,13 @@ function sanitizeBaseUrl(url?: string | null): string {
 
 export class ApiClient {
   private baseUrl: string;
+  private authToken: string = '';
 
   constructor(baseUrl = '') {
     const envUrl = typeof import.meta !== 'undefined' ? (import.meta as any).env?.VITE_API_URL : '';
     const storedUrl = typeof window !== 'undefined' ? localStorage.getItem('klipin_backend_url') : '';
     this.baseUrl = sanitizeBaseUrl(baseUrl || storedUrl || envUrl || '');
+    this.authToken = typeof window !== 'undefined' ? localStorage.getItem('klipin_auth_token') || '' : '';
     if (typeof window !== 'undefined' && storedUrl && storedUrl !== this.baseUrl) {
       if (this.baseUrl) {
         localStorage.setItem('klipin_backend_url', this.baseUrl);
@@ -145,6 +147,63 @@ export class ApiClient {
         localStorage.removeItem('klipin_backend_url');
       }
     }
+  }
+
+  setAuthToken(token: string) {
+    this.authToken = token;
+    if (typeof window !== 'undefined') {
+      if (token) {
+        localStorage.setItem('klipin_auth_token', token);
+      } else {
+        localStorage.removeItem('klipin_auth_token');
+      }
+    }
+  }
+
+  getAuthToken(): string {
+    if (!this.authToken && typeof window !== 'undefined') {
+      this.authToken = localStorage.getItem('klipin_auth_token') || '';
+    }
+    return this.authToken;
+  }
+
+  async ensureSession(forceRefresh = false): Promise<string> {
+    if (this.authToken && !forceRefresh) return this.authToken;
+    try {
+      const res = await fetch(`${this.baseUrl}/api/auth/session`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.token) {
+          this.setAuthToken(data.token);
+          return data.token;
+        }
+      }
+    } catch {}
+    return this.authToken;
+  }
+
+  async authFetch(url: string, init: RequestInit = {}): Promise<Response> {
+    let token = this.getAuthToken();
+    if (!token && !url.includes('/api/auth/')) {
+      await this.ensureSession();
+      token = this.getAuthToken();
+    }
+    const headers = new Headers(init.headers || {});
+    if (token && !headers.has('Authorization')) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+    let res = await this.authFetch(url, { ...init, headers });
+    if (res.status === 401 && !url.includes('/api/auth/')) {
+      const refreshedToken = await this.ensureSession(true);
+      if (refreshedToken) {
+        headers.set('Authorization', `Bearer ${refreshedToken}`);
+        res = await this.authFetch(url, { ...init, headers });
+      }
+    }
+    return res;
   }
 
   setBaseUrl(url: string) {
@@ -168,17 +227,17 @@ export class ApiClient {
   }
 
   async getStorageStatus(): Promise<StorageConfigInfo> {
-    const res = await fetch(`${this.baseUrl}/api/storage/status`);
+    const res = await this.authFetch(`${this.baseUrl}/api/storage/status`);
     return parseJsonResponse<StorageConfigInfo>(res, 'Gagal memuat status penyimpanan');
   }
 
   async listProjects(): Promise<Project[]> {
-    const res = await fetch(`${this.baseUrl}/api/projects`);
+    const res = await this.authFetch(`${this.baseUrl}/api/projects`);
     return parseJsonResponse<Project[]>(res, 'Gagal memuat daftar proyek');
   }
 
   async getProject(projectId: string): Promise<Project> {
-    const res = await fetch(`${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}`);
+    const res = await this.authFetch(`${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}`);
     return parseJsonResponse<Project>(res, 'Gagal memuat proyek');
   }
 
@@ -189,7 +248,7 @@ export class ApiClient {
     preserveOriginalFormat?: boolean;
     segments?: TranscriptSegment[];
   }): Promise<SplitManifest> {
-    const res = await fetch(`${this.baseUrl}/api/auto-split/plan`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/auto-split/plan`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
@@ -202,7 +261,7 @@ export class ApiClient {
   }
 
   async getProjectManifest(projectId: string): Promise<SplitManifest> {
-    const res = await fetch(
+    const res = await this.authFetch(
       `${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/manifest`
     );
     const data = await res.json().catch(() => ({}));
@@ -219,7 +278,7 @@ export class ApiClient {
     chunkSizeBytes: number;
     mimeType?: string;
   }, signal?: AbortSignal): Promise<UploadSessionStatus> {
-    const res = await fetch(`${this.baseUrl}/api/uploads/init`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/uploads/init`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
@@ -233,7 +292,7 @@ export class ApiClient {
   }
 
   async getUploadSessionStatus(uploadId: string): Promise<UploadSessionStatus> {
-    const res = await fetch(`${this.baseUrl}/api/uploads/${encodeURIComponent(uploadId)}/status`);
+    const res = await this.authFetch(`${this.baseUrl}/api/uploads/${encodeURIComponent(uploadId)}/status`);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw new Error(data.error || `Sesi unggahan tidak ditemukan (${res.status})`);
@@ -242,7 +301,7 @@ export class ApiClient {
   }
 
   async cancelUploadSession(uploadId: string): Promise<{ freedBytes: number }> {
-    const res = await fetch(`${this.baseUrl}/api/uploads/${encodeURIComponent(uploadId)}`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/uploads/${encodeURIComponent(uploadId)}`, {
       method: 'DELETE',
     });
     const data = await res.json().catch(() => ({ freedBytes: 0 }));
@@ -477,7 +536,7 @@ export class ApiClient {
             chunkForm.append('filename', params.file.name);
             chunkForm.append('chunk', memoryChunkBlob, params.file.name);
 
-            chunkRes = await fetch(
+            chunkRes = await this.authFetch(
               `${this.baseUrl}/api/projects/upload-chunk?${query.toString()}`,
               {
                 method: 'POST',
@@ -488,7 +547,7 @@ export class ApiClient {
           } else {
             // Fallback attempt 4: base64 JSON payload if reverse-proxy resets binary multipart streams
             const chunkBase64 = arrayBufferToBase64(chunkArrayBuffer);
-            chunkRes = await fetch(
+            chunkRes = await this.authFetch(
               `${this.baseUrl}/api/projects/upload-chunk?${query.toString()}`,
               {
                 method: 'POST',
@@ -559,7 +618,7 @@ export class ApiClient {
     finalizing = true;
     emitProgress(0);
 
-    const completeRes = await fetch(`${this.baseUrl}/api/projects/upload-complete`, {
+    const completeRes = await this.authFetch(`${this.baseUrl}/api/projects/upload-complete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: params.signal,
@@ -628,7 +687,7 @@ export class ApiClient {
     } & ProjectCreationOptions
   ): Promise<Project> {
     const { signal, ...body } = params;
-    const res = await fetch(`${this.baseUrl}/api/projects/source-url`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/projects/source-url`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -655,7 +714,7 @@ export class ApiClient {
     webpageUrl: string;
   }> {
     const { signal, ...body } = params;
-    const res = await fetch(`${this.baseUrl}/api/projects/fetch-url-info`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/projects/fetch-url-info`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -669,7 +728,7 @@ export class ApiClient {
   }
 
   async cancelProjectJob(projectId: string): Promise<Project> {
-    const res = await fetch(`${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/cancel`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/cancel`, {
       method: 'POST',
     });
     const data = await res.json().catch(() => ({}));
@@ -680,7 +739,7 @@ export class ApiClient {
   }
 
   async retryProjectJob(projectId: string): Promise<Project> {
-    const res = await fetch(`${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/retry`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/retry`, {
       method: 'POST',
     });
     const data = await res.json().catch(() => ({}));
@@ -691,7 +750,7 @@ export class ApiClient {
   }
 
   async retryProjectSegment(projectId: string, clipIdOrIndex: string | number): Promise<Project> {
-    const res = await fetch(
+    const res = await this.authFetch(
       `${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/segments/${encodeURIComponent(
         String(clipIdOrIndex)
       )}/retry`,
@@ -707,7 +766,7 @@ export class ApiClient {
   }
 
   async deleteProject(projectId: string): Promise<void> {
-    const res = await fetch(`${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}`, {
       method: 'DELETE',
     });
     if (!res.ok) {
@@ -721,7 +780,7 @@ export class ApiClient {
     project: Project;
     storageConfig: StorageConfigInfo;
   }> {
-    const res = await fetch(
+    const res = await this.authFetch(
       `${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/source-video`,
       {
         method: 'DELETE',
@@ -743,7 +802,7 @@ export class ApiClient {
     project: Project;
     storageConfig: StorageConfigInfo;
   }> {
-    const res = await fetch(
+    const res = await this.authFetch(
       `${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/clips/${encodeURIComponent(
         clipId
       )}/file`,
@@ -763,7 +822,7 @@ export class ApiClient {
     clipId: string,
     updates: Partial<ClipCandidate> & { transcript?: TranscriptSegment[] }
   ): Promise<Project> {
-    const res = await fetch(
+    const res = await this.authFetch(
       `${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/clips/${encodeURIComponent(clipId)}`,
       {
         method: 'PATCH',
@@ -779,7 +838,7 @@ export class ApiClient {
   }
 
   async rerenderClip(projectId: string, clipId: string): Promise<Project> {
-    const res = await fetch(
+    const res = await this.authFetch(
       `${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/clips/${encodeURIComponent(clipId)}/render`,
       {
         method: 'POST',
@@ -793,7 +852,7 @@ export class ApiClient {
   }
 
   async renderAllClips(projectId: string): Promise<Project> {
-    const res = await fetch(
+    const res = await this.authFetch(
       `${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/render-all`,
       {
         method: 'POST',
@@ -810,7 +869,7 @@ export class ApiClient {
     projectId: string,
     options?: { renderMissing?: boolean }
   ): Promise<{ blob: Blob; filename: string }> {
-    const res = await fetch(
+    const res = await this.authFetch(
       `${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/export-zip`,
       {
         method: 'POST',
@@ -833,7 +892,7 @@ export class ApiClient {
     titles: string[];
     source: 'gemini' | 'rule-based';
   }> {
-    const res = await fetch(`${this.baseUrl}/api/ai/generate-titles`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/ai/generate-titles`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ transcriptText }),
@@ -846,12 +905,12 @@ export class ApiClient {
   }
 
   async getSettings(): Promise<AppSettings> {
-    const res = await fetch(`${this.baseUrl}/api/settings`);
+    const res = await this.authFetch(`${this.baseUrl}/api/settings`);
     return parseJsonResponse<AppSettings>(res, 'Gagal memuat pengaturan');
   }
 
   async updateSettings(settings: Partial<AppSettings>): Promise<AppSettings> {
-    const res = await fetch(`${this.baseUrl}/api/settings`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/settings`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(settings),
@@ -873,7 +932,7 @@ export class ApiClient {
     storageConfig?: StorageConfigInfo;
     message: string;
   }> {
-    const res = await fetch(`${this.baseUrl}/api/cleanup`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/cleanup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ olderThanHours, clearTranscriptCache, cleanOrphaned }),
@@ -889,13 +948,13 @@ export class ApiClient {
   // ============================================================================
 
   async getSocialPlatformStatus(): Promise<PlatformSetupChecklist[]> {
-    const res = await fetch(`${this.baseUrl}/api/social/platforms/status`);
+    const res = await this.authFetch(`${this.baseUrl}/api/social/platforms/status`);
     if (!res.ok) throw new Error('Gagal memeriksa status platform sosial.');
     return res.json();
   }
 
   async getSocialAccounts(): Promise<SocialAccount[]> {
-    const res = await fetch(`${this.baseUrl}/api/social/accounts`);
+    const res = await this.authFetch(`${this.baseUrl}/api/social/accounts`);
     if (!res.ok) throw new Error('Gagal memuat akun sosial terhubung.');
     return res.json();
   }
@@ -903,7 +962,7 @@ export class ApiClient {
   async getSocialOAuthUrl(
     platform: SocialPlatform
   ): Promise<{ url: string; redirectUri: string; state: string }> {
-    const res = await fetch(`${this.baseUrl}/api/social/oauth/${platform}/url`);
+    const res = await this.authFetch(`${this.baseUrl}/api/social/oauth/${platform}/url`);
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error || `Gagal mengambil URL otorisasi ${platform}.`);
@@ -914,7 +973,7 @@ export class ApiClient {
   async disconnectSocialAccount(
     platform: SocialPlatform
   ): Promise<{ success: boolean; message: string }> {
-    const res = await fetch(`${this.baseUrl}/api/social/accounts/${platform}/disconnect`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/social/accounts/${platform}/disconnect`, {
       method: 'POST',
     });
     if (!res.ok) throw new Error(`Gagal memutuskan akun ${platform}.`);
@@ -922,7 +981,7 @@ export class ApiClient {
   }
 
   async getSocialCredentials(): Promise<SocialOAuthCredentialsStatus> {
-    const res = await fetch(`${this.baseUrl}/api/social/credentials`);
+    const res = await this.authFetch(`${this.baseUrl}/api/social/credentials`);
     if (!res.ok) throw new Error('Gagal memeriksa status kredensial OAuth.');
     return res.json();
   }
@@ -930,7 +989,7 @@ export class ApiClient {
   async saveSocialCredentials(
     creds: SocialOAuthCredentials
   ): Promise<{ success: boolean; message: string; status: SocialOAuthCredentialsStatus }> {
-    const res = await fetch(`${this.baseUrl}/api/social/credentials`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/social/credentials`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(creds),
@@ -945,7 +1004,7 @@ export class ApiClient {
   async connectSandboxSocialAccount(
     platform: SocialPlatform
   ): Promise<{ success: boolean; account: SocialAccount; message: string }> {
-    const res = await fetch(`${this.baseUrl}/api/social/accounts/sandbox-connect`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/social/accounts/sandbox-connect`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ platform }),
@@ -965,7 +1024,7 @@ export class ApiClient {
     durationSec?: number;
     clipTitle?: string;
   }): Promise<SocialContentMetadata> {
-    const res = await fetch(`${this.baseUrl}/api/social/ai/generate-content`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/social/ai/generate-content`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
@@ -985,7 +1044,7 @@ export class ApiClient {
     caption?: string;
     hashtags?: string[];
   }): Promise<{ valid: boolean; errors: string[]; warnings: string[] }> {
-    const res = await fetch(`${this.baseUrl}/api/social/validate-post`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/social/validate-post`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
@@ -1003,7 +1062,7 @@ export class ApiClient {
     if (filters?.platform) params.set('platform', filters.platform);
     const qs = params.toString() ? `?${params.toString()}` : '';
 
-    const res = await fetch(`${this.baseUrl}/api/social/queue${qs}`);
+    const res = await this.authFetch(`${this.baseUrl}/api/social/queue${qs}`);
     if (!res.ok) throw new Error('Gagal memuat antrean publikasi sosial.');
     return res.json();
   }
@@ -1020,7 +1079,7 @@ export class ApiClient {
     scheduledAt?: string;
     publishNow?: boolean;
   }): Promise<PublishingJob[]> {
-    const res = await fetch(`${this.baseUrl}/api/social/queue`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/social/queue`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -1033,7 +1092,7 @@ export class ApiClient {
   }
 
   async publishSocialJobNow(jobId: string): Promise<PublishingJob> {
-    const res = await fetch(`${this.baseUrl}/api/social/queue/${jobId}/publish-now`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/social/queue/${jobId}/publish-now`, {
       method: 'POST',
     });
     if (!res.ok) {
@@ -1044,7 +1103,7 @@ export class ApiClient {
   }
 
   async retrySocialJob(jobId: string): Promise<PublishingJob> {
-    const res = await fetch(`${this.baseUrl}/api/social/queue/${jobId}/retry`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/social/queue/${jobId}/retry`, {
       method: 'POST',
     });
     if (!res.ok) {
@@ -1058,7 +1117,7 @@ export class ApiClient {
     jobId: string,
     updates: Partial<PublishingJob>
   ): Promise<PublishingJob> {
-    const res = await fetch(`${this.baseUrl}/api/social/queue/${jobId}`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/social/queue/${jobId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updates),
@@ -1068,7 +1127,7 @@ export class ApiClient {
   }
 
   async deleteSocialJob(jobId: string): Promise<{ success: boolean }> {
-    const res = await fetch(`${this.baseUrl}/api/social/queue/${jobId}`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/social/queue/${jobId}`, {
       method: 'DELETE',
     });
     if (!res.ok) throw new Error('Gagal menghapus tugas dari antrean.');
@@ -1080,7 +1139,7 @@ export class ApiClient {
     jobIds: string[],
     scheduledAt?: string
   ): Promise<{ success: boolean; count: number }> {
-    const res = await fetch(`${this.baseUrl}/api/social/queue/batch`, {
+    const res = await this.authFetch(`${this.baseUrl}/api/social/queue/batch`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action, jobIds, scheduledAt }),

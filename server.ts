@@ -74,6 +74,19 @@ import {
   encryptSecret,
   decryptSecret,
 } from './server/socialProviders.ts';
+import {
+  AuthUser,
+  UserRecord,
+  generateSessionToken,
+  verifySessionToken,
+  generateSignedMediaToken,
+  verifySignedMediaToken,
+  generateOAuthTransaction,
+  consumeOAuthTransaction,
+  escapeHtml,
+  hashPassword,
+  verifyPassword,
+} from './server/auth.ts';
 
 dotenv.config();
 
@@ -154,7 +167,15 @@ interface DatabaseSchema {
   socialAccounts: StoredSocialAccount[];
   publishingQueue: PublishingJob[];
   socialCredentials?: StoredSocialCredentials;
+  users: UserRecord[];
 }
+
+export const DEFAULT_ADMIN_USER: UserRecord = {
+  id: 'user_owner_default',
+  username: 'admin',
+  role: 'admin',
+  createdAt: '2026-01-01T00:00:00.000Z',
+};
 
 const DEFAULT_SETTINGS: AppSettings = {
   pythonBackendUrl: process.env.PYTHON_BACKEND_URL || 'http://127.0.0.1:8085',
@@ -283,17 +304,30 @@ function loadDb(): DatabaseSchema {
         } catch {}
       }
 
+      const usersList: UserRecord[] =
+        Array.isArray(parsed.users) && parsed.users.length > 0
+          ? parsed.users
+          : [DEFAULT_ADMIN_USER];
+
+      const loadedProjects: Project[] = (Array.isArray(parsed.projects) ? parsed.projects : [])
+        .filter((p: Project) => !p.isDemo)
+        .map((p: Project) => {
+          if (!p.ownerId) {
+            p.ownerId = 'user_owner_default';
+          }
+          return p;
+        });
+
       const loadedDb: DatabaseSchema = {
-        projects: Array.isArray(parsed.projects)
-          ? parsed.projects.filter((p: Project) => !p.isDemo)
-          : [],
+        projects: loadedProjects,
         settings: loadedSettings,
         socialAccounts: Array.isArray(parsed.socialAccounts) ? parsed.socialAccounts : [],
         publishingQueue: Array.isArray(parsed.publishingQueue) ? parsed.publishingQueue : [],
         socialCredentials: parsed.socialCredentials || {},
+        users: usersList,
       };
 
-      if (needsSave) {
+      if (needsSave || !parsed.users) {
         saveDb(loadedDb);
       }
 
@@ -308,6 +342,7 @@ function loadDb(): DatabaseSchema {
     socialAccounts: [],
     publishingQueue: [],
     socialCredentials: {},
+    users: [DEFAULT_ADMIN_USER],
   };
   saveDb(initial);
   return initial;
@@ -331,6 +366,128 @@ projectEvents.setMaxListeners(200);
 
 function broadcastProjectUpdate(proj: Project) {
   projectEvents.emit(`project:${proj.id}`, proj);
+}
+
+// ============================================================================
+// AUTHENTICATION & RBAC AUTHORIZATION HELPERS
+// ============================================================================
+
+export function authenticateUserMiddleware(req: Request, res: Response, next: NextFunction) {
+  const authHeader = req.headers['authorization'];
+  let token = '';
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    token = authHeader.slice(7).trim();
+  } else if (req.headers['x-klipin-token']) {
+    token = String(req.headers['x-klipin-token']).trim();
+  } else if (req.query.token && typeof req.query.token === 'string') {
+    token = req.query.token.trim();
+  }
+
+  if (token) {
+    const verified = verifySessionToken(token);
+    if (verified) {
+      (req as any).user = verified;
+    }
+  }
+  next();
+}
+
+export function requireAuth(req: Request, res: Response, next: NextFunction) {
+  if (!(req as any).user) {
+    return res.status(401).json({
+      error: 'Autentikasi diperlukan. Silakan sertakan header Authorization: Bearer <token>.',
+    });
+  }
+  next();
+}
+
+export function requireAdmin(req: Request, res: Response, next: NextFunction) {
+  if (!(req as any).user) {
+    return res.status(401).json({
+      error: 'Autentikasi diperlukan.',
+    });
+  }
+  if ((req as any).user.role !== 'admin') {
+    return res.status(403).json({
+      error: 'Akses ditolak: Operasi ini memerlukan hak akses administrator.',
+    });
+  }
+  next();
+}
+
+export function getAuthorizedProject(
+  projectId: string,
+  user: AuthUser
+): { project?: Project; status: number; error?: string } {
+  const project = db.projects.find((p) => p.id === projectId);
+  if (!project) {
+    return { status: 404, error: 'Proyek tidak ditemukan.' };
+  }
+  const owner = project.ownerId || 'user_owner_default';
+  if (owner !== user.id && user.role !== 'admin') {
+    return { status: 403, error: 'Akses ditolak: Anda bukan pemilik proyek ini.' };
+  }
+  return { project, status: 200 };
+}
+
+export function signProjectUrls(project: Project, userId: string): Project {
+  const p = { ...project };
+  if (p.videoUrl) {
+    const cleanSource = path.basename(p.videoUrl.split('?')[0]);
+    const token = generateSignedMediaToken(cleanSource, userId, 'upload');
+    p.videoUrl = `/storage/uploads/${cleanSource}?token=${token}`;
+  }
+  if (Array.isArray(p.clips)) {
+    p.clips = p.clips.map((c) => {
+      const clip = { ...c };
+      if (clip.renderedUrl) {
+        const cleanClip = path.basename(clip.renderedUrl.split('?')[0]);
+        const clipToken = generateSignedMediaToken(cleanClip, userId, 'clip');
+        clip.renderedUrl = `/storage/clips/${cleanClip}?token=${clipToken}`;
+        clip.downloadUrl = `/api/clips/download/${cleanClip}?token=${clipToken}`;
+      }
+      return clip;
+    });
+  }
+  return p;
+}
+
+export function streamMediaFileWithRanges(req: Request, res: Response, filePath: string) {
+  const stat = fs.statSync(filePath);
+  const fileSize = stat.size;
+  const ext = path.extname(filePath).toLowerCase();
+  const contentType = ext === '.webm' ? 'video/webm' : 'video/mp4';
+
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+
+  const range = req.headers.range;
+  if (range) {
+    const parts = range.replace(/bytes=/, '').split('-');
+    const start = parseInt(parts[0], 10);
+    const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+
+    if (start >= fileSize || end >= fileSize || start > end) {
+      res.setHeader('Content-Range', `bytes */${fileSize}`);
+      return res.status(416).send('Requested range not satisfiable');
+    }
+
+    const chunksize = end - start + 1;
+    const fileStream = fs.createReadStream(filePath, { start, end });
+    res.writeHead(206, {
+      'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+      'Content-Length': chunksize,
+      'Content-Type': contentType,
+    });
+    fileStream.pipe(res);
+  } else {
+    res.writeHead(200, {
+      'Content-Length': fileSize,
+      'Content-Type': contentType,
+    });
+    fs.createReadStream(filePath).pipe(res);
+  }
 }
 
 const cancelledProjects = new Set<string>();
@@ -2826,6 +2983,7 @@ async function executeVideoPipeline(projectId: string, sourceFilepath: string) {
 
 interface UploadSessionMeta {
   uploadId: string;
+  ownerId?: string;
   filename: string;
   totalBytes: number;
   chunkSizeBytes: number;
@@ -2988,45 +3146,237 @@ export async function createAppServer(attachVite = true) {
     },
   };
 
-  app.use('/storage/uploads', express.static(UPLOADS_DIR, staticVideoOptions));
-  // Lazy on-demand WebM transcode for Linux browsers (e.g. Firefox ESR) requesting .webm
-  app.get('/storage/clips/:filename', async (req, res, next) => {
-    if (!req.params.filename.endsWith('.webm')) return next();
-    const webmPath = path.join(CLIPS_DIR, req.params.filename);
-    if (fs.existsSync(webmPath)) return next();
+  // Global Authentication Parser (extracts Bearer token, x-klipin-token, or signed query token)
+  app.use(authenticateUserMiddleware);
 
-    const mp4Path = path.join(CLIPS_DIR, req.params.filename.replace(/\.webm$/i, '.mp4'));
-    if (!fs.existsSync(mp4Path)) return next();
+  // ============================================================================
+  // AUTHENTICATION & SESSION ENDPOINTS
+  // ============================================================================
 
-    try {
-      await execFileAsync('ffmpeg', [
-        '-y',
-        '-i',
-        mp4Path,
-        '-c:v',
-        'libvpx',
-        '-b:v',
-        '1500k',
-        '-deadline',
-        'realtime',
-        '-cpu-used',
-        '8',
-        '-c:a',
-        'libopus',
-        webmPath,
-      ]);
-      return res.sendFile(webmPath, {
-        headers: {
-          'Accept-Ranges': 'bytes',
-          'Cache-Control': 'public, max-age=86400',
-        },
-      });
-    } catch {
-      next();
-    }
+  // Auto-bootstrap / ensure active session for client (Zero-friction local owner auth)
+  app.post('/api/auth/session', (req, res) => {
+    const adminUser = db.users?.find((u) => u.role === 'admin') || DEFAULT_ADMIN_USER;
+    const token = generateSessionToken(adminUser, 86400 * 30); // 30 days
+    res.json({
+      success: true,
+      token,
+      user: {
+        id: adminUser.id,
+        username: adminUser.username,
+        role: adminUser.role,
+      },
+      expiresAt: Math.floor(Date.now() / 1000) + 86400 * 30,
+    });
   });
 
-  app.use('/storage/clips', express.static(CLIPS_DIR, staticVideoOptions));
+  // User Registration
+  app.post('/api/auth/register', (req, res) => {
+    const { username, password } = req.body || {};
+    const cleanUsername = String(username || '').trim().toLowerCase();
+    const cleanPassword = String(password || '');
+
+    if (!cleanUsername || cleanUsername.length < 3 || cleanUsername.length > 32) {
+      return res.status(400).json({ error: 'Username harus memiliki panjang 3-32 karakter.' });
+    }
+    if (!/^[a-z0-9_-]+$/.test(cleanUsername)) {
+      return res.status(400).json({ error: 'Username hanya boleh berisi huruf, angka, tanda minus, dan garis bawah.' });
+    }
+    if (!cleanPassword || cleanPassword.length < 6) {
+      return res.status(400).json({ error: 'Password minimal 6 karakter.' });
+    }
+
+    if (!db.users) db.users = [DEFAULT_ADMIN_USER];
+    if (db.users.some((u) => u.username.toLowerCase() === cleanUsername)) {
+      return res.status(409).json({ error: 'Username sudah digunakan.' });
+    }
+
+    const { hash, salt } = hashPassword(cleanPassword);
+    const isFirstUser = db.users.length === 0;
+    const newUser: UserRecord = {
+      id: `usr_${crypto.randomBytes(8).toString('hex')}`,
+      username: cleanUsername,
+      role: isFirstUser ? 'admin' : 'user',
+      passwordHash: hash,
+      salt,
+      createdAt: new Date().toISOString(),
+    };
+
+    db.users.push(newUser);
+    saveDb(db);
+
+    const token = generateSessionToken(newUser, 86400 * 7);
+    res.status(201).json({
+      success: true,
+      token,
+      user: {
+        id: newUser.id,
+        username: newUser.username,
+        role: newUser.role,
+      },
+      expiresAt: Math.floor(Date.now() / 1000) + 86400 * 7,
+    });
+  });
+
+  // User Login
+  app.post('/api/auth/login', (req, res) => {
+    const { username, password } = req.body || {};
+    const cleanUsername = String(username || '').trim().toLowerCase();
+    const cleanPassword = String(password || '');
+
+    if (!cleanUsername || !cleanPassword) {
+      return res.status(400).json({ error: 'Username dan password wajib diisi.' });
+    }
+
+    if (!db.users) db.users = [DEFAULT_ADMIN_USER];
+    const user = db.users.find((u) => u.username.toLowerCase() === cleanUsername);
+    if (!user) {
+      return res.status(401).json({ error: 'Username atau password salah.' });
+    }
+
+    // Default admin allows zero-config local login if no password set yet
+    if (!user.passwordHash) {
+      const token = generateSessionToken(user, 86400 * 7);
+      return res.json({
+        success: true,
+        token,
+        user: { id: user.id, username: user.username, role: user.role },
+        expiresAt: Math.floor(Date.now() / 1000) + 86400 * 7,
+      });
+    }
+
+    if (!user.salt || !verifyPassword(cleanPassword, user.passwordHash, user.salt)) {
+      return res.status(401).json({ error: 'Username atau password salah.' });
+    }
+
+    const token = generateSessionToken(user, 86400 * 7);
+    res.json({
+      success: true,
+      token,
+      user: { id: user.id, username: user.username, role: user.role },
+      expiresAt: Math.floor(Date.now() / 1000) + 86400 * 7,
+    });
+  });
+
+  // Current User Profile
+  app.get('/api/auth/me', requireAuth, (req, res) => {
+    res.json({ user: (req as any).user });
+  });
+
+  // ============================================================================
+  // SECURE MEDIA DELIVERY (REPLACES UNRESTRICTED PUBLIC STATIC ACCESS)
+  // ============================================================================
+
+  // 0A. Authenticated Private Source Video Stream
+  app.get('/storage/uploads/:filename', (req, res) => {
+    const raw = req.params.filename;
+    const clean = path.basename(raw.split('?')[0]);
+    const token = (req.query.token as string) || '';
+    const user = (req as any).user as AuthUser | undefined;
+
+    let authorized = false;
+    if (token) {
+      const verified = verifySignedMediaToken(clean, token, 'upload');
+      if (verified.valid) authorized = true;
+    }
+    if (!authorized && user) {
+      const proj = db.projects.find(
+        (p) =>
+          p.metadata?.filename === clean ||
+          (p.videoUrl && path.basename(p.videoUrl.split('?')[0]) === clean)
+      );
+      if (proj) {
+        const owner = proj.ownerId || 'user_owner_default';
+        if (owner === user.id || user.role === 'admin') authorized = true;
+      } else if (user.role === 'admin') {
+        authorized = true;
+      }
+    }
+
+    if (!authorized) {
+      return res.status(401).json({
+        error: 'Akses ditolak: Token media tidak valid atau Anda belum terautentikasi.',
+      });
+    }
+
+    const filePath = path.resolve(UPLOADS_DIR, clean);
+    if (!filePath.startsWith(UPLOADS_DIR) || !fs.existsSync(filePath)) {
+      return res.status(404).json({ error: 'Berkas video sumber tidak ditemukan.' });
+    }
+
+    return streamMediaFileWithRanges(req, res, filePath);
+  });
+
+  // 0B. Authenticated Rendered Clip Stream (with on-demand WebM transcode)
+  app.get('/storage/clips/:filename', async (req, res, next) => {
+    const raw = req.params.filename;
+    const clean = path.basename(raw.split('?')[0]);
+    const token = (req.query.token as string) || '';
+    const user = (req as any).user as AuthUser | undefined;
+
+    if (!clean.endsWith('.mp4') && !clean.endsWith('.webm')) {
+      return res.status(400).json({ error: 'Format berkas klip tidak valid.' });
+    }
+
+    let authorized = false;
+    if (token) {
+      const verified = verifySignedMediaToken(clean, token, 'clip');
+      if (verified.valid) authorized = true;
+    }
+    if (!authorized && user) {
+      const proj = db.projects.find((p) =>
+        (p.clips || []).some(
+          (c) => c.renderedUrl && path.basename(c.renderedUrl.split('?')[0]) === clean
+        )
+      );
+      if (proj) {
+        const owner = proj.ownerId || 'user_owner_default';
+        if (owner === user.id || user.role === 'admin') authorized = true;
+      } else if (user.role === 'admin') {
+        authorized = true;
+      }
+    }
+
+    if (!authorized) {
+      return res.status(401).json({
+        error: 'Akses ditolak: Token media klip tidak valid atau Anda belum terautentikasi.',
+      });
+    }
+
+    // Lazy on-demand WebM transcode for Linux browsers requesting .webm
+    if (clean.endsWith('.webm')) {
+      const webmPath = path.join(CLIPS_DIR, clean);
+      if (!fs.existsSync(webmPath)) {
+        const mp4Path = path.join(CLIPS_DIR, clean.replace(/\.webm$/i, '.mp4'));
+        if (fs.existsSync(mp4Path)) {
+          try {
+            await execFileAsync('ffmpeg', [
+              '-y',
+              '-i',
+              mp4Path,
+              '-c:v',
+              'libvpx',
+              '-b:v',
+              '1500k',
+              '-deadline',
+              'realtime',
+              '-cpu-used',
+              '8',
+              '-c:a',
+              'libopus',
+              webmPath,
+            ]);
+          } catch {}
+        }
+      }
+    }
+
+    const filePath = path.resolve(CLIPS_DIR, clean);
+    if (!filePath.startsWith(CLIPS_DIR) || !fs.existsSync(filePath)) {
+      return res.status(404).json({ error: 'Berkas klip video tidak ditemukan.' });
+    }
+
+    return streamMediaFileWithRanges(req, res, filePath);
+  });
 
   // 1. Backend Health Check & Storage Capacity Info
   app.get('/api/backend-health', async (_req, res) => {
@@ -3125,25 +3475,37 @@ export async function createAppServer(attachVite = true) {
     });
   });
 
-  app.get('/api/storage-status', (_req, res) => {
+  app.get('/api/storage-status', requireAuth, (_req, res) => {
     res.json(getStorageConfigInfo());
   });
 
-  // 2. Projects List & Detail
-  app.get('/api/projects', (_req, res) => {
-    res.json(db.projects);
+  // 2. Projects List & Detail (Protected with User Ownership & Signed URLs)
+  app.get('/api/projects', requireAuth, (req, res) => {
+    const user = (req as any).user as AuthUser;
+    const userProjects =
+      user.role === 'admin'
+        ? db.projects
+        : db.projects.filter((p) => (p.ownerId || 'user_owner_default') === user.id);
+    res.json(userProjects.map((p) => signProjectUrls(p, user.id)));
   });
 
-  app.get('/api/projects/:id', (req, res) => {
-    const proj = db.projects.find((p) => p.id === req.params.id);
-    if (!proj) return res.status(404).json({ error: 'Proyek tidak ditemukan' });
-    res.json(proj);
+  app.get('/api/projects/:id', requireAuth, (req, res) => {
+    const user = (req as any).user as AuthUser;
+    const auth = getAuthorizedProject(req.params.id, user);
+    if (auth.error || !auth.project) {
+      return res.status(auth.status).json({ error: auth.error });
+    }
+    res.json(signProjectUrls(auth.project, user.id));
   });
 
-  // 2a. Real-Time Server-Sent Events (SSE) Stream for Instant Progress
-  app.get('/api/projects/:id/events', (req, res) => {
-    const proj = db.projects.find((p) => p.id === req.params.id);
-    if (!proj) return res.status(404).json({ error: 'Proyek tidak ditemukan' });
+  // 2a. Real-Time Server-Sent Events (SSE) Stream for Instant Progress (Protected)
+  app.get('/api/projects/:id/events', requireAuth, (req, res) => {
+    const user = (req as any).user as AuthUser;
+    const auth = getAuthorizedProject(req.params.id, user);
+    if (auth.error || !auth.project) {
+      return res.status(auth.status).json({ error: auth.error });
+    }
+    const proj = signProjectUrls(auth.project, user.id);
 
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
@@ -3155,7 +3517,7 @@ export async function createAppServer(attachVite = true) {
 
     const listener = (updatedProj: Project) => {
       try {
-        res.write(`data: ${JSON.stringify(updatedProj)}\n\n`);
+        res.write(`data: ${JSON.stringify(signProjectUrls(updatedProj, user.id))}\n\n`);
       } catch {}
     };
 
@@ -3167,7 +3529,7 @@ export async function createAppServer(attachVite = true) {
   });
 
   // 2b. Auto Split Plan & Manifest Preview Endpoint
-  app.post('/api/auto-split/plan', (req, res) => {
+  app.post('/api/auto-split/plan', requireAuth, (req, res) => {
     try {
       const {
         sourceDuration,
@@ -3203,13 +3565,16 @@ export async function createAppServer(attachVite = true) {
   });
 
   // 2c. Get Project Auto Split Manifest
-  app.get('/api/projects/:id/manifest', (req, res) => {
-    const proj = db.projects.find((p) => p.id === req.params.id);
-    if (!proj) return res.status(404).json({ error: 'Proyek tidak ditemukan' });
-    if (!proj.manifest) {
+  app.get('/api/projects/:id/manifest', requireAuth, (req, res) => {
+    const user = (req as any).user as AuthUser;
+    const auth = getAuthorizedProject(req.params.id, user);
+    if (auth.error || !auth.project) {
+      return res.status(auth.status).json({ error: auth.error });
+    }
+    if (!auth.project.manifest) {
       return res.status(404).json({ error: 'Manifest belum tersedia untuk proyek ini.' });
     }
-    res.json(proj.manifest);
+    res.json(auth.project.manifest);
   });
 
   // Helper to parse split/highlight configuration from request body
@@ -3355,8 +3720,9 @@ export async function createAppServer(attachVite = true) {
   // 3A. RESUMABLE CHUNKED UPLOAD SESSION MANAGEMENT (INIT / STATUS / CANCEL)
   // ============================================================================
 
-  app.post('/api/uploads/init', uploadInitLimiter, (req, res) => {
+  app.post('/api/uploads/init', requireAuth, uploadInitLimiter, (req, res) => {
     try {
+      const user = (req as any).user as AuthUser;
       const {
         uploadId: requestedUploadId,
         filename: rawFilename = 'video.mp4',
@@ -3405,6 +3771,9 @@ export async function createAppServer(attachVite = true) {
         existingMeta.totalBytes === totalBytes &&
         existingMeta.filename === path.basename(String(rawFilename))
       ) {
+        if (existingMeta.ownerId && existingMeta.ownerId !== user.id && user.role !== 'admin') {
+          return res.status(403).json({ error: 'Akses ditolak: Anda bukan pemilik sesi unggahan ini.' });
+        }
         const receivedChunks = Array.from(new Set(existingMeta.receivedChunks || [])).sort(
           (a, b) => a - b
         );
@@ -3433,6 +3802,7 @@ export async function createAppServer(attachVite = true) {
       const nowIso = new Date().toISOString();
       const newMeta: UploadSessionMeta = {
         uploadId: cleanId,
+        ownerId: user.id,
         filename: path.basename(String(rawFilename)),
         totalBytes,
         chunkSizeBytes,
@@ -3468,12 +3838,16 @@ export async function createAppServer(attachVite = true) {
     }
   });
 
-  app.get('/api/uploads/:uploadId/status', (req, res) => {
+  app.get('/api/uploads/:uploadId/status', requireAuth, (req, res) => {
+    const user = (req as any).user as AuthUser;
     const cleanId = String(req.params.uploadId || '').replace(/[^a-zA-Z0-9_-]/g, '');
     const meta = readUploadMeta(cleanId);
     const partPath = getUploadPartPath(cleanId);
     if (!meta || !fs.existsSync(partPath)) {
       return res.status(404).json({ error: 'Sesi unggahan tidak ditemukan atau telah kedaluwarsa.' });
+    }
+    if (meta.ownerId && meta.ownerId !== user.id && user.role !== 'admin') {
+      return res.status(403).json({ error: 'Akses ditolak: Anda bukan pemilik sesi unggahan ini.' });
     }
     const receivedChunks = Array.from(new Set(meta.receivedChunks || [])).sort((a, b) => a - b);
     const receivedSet = new Set(receivedChunks);
@@ -3498,10 +3872,15 @@ export async function createAppServer(attachVite = true) {
     res.json(statusPayload);
   });
 
-  app.delete('/api/uploads/:uploadId', (req, res) => {
+  app.delete('/api/uploads/:uploadId', requireAuth, (req, res) => {
+    const user = (req as any).user as AuthUser;
     const cleanId = String(req.params.uploadId || '').replace(/[^a-zA-Z0-9_-]/g, '');
     if (!cleanId) {
       return res.status(400).json({ error: 'uploadId tidak valid.' });
+    }
+    const meta = readUploadMeta(cleanId);
+    if (meta && meta.ownerId && meta.ownerId !== user.id && user.role !== 'admin') {
+      return res.status(403).json({ error: 'Akses ditolak: Anda bukan pemilik sesi unggahan ini.' });
     }
     const partPath = getUploadPartPath(cleanId);
     const metaPath = getUploadMetaPath(cleanId);
@@ -3523,8 +3902,9 @@ export async function createAppServer(attachVite = true) {
   });
 
   // 3B. Direct Streaming Upload & Start Real Pipeline
-  app.post('/api/projects/upload', uploadSingleVideo, async (req, res) => {
+  app.post('/api/projects/upload', requireAuth, uploadSingleVideo, async (req, res) => {
     try {
+      const user = (req as any).user as AuthUser;
       if (!req.file) {
         return res.status(400).json({ error: 'Berkas video tidak ditemukan dalam permintaan.' });
       }
@@ -3557,6 +3937,7 @@ export async function createAppServer(attachVite = true) {
       const projectId = `proj-${Date.now().toString(36)}`;
       const newProject: Project = {
         id: projectId,
+        ownerId: user.id,
         title,
         isDemo: false,
         sourceType: 'upload',
@@ -3630,15 +4011,16 @@ export async function createAppServer(attachVite = true) {
       saveDb(db);
 
       enqueueVideoPipeline(projectId, req.file.path);
-      res.status(201).json(newProject);
+      res.status(201).json(signProjectUrls(newProject, user.id));
     } catch (err: any) {
       res.status(400).json({ error: err.message || 'Gagal memproses unggahan video.' });
     }
   });
 
   // 3C. Resumable, Idempotent Offset-Based Chunked Video Upload (supports up to 10 GB)
-  app.post('/api/projects/upload-chunk', uploadChunkMiddleware, (req, res) => {
+  app.post('/api/projects/upload-chunk', requireAuth, uploadChunkMiddleware, (req, res) => {
     try {
+      const user = (req as any).user as AuthUser;
       const rawUploadId = req.query.uploadId || req.body?.uploadId || '';
       const uploadId = String(rawUploadId).replace(/[^a-zA-Z0-9_-]/g, '');
       const chunkIndex = Number(req.query.chunkIndex ?? req.body?.chunkIndex ?? 0);
@@ -3686,6 +4068,10 @@ export async function createAppServer(attachVite = true) {
       const partPath = getUploadPartPath(uploadId);
       let meta = readUploadMeta(uploadId);
 
+      if (meta && meta.ownerId && meta.ownerId !== user.id && user.role !== 'admin') {
+        return res.status(403).json({ error: 'Akses ditolak: Anda bukan pemilik sesi unggahan ini.' });
+      }
+
       if (chunkIndex === 0 && !validateVideoMagicBytes(chunkBuffer.subarray(0, 64))) {
         return res.status(400).json({
           error: 'Berkas ditolak: header biner bukan kontainer video MP4/MOV/WebM/MKV yang valid.',
@@ -3707,6 +4093,7 @@ export async function createAppServer(attachVite = true) {
         const nowIso = new Date().toISOString();
         meta = {
           uploadId,
+          ownerId: user.id,
           filename: path.basename(rawFilename),
           totalBytes: rawTotalBytes > 0 ? rawTotalBytes : inferredChunkSize * Math.max(1, totalChunks),
           chunkSizeBytes: inferredChunkSize,
@@ -3767,8 +4154,9 @@ export async function createAppServer(attachVite = true) {
     }
   });
 
-  app.post('/api/projects/upload-complete', async (req, res) => {
+  app.post('/api/projects/upload-complete', requireAuth, async (req, res) => {
     try {
+      const user = (req as any).user as AuthUser;
       const {
         uploadId: rawUploadId,
         filename: rawFilename = 'video.mp4',
@@ -3784,6 +4172,10 @@ export async function createAppServer(attachVite = true) {
       const partPath = getUploadPartPath(uploadId);
       const metaPath = getUploadMetaPath(uploadId);
       const meta = readUploadMeta(uploadId);
+
+      if (meta && meta.ownerId && meta.ownerId !== user.id && user.role !== 'admin') {
+        return res.status(403).json({ error: 'Akses ditolak: Anda bukan pemilik sesi unggahan ini.' });
+      }
 
       if (!fs.existsSync(partPath)) {
         return res.status(400).json({ error: 'Berkas hasil unggahan bertahap tidak ditemukan.' });
@@ -3862,6 +4254,7 @@ export async function createAppServer(attachVite = true) {
       const projectId = `proj-${Date.now().toString(36)}`;
       const newProject: Project = {
         id: projectId,
+        ownerId: user.id,
         title,
         isDemo: false,
         sourceType: 'upload',
@@ -3929,15 +4322,16 @@ export async function createAppServer(attachVite = true) {
       saveDb(db);
 
       enqueueVideoPipeline(projectId, finalPath);
-      res.status(201).json(newProject);
+      res.status(201).json(signProjectUrls(newProject, user.id));
     } catch (err: any) {
       res.status(400).json({ error: err.message || 'Gagal menyelesaikan unggahan bertahap.' });
     }
   });
 
   // 4. Create Project from Direct Video URL (with SSRF protection, timeout, and magic byte check)
-  app.post('/api/projects/source-url', sourceUrlLimiter, async (req, res) => {
+  app.post('/api/projects/source-url', requireAuth, sourceUrlLimiter, async (req, res) => {
     try {
+      const user = (req as any).user as AuthUser;
       const {
         sourceUrl,
         title,
@@ -4019,6 +4413,7 @@ export async function createAppServer(attachVite = true) {
       const projectId = `proj-${Date.now().toString(36)}`;
       const newProject: Project = {
         id: projectId,
+        ownerId: user.id,
         title: projectTitle,
         isDemo: false,
         sourceType: 'url',
@@ -4092,14 +4487,14 @@ export async function createAppServer(attachVite = true) {
       saveDb(db);
 
       enqueueVideoPipeline(projectId, localPath);
-      res.status(201).json(newProject);
+      res.status(201).json(signProjectUrls(newProject, user.id));
     } catch (err: any) {
       res.status(400).json({ error: err.message || 'Gagal mengambil video dari URL.' });
     }
   });
 
   // 4b. Fetch Video Metadata & Preview from URL (YouTube, TikTok, Reels, etc.)
-  app.post('/api/projects/fetch-url-info', async (req, res) => {
+  app.post('/api/projects/fetch-url-info', requireAuth, async (req, res) => {
     try {
       const { url, cookiesTxt, proxyUrl } = req.body || {};
       if (!url || typeof url !== 'string') {
@@ -4196,9 +4591,13 @@ export async function createAppServer(attachVite = true) {
   });
 
   // 5. Cancel Running Job (kills active FFmpeg/Whisper subprocesses immediately)
-  app.post('/api/projects/:id/cancel', (req, res) => {
-    const proj = db.projects.find((p) => p.id === req.params.id);
-    if (!proj) return res.status(404).json({ error: 'Proyek tidak ditemukan' });
+  app.post('/api/projects/:id/cancel', requireAuth, (req, res) => {
+    const user = (req as any).user as AuthUser;
+    const auth = getAuthorizedProject(req.params.id, user);
+    if (auth.error || !auth.project) {
+      return res.status(auth.status).json({ error: auth.error });
+    }
+    const proj = auth.project;
 
     cancelledProjects.add(proj.id);
     killProjectProcesses(proj.id);
@@ -4207,13 +4606,17 @@ export async function createAppServer(attachVite = true) {
     proj.updatedAt = new Date().toISOString();
     proj.logs.push(`[WARN] Tugas dibatalkan oleh pengguna.`);
     saveDb(db);
-    res.json(proj);
+    res.json(signProjectUrls(proj, user.id));
   });
 
   // 5b. Retry Failed or Cancelled Job
-  app.post('/api/projects/:id/retry', (req, res) => {
-    const proj = db.projects.find((p) => p.id === req.params.id);
-    if (!proj) return res.status(404).json({ error: 'Proyek tidak ditemukan' });
+  app.post('/api/projects/:id/retry', requireAuth, (req, res) => {
+    const user = (req as any).user as AuthUser;
+    const auth = getAuthorizedProject(req.params.id, user);
+    if (auth.error || !auth.project) {
+      return res.status(auth.status).json({ error: auth.error });
+    }
+    const proj = auth.project;
     if (!proj.metadata?.filepath || !fs.existsSync(proj.metadata.filepath)) {
       return res.status(400).json({ error: 'Berkas sumber video tidak ditemukan untuk diulang.' });
     }
@@ -4229,16 +4632,21 @@ export async function createAppServer(attachVite = true) {
     saveDb(db);
 
     enqueueVideoPipeline(proj.id, proj.metadata.filepath);
-    res.json(proj);
+    res.json(signProjectUrls(proj, user.id));
   });
 
-
   // 6. Delete Project (also removes uploaded & rendered files on disk)
-  app.delete('/api/projects/:id', (req, res) => {
-    const idx = db.projects.findIndex((p) => p.id === req.params.id);
+  app.delete('/api/projects/:id', requireAuth, (req, res) => {
+    const user = (req as any).user as AuthUser;
+    const auth = getAuthorizedProject(req.params.id, user);
+    if (auth.error || !auth.project) {
+      return res.status(auth.status).json({ error: auth.error });
+    }
+    const proj = auth.project;
+
+    const idx = db.projects.findIndex((p) => p.id === proj.id);
     if (idx === -1) return res.status(404).json({ error: 'Proyek tidak ditemukan' });
 
-    const proj = db.projects[idx];
     cancelledProjects.add(proj.id);
     killProjectProcesses(proj.id);
 
@@ -4283,9 +4691,13 @@ export async function createAppServer(attachVite = true) {
   });
 
   // 7. Update Clip, Boundaries, Style & Transcript
-  app.patch('/api/projects/:id/clips/:clipId', (req, res) => {
-    const proj = db.projects.find((p) => p.id === req.params.id);
-    if (!proj) return res.status(404).json({ error: 'Proyek tidak ditemukan' });
+  app.patch('/api/projects/:id/clips/:clipId', requireAuth, (req, res) => {
+    const user = (req as any).user as AuthUser;
+    const auth = getAuthorizedProject(req.params.id, user);
+    if (auth.error || !auth.project) {
+      return res.status(auth.status).json({ error: auth.error });
+    }
+    const proj = auth.project;
 
     const clip = proj.clips.find((c) => c.id === req.params.clipId);
     if (!clip) return res.status(404).json({ error: 'Klip tidak ditemukan' });
@@ -4371,13 +4783,17 @@ export async function createAppServer(attachVite = true) {
 
     proj.updatedAt = new Date().toISOString();
     saveDb(db);
-    res.json(proj);
+    res.json(signProjectUrls(proj, user.id));
   });
 
   // 8. Rerender or Retry Specific Clip / Segment with FFmpeg & Synchronized ASS Subtitles
   const handleRenderSingleClip = async (req: express.Request, res: express.Response) => {
-    const proj = db.projects.find((p) => p.id === req.params.id);
-    if (!proj) return res.status(404).json({ error: 'Proyek tidak ditemukan' });
+    const user = (req as any).user as AuthUser;
+    const auth = getAuthorizedProject(req.params.id, user);
+    if (auth.error || !auth.project) {
+      return res.status(auth.status).json({ error: auth.error });
+    }
+    const proj = auth.project;
 
     const clipParam = req.params.clipId;
     const clip = proj.clips.find(
@@ -4481,7 +4897,7 @@ export async function createAppServer(attachVite = true) {
       ];
       saveDb(db);
 
-      res.json(proj);
+      res.json(signProjectUrls(proj, user.id));
     } catch (err: any) {
       clip.segmentStatus = 'failed';
       clip.segmentError = err.message;
@@ -4496,13 +4912,17 @@ export async function createAppServer(attachVite = true) {
     }
   };
 
-  app.post('/api/projects/:id/clips/:clipId/render', handleRenderSingleClip);
-  app.post('/api/projects/:id/segments/:clipId/retry', handleRenderSingleClip);
+  app.post('/api/projects/:id/clips/:clipId/render', requireAuth, handleRenderSingleClip);
+  app.post('/api/projects/:id/segments/:clipId/retry', requireAuth, handleRenderSingleClip);
 
   // 8b. Batch Render All Clips in a Project with FFmpeg & Synchronized ASS Subtitles
-  app.post('/api/projects/:id/render-all', async (req, res) => {
-    const proj = db.projects.find((p) => p.id === req.params.id);
-    if (!proj) return res.status(404).json({ error: 'Proyek tidak ditemukan' });
+  app.post('/api/projects/:id/render-all', requireAuth, async (req, res) => {
+    const user = (req as any).user as AuthUser;
+    const auth = getAuthorizedProject(req.params.id, user);
+    if (auth.error || !auth.project) {
+      return res.status(auth.status).json({ error: auth.error });
+    }
+    const proj = auth.project;
 
     if (!proj.metadata?.filepath || !fs.existsSync(proj.metadata.filepath)) {
       return res.status(400).json({ error: 'Berkas sumber video tidak ditemukan di penyimpanan.' });
@@ -4589,7 +5009,7 @@ export async function createAppServer(attachVite = true) {
         `[${new Date().toLocaleTimeString('id-ID')}] Batch render selesai untuk ${proj.clips.length} klip.`,
       ];
       saveDb(db);
-      res.json(proj);
+      res.json(signProjectUrls(proj, user.id));
     } catch (err: any) {
       res.status(500).json({ error: `Gagal melakukan batch render: ${err.message}` });
     }
@@ -4597,8 +5017,12 @@ export async function createAppServer(attachVite = true) {
 
   // 8c. Bulk Export All Rendered Clips + SRT Subtitles + Manifest + Captions in a Single .ZIP Archive
   const handleExportZip = async (req: express.Request, res: express.Response) => {
-    const proj = db.projects.find((p) => p.id === req.params.id);
-    if (!proj) return res.status(404).json({ error: 'Proyek tidak ditemukan' });
+    const user = (req as any).user as AuthUser;
+    const auth = getAuthorizedProject(req.params.id, user);
+    if (auth.error || !auth.project) {
+      return res.status(auth.status).json({ error: auth.error });
+    }
+    const proj = auth.project;
 
     const renderMissing =
       req.method === 'GET'
@@ -4855,16 +5279,49 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     }
   };
 
-  app.post('/api/projects/:id/export-zip', handleExportZip);
-  app.get('/api/projects/:id/export-zip', handleExportZip);
+  app.post('/api/projects/:id/export-zip', requireAuth, handleExportZip);
+  app.get('/api/projects/:id/export-zip', requireAuth, handleExportZip);
 
-  // 9. Direct MP4 Download Endpoint (strict path traversal & extension protection)
+  // 9. Direct MP4 Download Endpoint (authenticated or cryptographically signed token)
   app.get('/api/clips/download/:filename', (req, res) => {
     const rawFilename = req.params.filename;
     const clean = path.basename(rawFilename);
     if (!clean || !clean.toLowerCase().endsWith('.mp4')) {
       return res.status(400).json({ error: 'Format berkas tidak valid. Hanya berkas .mp4 yang diizinkan untuk diunduh.' });
     }
+
+    const token = typeof req.query.token === 'string' ? req.query.token : undefined;
+    let authorized = false;
+
+    if (token) {
+      const verified = verifySignedMediaToken(clean, token, 'clip');
+      if (verified.valid) {
+        authorized = true;
+      }
+    }
+
+    if (!authorized && (req as any).user) {
+      const user = (req as any).user as AuthUser;
+      if (user.role === 'admin') {
+        authorized = true;
+      } else {
+        const ownsClip = db.projects.some(
+          (p) =>
+            p.ownerId === user.id &&
+            (p.clips || []).some(
+              (c) => c.renderedUrl && path.basename(c.renderedUrl.split('?')[0]) === clean
+            )
+        );
+        if (ownsClip) authorized = true;
+      }
+    }
+
+    if (!authorized) {
+      return res.status(401).json({
+        error: 'Akses ditolak: unduhan membutuhkan token bertanda tangan yang valid atau sesi kepemilikan yang sah.',
+      });
+    }
+
     const filePath = path.resolve(CLIPS_DIR, clean);
     if (!filePath.startsWith(CLIPS_DIR) || !fs.existsSync(filePath)) {
       return res.status(404).json({ error: 'Berkas MP4 tidak ditemukan.' });
@@ -4873,7 +5330,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
   });
 
   // 10. Server-Side Gemini AI Grounded Indonesian Title Generator (with deterministic fallback)
-  app.post('/api/ai/generate-titles', aiActionLimiter, async (req, res) => {
+  app.post('/api/ai/generate-titles', requireAuth, aiActionLimiter, async (req, res) => {
     const { transcriptText = '' } = req.body;
     const cleanText = String(transcriptText).trim();
     if (!cleanText) {
@@ -4936,13 +5393,17 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
   });
 
   // 11. Settings, Storage Management & Cleanup
-  app.get('/api/storage/status', (_req, res) => {
+  app.get('/api/storage/status', requireAdmin, (_req, res) => {
     res.json(getStorageConfigInfo());
   });
 
-  app.delete('/api/projects/:id/source-video', (req, res) => {
-    const proj = db.projects.find((p) => p.id === req.params.id);
-    if (!proj) return res.status(404).json({ error: 'Proyek tidak ditemukan' });
+  app.delete('/api/projects/:id/source-video', requireAuth, (req, res) => {
+    const user = (req as any).user as AuthUser;
+    const auth = getAuthorizedProject(req.params.id, user);
+    if (auth.error || !auth.project) {
+      return res.status(auth.status).json({ error: auth.error });
+    }
+    const proj = auth.project;
 
     let freedBytes = 0;
     if (proj.metadata?.filepath && fs.existsSync(proj.metadata.filepath)) {
@@ -4969,14 +5430,18 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     res.json({
       freedBytes,
       freedMb: Number((freedBytes / (1024 * 1024)).toFixed(2)),
-      project: proj,
+      project: signProjectUrls(proj, user.id),
       storageConfig: getStorageConfigInfo(),
     });
   });
 
-  app.delete('/api/projects/:id/clips/:clipId/file', (req, res) => {
-    const proj = db.projects.find((p) => p.id === req.params.id);
-    if (!proj) return res.status(404).json({ error: 'Proyek tidak ditemukan' });
+  app.delete('/api/projects/:id/clips/:clipId/file', requireAuth, (req, res) => {
+    const user = (req as any).user as AuthUser;
+    const auth = getAuthorizedProject(req.params.id, user);
+    if (auth.error || !auth.project) {
+      return res.status(auth.status).json({ error: auth.error });
+    }
+    const proj = auth.project;
     const clip = proj.clips.find((c) => c.id === req.params.clipId);
     if (!clip) return res.status(404).json({ error: 'Klip tidak ditemukan' });
 
@@ -5011,12 +5476,30 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     res.json({
       freedBytes,
       freedMb: Number((freedBytes / (1024 * 1024)).toFixed(2)),
-      project: proj,
+      project: signProjectUrls(proj, user.id),
       storageConfig: getStorageConfigInfo(),
     });
   });
 
-  app.get('/api/settings', (_req, res) => {
+  const ALLOWED_SETTINGS_KEYS = new Set([
+    'groqApiKey',
+    'geminiApiKey',
+    'defaultAspectRatio',
+    'defaultSubtitlePreset',
+    'preferredTranscriptionEngine',
+    'chunkSizeMb',
+    'demoModeEnabled',
+    'outputResolution',
+    'pythonBackendUrl',
+    'youtubeCookiesTxt',
+    'youtubeProxyUrl',
+    'hasGroqApiKey',
+    'hasGeminiApiKey',
+    'groqApiKeyMasked',
+    'geminiApiKeyMasked',
+  ]);
+
+  app.get('/api/settings', requireAuth, (_req, res) => {
     const groqKey = getResolvedGroqApiKey();
     const geminiKey = getResolvedGeminiApiKey();
     const safeSettings: any = {
@@ -5034,8 +5517,38 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
   });
 
   const handleUpdateSettings = (req: any, res: any) => {
-    if (req.body?.pythonBackendUrl !== undefined) {
-      const targetPyUrl = String(req.body.pythonBackendUrl || '').trim();
+    const body = req.body || {};
+    const forbiddenKeys = Object.keys(body).filter((k) => !ALLOWED_SETTINGS_KEYS.has(k));
+    if (forbiddenKeys.length > 0) {
+      return res.status(400).json({
+        error: `Parameter konfigurasi tidak diizinkan: ${forbiddenKeys.join(', ')}`,
+      });
+    }
+
+    if (body.defaultAspectRatio !== undefined && !['9:16', '1:1', '16:9', 'original'].includes(body.defaultAspectRatio)) {
+      return res.status(400).json({ error: 'Nilai defaultAspectRatio tidak valid.' });
+    }
+    if (body.outputResolution !== undefined && !['720p', '1080p', 'original'].includes(body.outputResolution)) {
+      return res.status(400).json({ error: 'Nilai outputResolution tidak valid.' });
+    }
+    if (body.preferredTranscriptionEngine !== undefined && !['groq', 'python_faster_whisper', 'gemini'].includes(body.preferredTranscriptionEngine)) {
+      return res.status(400).json({ error: 'Nilai preferredTranscriptionEngine tidak valid.' });
+    }
+    if (body.chunkSizeMb !== undefined) {
+      const c = Number(body.chunkSizeMb);
+      if (isNaN(c) || c < 1 || c > 32) {
+        return res.status(400).json({ error: 'Nilai chunkSizeMb harus antara 1 dan 32 MB.' });
+      }
+    }
+    if (body.demoModeEnabled !== undefined && typeof body.demoModeEnabled !== 'boolean') {
+      return res.status(400).json({ error: 'Nilai demoModeEnabled harus berupa boolean.' });
+    }
+    if (body.defaultSubtitlePreset !== undefined && !SUBTITLE_PRESETS[body.defaultSubtitlePreset as SubtitlePresetId]) {
+      return res.status(400).json({ error: 'Preset subtitle tidak ditemukan.' });
+    }
+
+    if (body.pythonBackendUrl !== undefined) {
+      const targetPyUrl = String(body.pythonBackendUrl || '').trim();
       if (targetPyUrl && !isSafePythonBackendUrl(targetPyUrl)) {
         return res.status(400).json({
           error:
@@ -5044,7 +5557,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
       }
     }
 
-    const { groqApiKey, geminiApiKey, ...otherSettings } = req.body || {};
+    const { groqApiKey, geminiApiKey, hasGroqApiKey, hasGeminiApiKey, groqApiKeyMasked, geminiApiKeyMasked, ...otherSettings } = body;
     db.settings = { ...db.settings, ...otherSettings };
 
     if (typeof groqApiKey === 'string') {
@@ -5087,10 +5600,10 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     res.json(safeSettings);
   };
 
-  app.put('/api/settings', handleUpdateSettings);
-  app.post('/api/settings', handleUpdateSettings);
+  app.put('/api/settings', requireAdmin, handleUpdateSettings);
+  app.post('/api/settings', requireAdmin, handleUpdateSettings);
 
-  app.post('/api/cleanup', (req, res) => {
+  app.post('/api/cleanup', requireAdmin, (req, res) => {
     const clearCache = Boolean(req.body?.clearTranscriptCache);
     const abandonedMaxAgeMs =
       typeof req.body?.abandonedUploadMinutes === 'number'
@@ -5201,34 +5714,42 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     'https://ais-dev-lu5hjzxme4qvuk5pkvd6mw-569086160206.asia-southeast1.run.app';
 
   // 12a. Platform Connection Status & Developer Checklists
-  app.get('/api/social/platforms/status', (_req, res) => {
+  app.get('/api/social/platforms/status', requireAuth, (_req, res) => {
     res.json(getPlatformChecklists(db.socialAccounts || []));
   });
 
   // 12b. Connected Social Accounts (Sanitized: never exposes tokens to client)
-  app.get('/api/social/accounts', (_req, res) => {
-    const list = (db.socialAccounts || []).map(sanitizeAccountForClient);
+  app.get('/api/social/accounts', requireAuth, (req, res) => {
+    const user = (req as any).user as AuthUser;
+    const rawList = db.socialAccounts || [];
+    const filtered =
+      user.role === 'admin'
+        ? rawList
+        : rawList.filter((a) => a.ownerId === user.id || !a.ownerId);
+    const list = filtered.map(sanitizeAccountForClient);
     res.json(list);
   });
 
   // 12c. Generate OAuth Authorization URL (Provider URL opened directly in popup)
-  app.get('/api/social/oauth/:platform/url', (req, res) => {
+  app.get('/api/social/oauth/:platform/url', requireAuth, (req, res) => {
+    const user = (req as any).user as AuthUser;
     const platform = req.params.platform as SocialPlatform;
+    const origin = req.get('origin') || `${req.protocol}://${req.get('host')}`;
+    const tx = generateOAuthTransaction(user.id, platform, origin);
     const redirectUri = `${APP_DEV_URL}/api/auth/social/${platform}/callback`;
-    const state = crypto.randomBytes(16).toString('hex');
 
     try {
       let authUrl = '';
       if (platform === 'instagram') {
-        authUrl = InstagramProvider.getAuthUrl(redirectUri, state);
+        authUrl = InstagramProvider.getAuthUrl(redirectUri, tx.state);
       } else if (platform === 'tiktok') {
-        authUrl = TikTokProvider.getAuthUrl(redirectUri, state);
+        authUrl = TikTokProvider.getAuthUrl(redirectUri, tx.state, tx.codeChallenge);
       } else if (platform === 'youtube') {
-        authUrl = YouTubeProvider.getAuthUrl(redirectUri, state);
+        authUrl = YouTubeProvider.getAuthUrl(redirectUri, tx.state);
       } else {
         return res.status(400).json({ error: `Platform '${platform}' tidak didukung.` });
       }
-      res.json({ url: authUrl, redirectUri, state });
+      res.json({ url: authUrl, redirectUri, state: tx.state });
     } catch (err: any) {
       res.status(400).json({
         error: err.message || `Gagal membuat URL otorisasi ${platform}. Periksa konfigurasi API key server.`,
@@ -5239,18 +5760,30 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
   // 12d. OAuth Callback Handler (Returns lightweight HTML snippet with postMessage and self-closes)
   const handleSocialCallback = async (req: Request, res: Response) => {
     const platform = req.params.platform as SocialPlatform;
-    const { code, error, error_description } = req.query;
+    const { code, state, error, error_description } = req.query;
+
+    if (!state || typeof state !== 'string') {
+      return res.status(400).send('Parameter state OAuth wajib disertakan.');
+    }
+
+    const tx = consumeOAuthTransaction(state, platform);
+    if (!tx) {
+      return res.status(400).send('State transaksi OAuth tidak valid atau telah kedaluwarsa.');
+    }
+
+    const targetOrigin = tx.origin || '*';
 
     if (error) {
-      const errMsg = error_description || error;
+      const errMsg = String(error_description || error || 'Otorisasi ditolak');
+      const safeMsg = escapeHtml(errMsg);
       return res.send(`
         <html>
           <body style="font-family: sans-serif; background: #0a0a0a; color: #f87171; padding: 24px;">
             <h3>Otorisasi Dibatalkan atau Gagal</h3>
-            <p>${errMsg}</p>
+            <p>${safeMsg}</p>
             <script>
               if (window.opener) {
-                window.opener.postMessage({ type: 'OAUTH_AUTH_ERROR', platform: '${platform}', error: '${errMsg}' }, '*');
+                window.opener.postMessage(${JSON.stringify({ type: 'OAUTH_AUTH_ERROR', platform, error: errMsg })}, ${JSON.stringify(targetOrigin)});
                 setTimeout(() => window.close(), 2500);
               }
             </script>
@@ -5270,12 +5803,14 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
       if (platform === 'instagram') {
         account = await InstagramProvider.exchangeCodeForToken(code, redirectUri);
       } else if (platform === 'tiktok') {
-        account = await TikTokProvider.exchangeCodeForToken(code, redirectUri);
+        account = await TikTokProvider.exchangeCodeForToken(code, redirectUri, tx.codeVerifier);
       } else if (platform === 'youtube') {
         account = await YouTubeProvider.exchangeCodeForToken(code, redirectUri);
       } else {
         return res.status(400).send('Platform tidak dikenali.');
       }
+
+      account.ownerId = tx.userId;
 
       if (!db.socialAccounts) db.socialAccounts = [];
       const existingIdx = db.socialAccounts.findIndex(
@@ -5288,15 +5823,16 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
       }
       saveDb(db);
 
+      const safeAccountName = escapeHtml(account.accountName);
       res.send(`
         <html>
           <body style="font-family: sans-serif; background: #0a0a0a; color: #a3e635; padding: 24px; text-align: center;">
             <h3 style="color: #ffffff;">Otentikasi Berhasil!</h3>
-            <p>Akun <strong>${account.accountName}</strong> (${platform}) berhasil terhubung.</p>
+            <p>Akun <strong>${safeAccountName}</strong> (${escapeHtml(platform)}) berhasil terhubung.</p>
             <p style="color: #737373; font-size: 13px;">Jendela ini akan tertutup otomatis...</p>
             <script>
               if (window.opener) {
-                window.opener.postMessage({ type: 'OAUTH_AUTH_SUCCESS', platform: '${platform}', accountName: '${account.accountName}' }, '*');
+                window.opener.postMessage(${JSON.stringify({ type: 'OAUTH_AUTH_SUCCESS', platform, accountName: account.accountName })}, ${JSON.stringify(targetOrigin)});
                 window.close();
               } else {
                 window.location.href = '/';
@@ -5306,14 +5842,16 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
         </html>
       `);
     } catch (err: any) {
+      const safeErr = escapeHtml(err.message || 'Gagal menyimpan akun');
       res.send(`
         <html>
           <body style="font-family: sans-serif; background: #0a0a0a; color: #f87171; padding: 24px;">
             <h3>Gagal Menyimpan Akun</h3>
-            <p>${err.message}</p>
+            <p>${safeErr}</p>
             <script>
               if (window.opener) {
-                window.opener.postMessage({ type: 'OAUTH_AUTH_ERROR', platform: '${platform}', error: '${err.message}' }, '*');
+                window.opener.postMessage(${JSON.stringify({ type: 'OAUTH_AUTH_ERROR', platform, error: err.message })}, ${JSON.stringify(targetOrigin)});
+                setTimeout(() => window.close(), 2500);
               }
             </script>
           </body>
@@ -5326,11 +5864,14 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
   app.get('/api/auth/social/:platform/callback/', handleSocialCallback);
 
   // 12e. Disconnect / Revoke Account
-  app.post('/api/social/accounts/:platform/disconnect', (req, res) => {
+  app.post('/api/social/accounts/:platform/disconnect', requireAuth, (req, res) => {
+    const user = (req as any).user as AuthUser;
     const platform = req.params.platform as SocialPlatform;
     if (!db.socialAccounts) db.socialAccounts = [];
     const beforeCount = db.socialAccounts.length;
-    db.socialAccounts = db.socialAccounts.filter((a) => a.platform !== platform);
+    db.socialAccounts = db.socialAccounts.filter(
+      (a) => a.platform !== platform || (user.role !== 'admin' && a.ownerId && a.ownerId !== user.id)
+    );
     saveDb(db);
     res.json({
       success: true,
@@ -5349,7 +5890,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
   }
 
   // 12e-1. Get BYOK Social OAuth Credentials Status
-  app.get('/api/social/credentials', (_req, res) => {
+  app.get('/api/social/credentials', requireAdmin, (_req, res) => {
     const creds = getEffectiveCredentials();
     res.json({
       youtubeConfigured: Boolean(creds.youtubeClientId && creds.youtubeClientSecret),
@@ -5362,7 +5903,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
   });
 
   // 12e-2. Save BYOK Social OAuth Credentials (Stored with AES-256-GCM encryption at rest)
-  app.post('/api/social/credentials', (req, res) => {
+  app.post('/api/social/credentials', requireAdmin, (req, res) => {
     try {
       const {
         youtubeClientId,
@@ -5451,8 +5992,9 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
   });
 
   // 12e-3. One-Click Instant Sandbox Account Connect for Testing
-  app.post('/api/social/accounts/sandbox-connect', (req, res) => {
+  app.post('/api/social/accounts/sandbox-connect', requireAuth, (req, res) => {
     try {
+      const user = (req as any).user as AuthUser;
       const { platform } = req.body || {};
       if (!['instagram', 'tiktok', 'youtube'].includes(platform)) {
         return res.status(400).json({ error: 'Platform tidak didukung untuk koneksi sandbox.' });
@@ -5467,6 +6009,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
       if (platform === 'youtube') {
         account = {
           id: `yt_sandbox_${Date.now()}`,
+          ownerId: user.id,
           platform: 'youtube',
           accountName: 'Klipin Creator Studio (Sandbox)',
           accountHandle: '@klipin_shorts_sandbox',
@@ -5486,6 +6029,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
       } else if (platform === 'tiktok') {
         account = {
           id: `tt_sandbox_${Date.now()}`,
+          ownerId: user.id,
           platform: 'tiktok',
           accountName: 'Klipin TikTok Tester (Sandbox)',
           accountHandle: '@klipin_tiktok_sandbox',
@@ -5502,6 +6046,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
       } else {
         account = {
           id: `ig_sandbox_${Date.now()}`,
+          ownerId: user.id,
           platform: 'instagram',
           accountName: 'Klipin Reels Studio (Sandbox)',
           accountHandle: '@klipin_reels_sandbox',
@@ -5541,7 +6086,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
   });
 
   // 12f. AI Content Assistant (Generates titles, captions, hashtags, YouTube SEO, CTA, cover recommendations)
-  app.post('/api/social/ai/generate-content', aiActionLimiter, async (req, res) => {
+  app.post('/api/social/ai/generate-content', requireAuth, aiActionLimiter, async (req, res) => {
     try {
       const {
         transcriptText = '',
@@ -5574,7 +6119,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
   });
 
   // 12g. Validate Clip against Platform Specifications
-  app.post('/api/social/validate-post', (req, res) => {
+  app.post('/api/social/validate-post', requireAuth, (req, res) => {
     const { platform, duration, filesizeBytes, title, caption, hashtags } = req.body || {};
     if (!platform) {
       return res.status(400).json({ error: 'Parameter platform wajib diisi.' });
@@ -5590,9 +6135,13 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
   });
 
   // 12h. Publishing Queue Management
-  app.get('/api/social/queue', (req, res) => {
+  app.get('/api/social/queue', requireAuth, (req, res) => {
+    const user = (req as any).user as AuthUser;
     const { status, platform } = req.query;
     let list = db.publishingQueue || [];
+    list = list.filter(
+      (j) => (j as any).ownerId === user.id || !(j as any).ownerId || user.role === 'admin'
+    );
     if (status && typeof status === 'string') {
       list = list.filter((j) => j.status === status);
     }
@@ -5602,8 +6151,9 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     res.json(list);
   });
 
-  app.post('/api/social/queue', async (req, res) => {
+  app.post('/api/social/queue', requireAuth, async (req, res) => {
     try {
+      const user = (req as any).user as AuthUser;
       const {
         projectId,
         clipId,
@@ -5648,6 +6198,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
 
         const newJob: PublishingJob = {
           id: jobId,
+          ownerId: user.id,
           projectId: String(projectId || 'proj-general'),
           clipId: String(clipId),
           clipTitle: String(clipTitle),
@@ -5689,9 +6240,13 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     }
   });
 
-  app.post('/api/social/queue/:id/publish-now', async (req, res) => {
+  app.post('/api/social/queue/:id/publish-now', requireAuth, async (req, res) => {
+    const user = (req as any).user as AuthUser;
     const job = (db.publishingQueue || []).find((j) => j.id === req.params.id);
     if (!job) return res.status(404).json({ error: 'Tugas publikasi tidak ditemukan.' });
+    if (job.ownerId && job.ownerId !== user.id && user.role !== 'admin') {
+      return res.status(403).json({ error: 'Akses ditolak: Anda bukan pemilik tugas publikasi ini.' });
+    }
 
     job.status = 'uploading';
     job.updatedAt = new Date().toISOString();
@@ -5704,9 +6259,13 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     res.json(job);
   });
 
-  app.post('/api/social/queue/:id/retry', async (req, res) => {
+  app.post('/api/social/queue/:id/retry', requireAuth, async (req, res) => {
+    const user = (req as any).user as AuthUser;
     const job = (db.publishingQueue || []).find((j) => j.id === req.params.id);
     if (!job) return res.status(404).json({ error: 'Tugas publikasi tidak ditemukan.' });
+    if (job.ownerId && job.ownerId !== user.id && user.role !== 'admin') {
+      return res.status(403).json({ error: 'Akses ditolak: Anda bukan pemilik tugas publikasi ini.' });
+    }
 
     job.status = 'uploading';
     job.errorDetails = undefined;
@@ -5720,9 +6279,13 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     res.json(job);
   });
 
-  app.patch('/api/social/queue/:id', (req, res) => {
+  app.patch('/api/social/queue/:id', requireAuth, (req, res) => {
+    const user = (req as any).user as AuthUser;
     const job = (db.publishingQueue || []).find((j) => j.id === req.params.id);
     if (!job) return res.status(404).json({ error: 'Tugas publikasi tidak ditemukan.' });
+    if (job.ownerId && job.ownerId !== user.id && user.role !== 'admin') {
+      return res.status(403).json({ error: 'Akses ditolak: Anda bukan pemilik tugas publikasi ini.' });
+    }
 
     const { metadata, scheduledAt, coverTimestamp, status } = req.body || {};
     if (metadata) {
@@ -5746,24 +6309,35 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     res.json(job);
   });
 
-  app.delete('/api/social/queue/:id', (req, res) => {
+  app.delete('/api/social/queue/:id', requireAuth, (req, res) => {
+    const user = (req as any).user as AuthUser;
     if (!db.publishingQueue) db.publishingQueue = [];
     const idx = db.publishingQueue.findIndex((j) => j.id === req.params.id);
     if (idx === -1) return res.status(404).json({ error: 'Tugas publikasi tidak ditemukan.' });
+
+    const job = db.publishingQueue[idx];
+    if (job.ownerId && job.ownerId !== user.id && user.role !== 'admin') {
+      return res.status(403).json({ error: 'Akses ditolak: Anda bukan pemilik tugas publikasi ini.' });
+    }
 
     db.publishingQueue.splice(idx, 1);
     saveDb(db);
     res.json({ success: true, message: 'Tugas berhasil dihapus dari antrean.' });
   });
 
-  app.post('/api/social/queue/batch', async (req, res) => {
+  app.post('/api/social/queue/batch', requireAuth, async (req, res) => {
+    const user = (req as any).user as AuthUser;
     const { action, jobIds = [], scheduledAt } = req.body || {};
     if (!Array.isArray(jobIds) || jobIds.length === 0) {
       return res.status(400).json({ error: 'Pilih minimal satu tugas publikasi.' });
     }
 
     const idsSet = new Set(jobIds);
-    const affectedJobs = (db.publishingQueue || []).filter((j) => idsSet.has(j.id));
+    const affectedJobs = (db.publishingQueue || []).filter(
+      (j) =>
+        idsSet.has(j.id) &&
+        (user.role === 'admin' || !j.ownerId || j.ownerId === user.id)
+    );
 
     if (action === 'publish_now') {
       for (const job of affectedJobs) {
@@ -5778,7 +6352,8 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
         job.updatedAt = new Date().toISOString();
       }
     } else if (action === 'delete') {
-      db.publishingQueue = (db.publishingQueue || []).filter((j) => !idsSet.has(j.id));
+      const affectedIds = new Set(affectedJobs.map((j) => j.id));
+      db.publishingQueue = (db.publishingQueue || []).filter((j) => !affectedIds.has(j.id));
     } else if (action === 'approve') {
       for (const job of affectedJobs) {
         if (job.metadata) job.metadata.approvedByUser = true;

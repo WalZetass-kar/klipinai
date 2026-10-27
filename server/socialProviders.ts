@@ -53,6 +53,10 @@ function getOrCreateMasterKey(): Buffer {
 
 const MASTER_KEY = getOrCreateMasterKey();
 
+export function getMasterKey(): Buffer {
+  return MASTER_KEY;
+}
+
 export function encryptSecret(plainText: string): string {
   if (!plainText) return '';
   const iv = crypto.randomBytes(12);
@@ -543,7 +547,7 @@ export class InstagramProvider {
 }
 
 export class TikTokProvider {
-  static getAuthUrl(redirectUri: string, state: string): string {
+  static getAuthUrl(redirectUri: string, state: string, codeChallenge?: string): string {
     const creds = getEffectiveCredentials();
     const clientKey = creds.tiktokClientKey;
     if (!clientKey) {
@@ -555,11 +559,12 @@ export class TikTokProvider {
       response_type: 'code',
       redirect_uri: redirectUri,
       state,
+      ...(codeChallenge ? { code_challenge: codeChallenge, code_challenge_method: 'S256' } : {}),
     });
     return `https://www.tiktok.com/v2/auth/authorize/?${params.toString()}`;
   }
 
-  static async exchangeCodeForToken(code: string, redirectUri: string): Promise<StoredSocialAccount> {
+  static async exchangeCodeForToken(code: string, redirectUri: string, codeVerifier?: string): Promise<StoredSocialAccount> {
     const creds = getEffectiveCredentials();
     const clientKey = creds.tiktokClientKey;
     const clientSecret = creds.tiktokClientSecret;
@@ -567,16 +572,21 @@ export class TikTokProvider {
       throw new Error('Kredensial TikTok (TIKTOK_CLIENT_KEY & TIKTOK_CLIENT_SECRET) belum dikonfigurasi.');
     }
 
+    const bodyParams: Record<string, string> = {
+      client_key: clientKey,
+      client_secret: clientSecret,
+      code,
+      grant_type: 'authorization_code',
+      redirect_uri: redirectUri,
+    };
+    if (codeVerifier) {
+      bodyParams.code_verifier = codeVerifier;
+    }
+
     const resp = await fetch('https://open.tiktokapis.com/v2/oauth/token/', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_key: clientKey,
-        client_secret: clientSecret,
-        code,
-        grant_type: 'authorization_code',
-        redirect_uri: redirectUri,
-      }).toString(),
+      body: new URLSearchParams(bodyParams).toString(),
     });
     const data = await resp.json();
     if (!resp.ok || data.error || !data.data?.access_token) {

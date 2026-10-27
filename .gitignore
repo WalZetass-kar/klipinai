@@ -18,5 +18,6 @@ storage/transcript_cache.json
 storage/*.key
 storage/secret.key
 storage/*.tmp*
+*.zip
 !storage/.gitkeep
 !storage/klipin_db.json

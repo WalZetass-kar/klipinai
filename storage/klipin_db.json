@@ -20799,7 +20799,8 @@
       "stageStartedAt": "2026-10-26T07:54:50.593Z",
       "transcriptCached": true,
       "rankingSource": "deterministic",
-      "activeClipId": "clip-10"
+      "activeClipId": "clip-10",
+      "ownerId": "user_owner_default"
     }
   ],
   "settings": {
@@ -20813,13 +20814,22 @@
     "outputResolution": "1080p",
     "demoModeEnabled": true,
     "chunkSizeMb": 8,
-    "groqApiKey": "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",
-    "geminiApiKey": ""
+    "groqApiKey": "",
+    "geminiApiKey": "",
+    "groqApiKeyEnc": "edc76f2c7f149eae495c2c57:e0379901a87e869faab1e1f74104fea1:70db3a4f80f838082067506802abc33b73b2c5f4079bc528ff4be605878c5ac1b8d2a8768022cf7f63594f65e4fa935cb8001d72cfd66073"
   },
   "socialAccounts": [],
   "publishingQueue": [],
   "socialCredentials": {
     "encryptedTiktokClientKey": "a44945274be7021709f75894:560fab5f019b8f90d05df22141e28a46:22346d3886f91533776afe3e366dc5ac",
     "encryptedTiktokClientSecret": "1a3af9c5c289eddbbdce32a0:8de8abb7778aa4efe97c38cf6355ea8b:c67f79aecef0676c317c1d923d3236ef7abb89d09e0c8149ab7c742c3ca57e"
-  }
+  },
+  "users": [
+    {
+      "id": "user_owner_default",
+      "username": "admin",
+      "role": "admin",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    }
+  ]
 }

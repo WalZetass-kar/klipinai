@@ -209,7 +209,12 @@ export default function App() {
 
     let es: EventSource | null = null;
     try {
-      es = new EventSource(`/api/projects/${encodeURIComponent(processingProject.id)}/events`);
+      const token = api.getAuthToken();
+      const baseUrl = api.getBaseUrl();
+      const eventsUrl = `${baseUrl}/api/projects/${encodeURIComponent(processingProject.id)}/events${
+        token ? `?token=${encodeURIComponent(token)}` : ''
+      }`;
+      es = new EventSource(eventsUrl);
       es.onmessage = (event) => {
         try {
           const updated = JSON.parse(event.data) as Project;

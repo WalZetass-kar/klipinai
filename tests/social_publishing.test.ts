@@ -361,8 +361,19 @@ async function runSocialPublishingTests() {
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
   try {
+    // Authenticate session to obtain token for publishing endpoints
+    const sessionRes = await fetch(`${baseUrl}/api/auth/session`, { method: 'POST' });
+    assert.equal(sessionRes.status, 200);
+    const { token: authToken } = (await sessionRes.json()) as any;
+    const authHeaders = {
+      'Authorization': `Bearer ${authToken}`,
+      'Content-Type': 'application/json',
+    };
+
     // 7A: Platform status
-    const statusRes = await fetch(`${baseUrl}/api/social/platforms/status`);
+    const statusRes = await fetch(`${baseUrl}/api/social/platforms/status`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
     assert.equal(statusRes.status, 200);
     const platformList = await statusRes.json();
     assert.equal(Array.isArray(platformList), true);
@@ -371,7 +382,7 @@ async function runSocialPublishingTests() {
     // 7B: AI Content Generation Endpoint
     const aiRes = await fetch(`${baseUrl}/api/social/ai/generate-content`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({
         clipTitle: 'Tips Sukses',
         transcriptText: 'Tiga kunci sukses belajar koding konsisten, proyek riil, dan komunitas.',
@@ -387,7 +398,7 @@ async function runSocialPublishingTests() {
     // 7C: Enqueue a Social Post
     const enqueueRes = await fetch(`${baseUrl}/api/social/queue`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({
         projectId: 'proj_test_demo',
         clipId: 'clip_test_1',
@@ -406,7 +417,9 @@ async function runSocialPublishingTests() {
     assert.equal(createdJob.platform, 'instagram');
 
     // 7D: List queue
-    const queueListRes = await fetch(`${baseUrl}/api/social/queue`);
+    const queueListRes = await fetch(`${baseUrl}/api/social/queue`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
     assert.equal(queueListRes.status, 200);
     const queueJobs = await queueListRes.json();
     assert.equal(Array.isArray(queueJobs), true);
@@ -415,7 +428,7 @@ async function runSocialPublishingTests() {
     // 7E: Edit scheduled job
     const editRes = await fetch(`${baseUrl}/api/social/queue/${createdJob.id}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({
         metadata: { selectedTitle: 'Video Instagram Baru (Updated)' },
       }),
@@ -427,6 +440,7 @@ async function runSocialPublishingTests() {
     // 7F: Delete job
     const deleteRes = await fetch(`${baseUrl}/api/social/queue/${createdJob.id}`, {
       method: 'DELETE',
+      headers: { Authorization: `Bearer ${authToken}` },
     });
     assert.equal(deleteRes.status, 200);
     const deleteData = await deleteRes.json();
@@ -442,7 +456,7 @@ async function runSocialPublishingTests() {
     // 8A: Save BYOK Credentials
     const saveCredsRes = await fetch(`${baseUrl}/api/social/credentials`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({
         youtubeClientId: 'test_yt_client_id_123456789.apps.googleusercontent.com',
         youtubeClientSecret: 'test_yt_client_secret_987654321',
@@ -461,7 +475,9 @@ async function runSocialPublishingTests() {
     assert(saveCredsData.status.youtubeClientIdMasked.includes('••••'));
 
     // 8B: Get Masked Credentials
-    const getCredsRes = await fetch(`${baseUrl}/api/social/credentials`);
+    const getCredsRes = await fetch(`${baseUrl}/api/social/credentials`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
     assert.equal(getCredsRes.status, 200);
     const credsStatus = await getCredsRes.json();
     assert.equal(credsStatus.youtubeConfigured, true);
@@ -471,7 +487,7 @@ async function runSocialPublishingTests() {
     // 8C: Connect Instant Sandbox Account (YouTube)
     const sandboxRes = await fetch(`${baseUrl}/api/social/accounts/sandbox-connect`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({ platform: 'youtube' }),
     });
     assert.equal(sandboxRes.status, 200);
@@ -482,7 +498,9 @@ async function runSocialPublishingTests() {
     assert(sandboxData.account.accountName.includes('Sandbox'));
 
     // 8D: Check accounts list includes sandbox account
-    const accountsRes = await fetch(`${baseUrl}/api/social/accounts`);
+    const accountsRes = await fetch(`${baseUrl}/api/social/accounts`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
     assert.equal(accountsRes.status, 200);
     const accounts = await accountsRes.json();
     assert(accounts.some((a: any) => a.platform === 'youtube' && a.connected));

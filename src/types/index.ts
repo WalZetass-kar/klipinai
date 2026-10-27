@@ -55,6 +55,7 @@ export interface SocialContentMetadata {
 
 export interface SocialAccount {
   id: string;
+  ownerId?: string;
   platform: SocialPlatform;
   accountName: string;
   accountHandle: string;
@@ -79,6 +80,7 @@ export type SocialPublishStatus =
 
 export interface PublishingJob {
   id: string;
+  ownerId?: string;
   projectId: string;
   clipId: string;
   clipTitle: string;
@@ -308,6 +310,7 @@ export interface ClipCandidate {
 export interface Project {
   id: string;
   title: string;
+  ownerId?: string;
   isDemo?: boolean;
   splitMode?: SplitMode;
   sourceType: 'upload' | 'url' | 'demo';
@@ -430,4 +433,16 @@ export interface BackendHealth {
   tempStorageBytes: number;
   storageConfig?: StorageConfigInfo;
   message: string;
+}
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  role: 'admin' | 'user';
+}
+
+export interface AuthSessionResponse {
+  token: string;
+  user: AuthUser;
+  expiresAt: number;
 }
