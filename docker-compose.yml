@@ -11,11 +11,30 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3000
+      - APP_URL=${APP_URL:-http://localhost:3000}
+      - KLIPIN_ENCRYPTION_KEY=${KLIPIN_ENCRYPTION_KEY:-}
       - GROQ_API_KEY=${GROQ_API_KEY:-}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - KLIPIN_STORAGE_DIR=/app/storage
+      - KLIPIN_MAX_CONCURRENT_JOBS=${KLIPIN_MAX_CONCURRENT_JOBS:-2}
+      - KLIPIN_MAX_UPLOAD_GB=${KLIPIN_MAX_UPLOAD_GB:-10}
+      - KLIPIN_CHUNK_SIZE_MB=${KLIPIN_CHUNK_SIZE_MB:-8}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-}
+      - META_APP_ID=${META_APP_ID:-}
+      - META_APP_SECRET=${META_APP_SECRET:-}
+      - TIKTOK_CLIENT_KEY=${TIKTOK_CLIENT_KEY:-}
+      - TIKTOK_CLIENT_SECRET=${TIKTOK_CLIENT_SECRET:-}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
     volumes:
       - ./storage:/app/storage
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
     logging:
       driver: "json-file"
       options:

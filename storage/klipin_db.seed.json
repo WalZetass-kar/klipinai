@@ -1,0 +1,21 @@
+{
+  "projects": [],
+  "settings": {
+    "defaultAspectRatio": "9:16",
+    "defaultDuration": "30-60",
+    "language": "id",
+    "theme": "dark",
+    "pythonBackendUrl": "http://127.0.0.1:8000"
+  },
+  "socialAccounts": [],
+  "publishingQueue": [],
+  "socialCredentials": {},
+  "users": [
+    {
+      "id": "user_owner_default",
+      "username": "admin",
+      "role": "admin",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    }
+  ]
+}

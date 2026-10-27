@@ -2,14 +2,31 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "framework": "vite",
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" }
+      ]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/:match*",
-      "destination": "https://tin-steering-affiliate-fur.trycloudflare.com/api/:match*"
+      "destination": "https://ais-dev-lu5hjzxme4qvuk5pkvd6mw-569086160206.asia-southeast1.run.app/api/:match*"
     },
     {
       "source": "/storage/:match*",
-      "destination": "https://tin-steering-affiliate-fur.trycloudflare.com/storage/:match*"
+      "destination": "https://ais-dev-lu5hjzxme4qvuk5pkvd6mw-569086160206.asia-southeast1.run.app/storage/:match*"
     },
     {
       "source": "/((?!api|storage).*)",

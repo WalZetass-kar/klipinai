@@ -175,14 +175,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
         <div className="space-y-2">
           <label className="block text-xs font-semibold text-neutral-300">
-            URL Server Backend (Cloudflare Tunnel / Server Sendiri)
+            URL Server Backend Permanen (Cloud Run / VPS / Custom Domain)
           </label>
           <div className="flex flex-col sm:flex-row gap-2">
             <input
               type="url"
               value={backendUrl}
               onChange={(e) => setBackendUrl(e.target.value)}
-              placeholder="https://xxxx.trycloudflare.com (kosongkan untuk localhost)"
+              placeholder="https://api.domain-anda.com (kosongkan untuk origin saat ini)"
               className="flex-1 px-4 py-2.5 text-xs font-mono bg-neutral-950 border border-neutral-800/80 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
             />
             <button
@@ -199,10 +199,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <span className="text-neutral-500">Shortcut cepat:</span>
             <button
               type="button"
-              onClick={() => handleSaveBackendUrl('https://tin-steering-affiliate-fur.trycloudflare.com')}
+              onClick={() => handleSaveBackendUrl(typeof window !== 'undefined' ? window.location.origin : '')}
               className="px-2.5 py-1 rounded-lg bg-neutral-950 border border-neutral-800 hover:border-lime-400/50 text-neutral-300 hover:text-lime-400 cursor-pointer transition-colors"
             >
-              ⚡ Pakai Cloudflare Tunnel Aktif
+              🌐 Pakai Host Origin Saat Ini
             </button>
             {backendUrl && (
               <button

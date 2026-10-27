@@ -1,23 +1,48 @@
+# Dependencies & Builds
 node_modules/
 build/
 dist/
 coverage/
+
+# OS & Logs
 .DS_Store
 *.log
+*.swp
+
+# Environment variables (allow all .example templates)
 .env*
-!.env.example
+!.env*.example
+
+# Python runtime artifacts
 __pycache__/
 *.pyc
 *.pyo
 .pytest_cache/
+backend_python/__pycache__/
+.venv/
+opt/
+
+# Testing & Browser automation
 .playwright-cli/
+tests/tmp/
+
+# Storage & Runtime Data (Prevent accidental data leaks)
 storage/clips/*
 storage/uploads/*
 storage/temp/*
 storage/transcript_cache.json
 storage/*.key
 storage/secret.key
+storage/klipin_db.json
+storage/klipin_db.json.*
 storage/*.tmp*
-*.zip
 !storage/.gitkeep
-!storage/klipin_db.json
+!storage/klipin_db.seed.json
+!storage/audio/
+!storage/broll/
+
+# Archives & Backups
+*.zip
+*.tar.gz
+*.tgz
+klipinai-source.zip

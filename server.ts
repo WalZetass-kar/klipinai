@@ -89,6 +89,11 @@ import {
   hashPassword,
   verifyPassword,
 } from './server/auth.ts';
+import {
+  validateStartupConfiguration,
+  logger,
+  getAppEnvironment,
+} from './server/config.ts';
 
 dotenv.config();
 
@@ -409,6 +414,24 @@ function loadDb(): DatabaseSchema {
       }
 
       return loadedDb;
+    } else {
+      const seedFile = path.join(STORAGE_ROOT, 'klipin_db.seed.json');
+      if (fs.existsSync(seedFile)) {
+        try {
+          const raw = fs.readFileSync(seedFile, 'utf-8');
+          const parsed = JSON.parse(raw);
+          const initialDb: DatabaseSchema = {
+            projects: Array.isArray(parsed.projects) ? parsed.projects : [],
+            settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
+            socialAccounts: Array.isArray(parsed.socialAccounts) ? parsed.socialAccounts : [],
+            publishingQueue: Array.isArray(parsed.publishingQueue) ? parsed.publishingQueue : [],
+            socialCredentials: parsed.socialCredentials || {},
+            users: Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : [DEFAULT_ADMIN_USER],
+          };
+          saveDb(initialDb);
+          return initialDb;
+        } catch {}
+      }
     }
   } catch (e) {
     console.warn('Failed to read DB file, initializing clean store:', e);
@@ -3345,7 +3368,7 @@ export async function createAppServer(attachVite = true) {
   app.use(express.json({ limit: '50mb' }));
   app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
-  // HTTP Security Headers
+  // HTTP Security Headers & Cache-Control Policies
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
@@ -3353,6 +3376,15 @@ export async function createAppServer(attachVite = true) {
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+
+    // Cache-Control: prevent caching sensitive API data; cache immutable static assets
+    if (req.path.startsWith('/api/')) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+    } else if (req.path.startsWith('/assets/')) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     }
     next();
   });
@@ -3685,6 +3717,42 @@ export async function createAppServer(attachVite = true) {
     }
 
     return streamMediaFileWithRanges(req, res, filePath);
+  });
+
+  // 0a. Kubernetes / Cloud Run Liveness Probe
+  app.get('/healthz', (_req, res) => {
+    res.status(200).json({
+      status: 'ok',
+      uptime: process.uptime(),
+      timestamp: new Date().toISOString(),
+      env: getAppEnvironment(),
+    });
+  });
+
+  // 0b. Kubernetes / Cloud Run Readiness Probe
+  app.get('/readyz', async (_req, res) => {
+    try {
+      const testFile = path.join(TEMP_DIR, `.ready_probe_${Date.now()}`);
+      fs.writeFileSync(testFile, '1');
+      fs.unlinkSync(testFile);
+
+      if (!db || !Array.isArray(db.projects)) {
+        return res.status(503).json({ status: 'not_ready', error: 'Database belum terinisialisasi.' });
+      }
+
+      res.status(200).json({
+        status: 'ready',
+        uptime: process.uptime(),
+        env: getAppEnvironment(),
+        storageReady: true,
+        databaseReady: true,
+      });
+    } catch (err: any) {
+      res.status(503).json({
+        status: 'not_ready',
+        error: `Penyimpanan tidak siap: ${err.message}`,
+      });
+    }
   });
 
   // 1. Backend Health Check & Storage Capacity Info
@@ -6931,11 +6999,21 @@ const currentFilePath = fileURLToPath(import.meta.url);
 const isMain =
   process.argv[1] && path.resolve(process.argv[1]) === path.resolve(currentFilePath);
 if (isMain) {
+  const startup = validateStartupConfiguration();
+  if (!startup.valid) {
+    if (startup.config.env === 'production') {
+      logger.error('Startup validation failed. Halting application.', { errors: startup.errors });
+      process.exit(1);
+    } else {
+      logger.warn('Startup configuration warnings (non-production):', { errors: startup.errors });
+    }
+  }
+
   const currentDirPath = path.dirname(currentFilePath);
   const shouldAttachVite = process.env.NODE_ENV !== 'production' || !fs.existsSync(path.resolve(currentDirPath, 'dist'));
   createAppServer(shouldAttachVite).then((app) => {
     app.listen(PORT, '0.0.0.0', () => {
-      console.log(`Klipin AI server running on http://0.0.0.0:${PORT}`);
+      logger.info(`Klipin AI server running on http://0.0.0.0:${PORT} [environment: ${startup.config.env}]`);
     });
   });
 }

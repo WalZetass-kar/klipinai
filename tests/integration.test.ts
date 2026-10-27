@@ -26,6 +26,10 @@ import {
   checkDiskSpaceForUpload,
   STORAGE_ROOT,
 } from '../server.ts';
+import {
+  validateStartupConfiguration,
+  scrubSensitiveLogText,
+} from '../server/config.ts';
 
 async function runTests() {
   console.log('=== Klipin AI End-to-End Integration Audit ===');
@@ -985,6 +989,60 @@ async function runTests() {
     fs.writeFileSync(path.join(STORAGE_ROOT, 'klipin_db.json'), JSON.stringify(activeDb, null, 2));
 
     console.log('[PASS] 12. Pipeline Hardening, Render Validation, Error Sanitization, Telemetry Metrics, and Retry Idempotency (409) verified');
+
+    // ------------------------------------------------------------------------
+    // 13. Production Readiness: Healthz, Readyz, Cache Policies, Startup Validation & Log Scrubbing
+    // ------------------------------------------------------------------------
+    // 13a. Liveness probe /healthz
+    const livenessRes = await fetch(`${baseUrl}/healthz`);
+    assert.equal(livenessRes.status, 200, 'Liveness probe /healthz must return 200');
+    const livenessData: any = await livenessRes.json();
+    assert.equal(livenessData.status, 'ok');
+
+    // 13b. Readiness probe /readyz
+    const readinessRes = await fetch(`${baseUrl}/readyz`);
+    assert.equal(readinessRes.status, 200, 'Readiness probe /readyz must return 200');
+    const readinessData: any = await readinessRes.json();
+    assert.equal(readinessData.status, 'ready');
+    assert.equal(readinessData.storageReady, true);
+    assert.equal(readinessData.databaseReady, true);
+
+    // 13c. Cache-Control on API endpoints (must prevent caching sensitive data)
+    const apiCacheRes = await fetch(`${baseUrl}/api/backend-health`);
+    assert.match(
+      apiCacheRes.headers.get('cache-control') || '',
+      /no-store/i,
+      'API endpoints must enforce Cache-Control: no-store'
+    );
+
+    // 13d. Startup validation in production mode (requires KLIPIN_ENCRYPTION_KEY & APP_URL)
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevKey = process.env.KLIPIN_ENCRYPTION_KEY;
+    try {
+      process.env.NODE_ENV = 'production';
+      delete process.env.KLIPIN_ENCRYPTION_KEY;
+      delete process.env.APP_URL;
+
+      const prodValFail = validateStartupConfiguration();
+      assert.equal(prodValFail.valid, false, 'Production startup without encryption key and APP_URL must fail');
+      assert.ok(prodValFail.errors.some((e) => e.includes('KLIPIN_ENCRYPTION_KEY')));
+      assert.ok(prodValFail.errors.some((e) => e.includes('APP_URL')));
+    } finally {
+      process.env.NODE_ENV = prevNodeEnv;
+      if (prevKey) process.env.KLIPIN_ENCRYPTION_KEY = prevKey;
+    }
+
+    // 13e. Structured logger sensitive data scrubbing
+    const leakSampleLog = 'Connected with AIzaSyC8901234567890123456789012345678 and gsk_mockgroq1234567890abcdef1234567890 and Bearer eyJhbGciOiJIUzI1NiJ9.test';
+    const cleanLog = scrubSensitiveLogText(leakSampleLog);
+    assert.equal(cleanLog.includes('AIzaSy'), false);
+    assert.equal(cleanLog.includes('gsk_mock'), false);
+    assert.equal(cleanLog.includes('eyJhbGci'), false);
+    assert.equal(cleanLog.includes('[REDACTED_GEMINI_KEY]'), true);
+    assert.equal(cleanLog.includes('[REDACTED_GROQ_KEY]'), true);
+    assert.equal(cleanLog.includes('[REDACTED_TOKEN]'), true);
+
+    console.log('[PASS] 13. Healthz, Readyz, Cache Policies, Production Startup Validation & Log Scrubbing verified');
   } finally {
     server.close();
   }

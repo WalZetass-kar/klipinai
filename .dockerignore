@@ -1,15 +1,47 @@
+# Version Control & CI
 .git
 .github
+
+# Testing & Cache
 .pytest_cache
+.playwright-cli
+tests/tmp
+*.log
+
+# Dependencies & Build artifacts (rebuilt in container)
 node_modules
 dist
+
+# Runtime Storage & Secrets (Never bake into Docker images)
 storage/uploads/*
 storage/clips/*
 storage/temp/*
+storage/transcript_cache.json
+storage/*.key
+storage/secret.key
+storage/klipin_db.json
+storage/klipin_db.json.*
+storage/*.tmp*
 !storage/.gitkeep
-backend_python/__pycache__
+!storage/klipin_db.seed.json
+!storage/audio/
+!storage/broll/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Python runtime artifacts
+__pycache__
 *.pyc
 *.pyo
-*.log
+backend_python/__pycache__
+
+# Archives & Temporary files
+*.zip
+*.tar.gz
+*.tgz
+klipinai-source.zip
 .DS_Store
 *.swp
