@@ -19,6 +19,7 @@ import {
   Flame,
 } from 'lucide-react';
 import {
+  AiHookOption,
   AspectRatio,
   AudioMixConfig,
   BgMusicTrack,
@@ -122,6 +123,9 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
   const [suggestedTitles, setSuggestedTitles] = useState<string[]>([]);
   const [titleSource, setTitleSource] = useState<string | null>(null);
   const [isGeneratingTitles, setIsGeneratingTitles] = useState(false);
+  const [aiHookSuggestions, setAiHookSuggestions] = useState<AiHookOption[]>([]);
+  const [hookSource, setHookSource] = useState<string | null>(null);
+  const [isGeneratingHooks, setIsGeneratingHooks] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isRerendering, setIsRerendering] = useState(false);
   const [statusToast, setStatusToast] = useState<string | null>(null);
@@ -344,6 +348,48 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
     }
   };
 
+  const handleGenerateAiHooks = async () => {
+    setIsGeneratingHooks(true);
+    setActionError(null);
+    try {
+      const clipSegments = localTranscript.filter(
+        (s) => s.end >= startTimeInput && s.start <= endTimeInput
+      );
+      const text =
+        clipSegments.map((s) => s.text).join(' ') ||
+        activeClip?.summaryId ||
+        activeClip?.keyQuote ||
+        titleInput;
+      const res = await api.generateAiHooks(
+        text,
+        titleInput || activeClip?.titleId,
+        project.clipperNotes
+      );
+      if (res?.hooks && res.hooks.length > 0) {
+        setAiHookSuggestions(res.hooks);
+        setHookSource(res.source === 'gemini' ? 'Gemini AI' : 'Analisis Kalimat Transkrip');
+      }
+    } catch (err: any) {
+      setActionError(err?.message || 'Gagal meracik formula Hook AI');
+    } finally {
+      setIsGeneratingHooks(false);
+    }
+  };
+
+  const handleApplyAiHook = (hookOpt: AiHookOption) => {
+    setHookConfig((prev) => ({
+      ...prev,
+      enabled: true,
+      customText: {
+        ...prev.customText,
+        line1: hookOpt.line1,
+        line2: hookOpt.line2,
+        line3: hookOpt.line3,
+        default: hookOpt.default,
+      },
+    }));
+  };
+
   const handleGenerateCreativeCopy = async (targetAngle?: CreativeAngle) => {
     const angleToUse = targetAngle || creativeAngle;
     setIsGeneratingCopy(true);
@@ -357,11 +403,16 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         activeClip.keyQuote ||
         titleInput;
 
+      const mergedInstructions = [
+        project.clipperNotes ? `Panduan Materi Clipper: ${project.clipperNotes}` : '',
+        customInstructions.trim(),
+      ].filter(Boolean).join('\n\n') || undefined;
+
       const res = await api.generateSocialContent({
         transcriptText: text,
         style: 'engaging',
         creativeAngle: angleToUse,
-        customInstructions: customInstructions.trim() || undefined,
+        customInstructions: mergedInstructions,
         durationSec: activeClip.duration,
         clipTitle: titleInput || activeClip.titleId,
       });
@@ -891,10 +942,79 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
 
                       {/* Teks Hook Custom (3 Baris / Multi-line) */}
                       {hookConfig.style !== 'default' ? (
-                        <div className="space-y-2.5 bg-neutral-900/60 p-3.5 rounded-xl border border-neutral-800/80">
-                          <label className="block text-xs font-semibold text-neutral-200">
-                            Teks Hook 3 Baris Kinetik
-                          </label>
+                        <div className="space-y-3 bg-neutral-900/60 p-3.5 rounded-xl border border-neutral-800/80">
+                          <div className="flex items-center justify-between">
+                            <label className="block text-xs font-semibold text-neutral-200">
+                              Teks Hook 3 Baris Kinetik
+                            </label>
+                            <button
+                              type="button"
+                              onClick={handleGenerateAiHooks}
+                              disabled={isGeneratingHooks}
+                              className="inline-flex items-center gap-1.5 text-xs text-lime-400 hover:text-lime-300 hover:underline cursor-pointer font-medium disabled:opacity-50"
+                            >
+                              {isGeneratingHooks ? (
+                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Sparkles className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                {isGeneratingHooks ? 'Meracik Formula Hook...' : '✨ Buat Auto Hook AI'}
+                              </span>
+                            </button>
+                          </div>
+
+                          {aiHookSuggestions.length > 0 && (
+                            <div className="bg-neutral-950/90 border border-neutral-800 rounded-xl p-3 space-y-2.5">
+                              <div className="flex items-center justify-between">
+                                <span className="text-[11px] font-mono text-neutral-400">
+                                  Rekomendasi Hook AI ({hookSource}) — Klik untuk terapkan:
+                                </span>
+                                <span className="text-[10px] text-lime-400 font-mono">1-Klik Terapkan</span>
+                              </div>
+                              <div className="space-y-2">
+                                {aiHookSuggestions.map((h, idx) => {
+                                  const isApplied =
+                                    hookConfig.customText?.line1 === h.line1 &&
+                                    hookConfig.customText?.line2 === h.line2 &&
+                                    hookConfig.customText?.line3 === h.line3;
+                                  return (
+                                    <button
+                                      key={idx}
+                                      type="button"
+                                      onClick={() => handleApplyAiHook(h)}
+                                      className={`w-full text-left p-2.5 rounded-lg border transition-all cursor-pointer ${
+                                        isApplied
+                                          ? 'bg-lime-400/10 border-lime-400/60 ring-1 ring-lime-400/30'
+                                          : 'bg-neutral-900/80 border-neutral-800 hover:border-neutral-700 hover:bg-neutral-800/60'
+                                      }`}
+                                    >
+                                      <div className="flex items-center justify-between mb-1">
+                                        <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-neutral-800 text-lime-300 border border-lime-400/20">
+                                          {h.angle}
+                                        </span>
+                                        {isApplied && (
+                                          <span className="text-[10px] font-mono text-lime-400 flex items-center gap-1">
+                                            <Check className="w-3 h-3" /> Terpilih
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="text-[10px] font-mono text-neutral-400 uppercase">
+                                        [{h.line1}]
+                                      </div>
+                                      <div className="text-xs font-bold text-neutral-100">
+                                        {h.line2}
+                                      </div>
+                                      <div className="text-[11px] text-neutral-400 italic">
+                                        "{h.line3}"
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
                           <div className="grid grid-cols-1 gap-2.5">
                             <div>
                               <span className="text-[11px] text-neutral-400 font-mono block mb-1">
@@ -959,10 +1079,51 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                           </div>
                         </div>
                       ) : (
-                        <div className="space-y-1.5 bg-neutral-900/60 p-3.5 rounded-xl border border-neutral-800/80">
-                          <label className="block text-xs font-semibold text-neutral-200">
-                            Teks Kutipan Hook (TikTok Quote Card)
-                          </label>
+                        <div className="space-y-2.5 bg-neutral-900/60 p-3.5 rounded-xl border border-neutral-800/80">
+                          <div className="flex items-center justify-between">
+                            <label className="block text-xs font-semibold text-neutral-200">
+                              Teks Kutipan Hook (TikTok Quote Card)
+                            </label>
+                            <button
+                              type="button"
+                              onClick={handleGenerateAiHooks}
+                              disabled={isGeneratingHooks}
+                              className="inline-flex items-center gap-1.5 text-xs text-lime-400 hover:text-lime-300 hover:underline cursor-pointer font-medium disabled:opacity-50"
+                            >
+                              {isGeneratingHooks ? (
+                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Sparkles className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                {isGeneratingHooks ? 'Meracik Hook AI...' : '✨ Buat Auto Hook AI'}
+                              </span>
+                            </button>
+                          </div>
+
+                          {aiHookSuggestions.length > 0 && (
+                            <div className="bg-neutral-950/90 border border-neutral-800 rounded-xl p-3 space-y-2">
+                              <span className="text-[11px] font-mono text-neutral-400 block">
+                                Pilihan Formula Hook Viral ({hookSource}) — Klik untuk terapkan:
+                              </span>
+                              <div className="space-y-1.5">
+                                {aiHookSuggestions.map((h, idx) => (
+                                  <button
+                                    key={idx}
+                                    type="button"
+                                    onClick={() => handleApplyAiHook(h)}
+                                    className="w-full text-left p-2 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-xs text-neutral-200 transition-colors border border-neutral-800 cursor-pointer"
+                                  >
+                                    <span className="text-[10px] text-lime-400 font-mono block mb-0.5">
+                                      {h.angle}
+                                    </span>
+                                    "{h.default || `${h.line1}: ${h.line2}`}"
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
                           <input
                             type="text"
                             value={hookConfig.customText?.default ?? titleInput}

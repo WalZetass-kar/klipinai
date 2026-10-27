@@ -22,6 +22,8 @@ interface DetailVideoViewProps {
   filename: string;
   title: string;
   onTitleChange: (newTitle: string) => void;
+  clipperNotes?: string;
+  onClipperNotesChange?: (notes: string) => void;
   hookConfig: HookConfig;
   onHookConfigChange: (newConfig: HookConfig) => void;
   cropMode: CropMode;
@@ -76,6 +78,8 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
   filename,
   title,
   onTitleChange,
+  clipperNotes = '',
+  onClipperNotesChange,
   hookConfig,
   onHookConfigChange,
   cropMode,
@@ -375,6 +379,29 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
               className="bg-[#0E1013] border border-neutral-700/70 focus:border-orange-500 rounded-lg px-3 py-2 text-sm text-white placeholder-neutral-500 outline-none transition-colors"
             />
             <span className="text-[11px] text-neutral-500 truncate">Berkas: {filename}</span>
+          </div>
+
+          {/* Materi & Brief Clipper untuk AI */}
+          <div className="bg-[#14161A] border border-neutral-800/80 rounded-xl p-4 flex flex-col gap-2 shadow-sm">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-neutral-300 uppercase tracking-wider flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-lime-400" />
+                <span>Materi &amp; Brief Clipper untuk AI (Opsional)</span>
+              </label>
+              <span className="text-[10px] font-mono text-lime-400/90">Konteks AI</span>
+            </div>
+            <p className="text-[11px] text-neutral-400 leading-relaxed">
+              Tulis catatan materi, outline, script, atau poin yang ingin di-highlight agar AI memprioritaskan klip sesuai materi.
+            </p>
+            <textarea
+              aria-label="Materi dan brief clipper untuk AI"
+              rows={2}
+              disabled={isSubmitting}
+              value={clipperNotes}
+              onChange={(e) => onClipperNotesChange?.(e.target.value)}
+              placeholder="Misal: Fokus pada materi strategi jualan online, highlight bagian tips hemat modal..."
+              className="bg-[#0E1013] border border-neutral-700/70 focus:border-lime-400 rounded-lg px-3 py-2 text-xs text-white placeholder-neutral-500 outline-none transition-colors leading-relaxed font-sans"
+            />
           </div>
 
           {/* AI Engine Status Badge */}

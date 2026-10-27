@@ -194,6 +194,15 @@ export interface HookConfig {
   };
 }
 
+export interface AiHookOption {
+  line1: string;
+  line2: string;
+  line3: string;
+  default: string;
+  angle: string;
+  score?: number;
+}
+
 export interface WatermarkConfig {
   enabled: boolean;
   text?: string;
@@ -335,6 +344,7 @@ export interface Project {
   normalizeAudio?: boolean;
   audioMix?: AudioMixConfig;
   brollConfig?: BRollConfig;
+  clipperNotes?: string;
   estimatedSegmentCount?: number;
   manifest?: SplitManifest;
   status: JobStage;

@@ -184,6 +184,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
   const [uploadHandle, setUploadHandle] = useState<UploadControlHandle | null>(null);
   const [isUploadPaused, setIsUploadPaused] = useState(false);
   const [title, setTitle] = useState('');
+  const [clipperNotes, setClipperNotes] = useState<string>('');
 
   // Auto Split settings
   const [targetSegmentPreset, setTargetSegmentPreset] = useState<number | 'custom'>(30);
@@ -394,11 +395,6 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
         const cleanName = rawFile.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
         setTitle(cleanName);
       }
-
-      // Transition to Clippost Detail Video studio if in AI Highlight mode
-      if (splitMode === 'ai_highlight') {
-        setViewMode('detail');
-      }
     } catch {
       if (version !== selectionVersion.current) return;
       setSelectedFile(null);
@@ -528,6 +524,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
       brollConfig: brollConfig.enabled ? brollConfig : undefined,
       normalizeAudio,
       autoRenderAllClips,
+      clipperNotes: clipperNotes.trim() || undefined,
     };
 
     const effectiveAspectRatio: AspectRatio =
@@ -639,6 +636,8 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
         filename={selectedFile?.name || (sourceUrl ? 'Tautan Video URL' : 'video.mp4')}
         title={title}
         onTitleChange={setTitle}
+        clipperNotes={clipperNotes}
+        onClipperNotesChange={setClipperNotes}
         hookConfig={hookConfig}
         onHookConfigChange={setHookConfig}
         cropMode={cropMode}
@@ -1222,6 +1221,51 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
               placeholder="Misal: Podcast Bisnis Episode 12 - Full Partisi / Highlight"
               className="w-full px-4 py-2.5 text-xs bg-neutral-950 border border-neutral-800/80 rounded-xl text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-lime-400 leading-relaxed"
             />
+          </div>
+
+          {/* MATERI & BRIEF CLIPPER UNTUK AI (CLIPPERS KNOWLEDGE CONTEXT) */}
+          <div className="pt-4 border-t border-neutral-800/80 space-y-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <label className="text-xs font-semibold text-neutral-200 flex items-center gap-2">
+                <Sparkles className="w-3.5 h-3.5 text-lime-400" />
+                <span>Materi &amp; Brief Clipper untuk AI (Opsional)</span>
+              </label>
+              <span className="text-[11px] font-mono text-lime-400/90 font-medium">
+                AI Grounding Context
+              </span>
+            </div>
+            <p className="text-xs text-neutral-400 leading-relaxed">
+              Kadang clipper wajib memotong video sesuai materi/outline tertentu. Tuliskan topik utama, poin-poin penting presentasi, script, atau bagian yang wajib disorot agar AI memprioritaskan momen, judul, dan hook kinetik yang relevan.
+            </p>
+            <textarea
+              rows={3}
+              value={clipperNotes}
+              onChange={(e) => setClipperNotes(e.target.value)}
+              placeholder="Contoh: Fokus pada tips menghemat budget operasional di menit ke-5, highlight strategi promosi tanpa modal, dan pastikan bagian closing dengan CTA akun terpilih sebagai klip penutup."
+              className="w-full px-4 py-3 text-xs bg-neutral-950 border border-neutral-800/80 rounded-xl text-neutral-100 placeholder-neutral-600 focus:outline-none focus:border-lime-400 leading-relaxed font-sans"
+            />
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="text-[10px] text-neutral-500 font-mono">Template Cepat:</span>
+              {[
+                'Sorot tips & solusi praktis',
+                'Fokus pada studi kasus nyata',
+                'Pilih momen kontroversial & memicu debat',
+                'Highlight bagian closing & call-to-action',
+              ].map((template) => (
+                <button
+                  key={template}
+                  type="button"
+                  onClick={() =>
+                    setClipperNotes((prev) =>
+                      prev.trim() ? `${prev.trim()}\n• ${template}` : `• ${template}`
+                    )
+                  }
+                  className="px-2.5 py-1 text-[10px] bg-neutral-900 border border-neutral-800 hover:border-lime-400/50 hover:text-lime-300 text-neutral-300 rounded-lg transition-colors cursor-pointer"
+                >
+                  + {template}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* MODE 1: AUTO SPLIT SETTINGS */}

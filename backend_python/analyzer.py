@@ -303,6 +303,7 @@ def rank_candidates_with_gemini(
     transcript_by_id: Dict[str, str],
     api_key: Optional[str] = None,
     http_post_fn: Optional[Callable[[str, bytes, Dict[str, str]], bytes]] = None,
+    clipper_notes: Optional[str] = None,
 ) -> List[MomentCandidate]:
     """
     Optionally uses server-side Gemini API (`gemini-3.8-flash`) to refine candidate
@@ -323,9 +324,17 @@ def rank_candidates_with_gemini(
         for c in candidates
     ]
 
+    clipper_guidance = ""
+    if clipper_notes and clipper_notes.strip():
+        clipper_guidance = (
+            f"\nPanduan Materi / Brief Khusus dari Clipper:\n\"{clipper_notes.strip()}\"\n"
+            "Wajib prioritaskan momen yang selaras dengan panduan materi di atas dan sesuaikan title_id/summary_id agar sesuai fokus materi.\n"
+        )
+
     prompt = (
         "Anda adalah editor video pendek profesional Indonesia. "
         "Analisis daftar kandidat klip berikut berdasarkan kutipan transkrip aslinya. "
+        f"{clipper_guidance}"
         "Aturan wajib:\n"
         "1. Buat `title_id` (judul Bahasa Indonesia, maksimal 8 kata) yang 100% berakar pada isi `transcript_excerpt` (jangan mengarang topik di luar teks).\n"
         "2. Buat `summary_id` (1 kalimat ringkasan padat Bahasa Indonesia sesuai transkrip).\n"
@@ -417,6 +426,7 @@ def rank_candidates_with_groq(
     transcript_by_id: Dict[str, str],
     api_key: Optional[str] = None,
     http_post_fn: Optional[Callable[[str, bytes, Dict[str, str]], bytes]] = None,
+    clipper_notes: Optional[str] = None,
 ) -> List[MomentCandidate]:
     """
     Uses Groq Cloud API (llama-3.3-70b-versatile) to refine candidate rankings
@@ -436,9 +446,17 @@ def rank_candidates_with_groq(
         for c in candidates
     ]
 
+    clipper_guidance = ""
+    if clipper_notes and clipper_notes.strip():
+        clipper_guidance = (
+            f"\nPanduan Materi / Brief Khusus dari Clipper:\n\"{clipper_notes.strip()}\"\n"
+            "Wajib prioritaskan momen yang selaras dengan panduan materi di atas dan sesuaikan title_id/summary_id agar sesuai fokus materi.\n"
+        )
+
     prompt = (
         "Anda adalah editor video pendek profesional Indonesia (TikTok, Reels, Shorts). "
         "Analisis daftar kandidat klip berikut berdasarkan kutipan transkrip aslinya. "
+        f"{clipper_guidance}"
         "Aturan wajib:\n"
         "1. Buat `title_id` (judul Bahasa Indonesia viral, maksimal 8 kata) yang 100% berakar pada `transcript_excerpt`.\n"
         "2. Buat `summary_id` (1 kalimat ringkasan padat Bahasa Indonesia sesuai transkrip).\n"
@@ -537,6 +555,7 @@ def identify_candidate_moments(
     preserve_chronological_order: bool = True,
     groq_api_key: Optional[str] = None,
     groq_http_post_fn: Optional[Callable[[str, bytes, Dict[str, str]], bytes]] = None,
+    clipper_notes: Optional[str] = None,
 ) -> List[MomentCandidate]:
     """
     Deterministic highlight candidate generator that strictly preserves sentence
@@ -605,6 +624,16 @@ def identify_candidate_moments(
             hook = score_hook_strength(first_s.text, combined_text)
             comp = score_completeness(first_s, last_s)
             rel = score_relevance(combined_text, clip_dur)
+
+            # Boost relevance & standalone score if moment matches clipper brief/material notes
+            if clipper_notes and clipper_notes.strip():
+                clean_notes_words = [w.lower() for w in re.findall(r'\b[a-zA-Z0-9]{4,}\b', clipper_notes)]
+                if clean_notes_words:
+                    matches = sum(1 for w in set(clean_notes_words) if w in combined_text.lower())
+                    if matches > 0:
+                        match_boost = min(30.0, (matches / len(set(clean_notes_words))) * 40.0 + 10.0)
+                        rel = min(100.0, rel + match_boost)
+
             standalone = round(hook * 0.40 + comp * 0.35 + rel * 0.25, 1)
 
             title_id, summary_id = generate_indonesian_title(combined_text, candidate_idx)
@@ -658,6 +687,7 @@ def identify_candidate_moments(
             transcript_by_id=transcript_by_id,
             api_key=effective_groq,
             http_post_fn=groq_http_post_fn,
+            clipper_notes=clipper_notes,
         )
     elif use_gemini and candidates:
         candidates = rank_candidates_with_gemini(
@@ -665,6 +695,7 @@ def identify_candidate_moments(
             transcript_by_id=transcript_by_id,
             api_key=gemini_api_key,
             http_post_fn=gemini_http_post_fn,
+            clipper_notes=clipper_notes,
         )
 
     if preserve_chronological_order and len(candidates) > 1:

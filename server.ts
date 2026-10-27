@@ -52,6 +52,7 @@ import {
   WatermarkConfig,
   AudioMixConfig,
   BRollConfig,
+  HookConfig,
 } from './src/types/index.ts';
 import { SUBTITLE_PRESETS } from './src/data/demoData.ts';
 import {
@@ -2244,6 +2245,51 @@ export function generateAutoSplitManifest(params: {
   };
 }
 
+function generateAutoHookData(titleId: string, summaryId?: string): {
+  hook3Lines: { line1: string; line2: string; line3: string };
+  hookDefault: string;
+  hookConfig: HookConfig;
+} {
+  const combined = `${titleId || ''} ${summaryId || ''}`.toLowerCase();
+  let line1 = 'BONGKAR RAHASIA';
+  if (/(\d+|juta|ribu|miliar|rp|budget|harga|biaya)/i.test(combined)) {
+    line1 = 'TIPS MAHAL';
+  } else if (/(jangan|bahaya|salah|fatal|keliru|rugi)/i.test(combined)) {
+    line1 = 'JANGAN KELIRU';
+  } else if (/(rahasia|trik|cara|strategi|tips|bocoran)/i.test(combined)) {
+    line1 = 'BONGKAR RAHASIA';
+  } else if (/(kenapa|alasan|mengapa|ternyata|fakta)/i.test(combined)) {
+    line1 = 'FAKTA MENGEJUTKAN';
+  } else {
+    line1 = 'JANGAN DI-SKIP';
+  }
+
+  const cleanTitle = (titleId || 'Poin Penting Video Ini')
+    .replace(/[.,!?;:]+$/, '')
+    .trim();
+  const line2 = cleanTitle.length > 45 ? `${cleanTitle.slice(0, 42)}...` : cleanTitle;
+  const line3 = 'wajib simak sampai habis!';
+  const defaultText = cleanTitle;
+
+  return {
+    hook3Lines: { line1, line2, line3 },
+    hookDefault: defaultText,
+    hookConfig: {
+      enabled: true,
+      style: 'capcut_pill',
+      scale: 1.0,
+      primaryColorHex: '#A3E635',
+      positionOffsetY: 0.32,
+      customText: {
+        line1,
+        line2,
+        line3,
+        default: defaultText,
+      },
+    },
+  };
+}
+
 // Deterministic sentence-boundary candidate generator + optional Gemini ranking
 async function analyzeMomentsWithSentenceBoundaries(
   projectId: string,
@@ -2252,7 +2298,8 @@ async function analyzeMomentsWithSentenceBoundaries(
   targetDurationRange: '15-30' | '30-60' | '60-90',
   presetStyle: SubtitleStyle,
   minDurationOverride?: number,
-  maxDurationOverride?: number
+  maxDurationOverride?: number,
+  clipperNotes?: string
 ): Promise<ClipCandidate[]> {
   const { minDur, maxDur } = parseDurationBounds(
     targetDurationRange,
@@ -2262,7 +2309,7 @@ async function analyzeMomentsWithSentenceBoundaries(
   const payloadPath = path.join(TEMP_DIR, `analyze_${projectId}_${Date.now()}.json`);
   fs.writeFileSync(
     payloadPath,
-    JSON.stringify({ segments, minDur, maxDur }),
+    JSON.stringify({ segments, minDur, maxDur, clipperNotes }),
     'utf-8'
   );
 
@@ -2283,6 +2330,7 @@ cands = identify_candidate_moments(
     gemini_api_key=sys.argv[2] or None,
     groq_api_key=sys.argv[3] or None,
     preserve_chronological_order=True,
+    clipper_notes=payload.get("clipperNotes") or None,
 )
 print(json.dumps([c.model_dump() if hasattr(c, "model_dump") else c.dict() for c in cands]))
 `;
@@ -2304,25 +2352,31 @@ print(json.dumps([c.model_dump() if hasattr(c, "model_dump") else c.dict() for c
     }
   }
 
-  return rawCands.map((c, idx) => ({
-    id: c.id || `clip-cand-${idx + 1}`,
-    segmentIndex: idx + 1,
-    startTime: Number(c.start_time),
-    endTime: Number(c.end_time),
-    duration: Number(c.duration),
-    hookScore: Number(c.hook_score),
-    relevanceScore: Number(c.relevance_score),
-    completenessScore: Number(c.completeness_score),
-    standaloneScore: Number(c.standalone_score),
-    titleId: c.title_id,
-    summaryId: c.summary_id,
-    keyQuote: c.key_quote,
-    rankingSource: c.ranking_source || 'deterministic',
-    aspectRatio: targetAspectRatio,
-    subtitleStyle: { ...presetStyle },
-    isRendered: false,
-    segmentStatus: 'pending',
-  }));
+  return rawCands.map((c, idx) => {
+    const autoHook = generateAutoHookData(c.title_id, c.summary_id);
+    return {
+      id: c.id || `clip-cand-${idx + 1}`,
+      segmentIndex: idx + 1,
+      startTime: Number(c.start_time),
+      endTime: Number(c.end_time),
+      duration: Number(c.duration),
+      hookScore: Number(c.hook_score),
+      relevanceScore: Number(c.relevance_score),
+      completenessScore: Number(c.completeness_score),
+      standaloneScore: Number(c.standalone_score),
+      titleId: c.title_id,
+      summaryId: c.summary_id,
+      keyQuote: c.key_quote,
+      rankingSource: c.ranking_source || 'deterministic',
+      aspectRatio: targetAspectRatio,
+      subtitleStyle: { ...presetStyle },
+      isRendered: false,
+      segmentStatus: 'pending',
+      hook3Lines: autoHook.hook3Lines,
+      hookDefault: autoHook.hookDefault,
+      hookConfig: autoHook.hookConfig,
+    };
+  });
 }
 
 // Render clip using real FFmpeg binary (supports original format preservation OR reframing + ASS subtitles)
@@ -3106,7 +3160,8 @@ async function executeVideoPipeline(projectId: string, sourceFilepath: string) {
       proj.targetDurationRange || '30-60',
       presetStyle,
       proj.minDurationSeconds,
-      proj.maxDurationSeconds
+      proj.maxDurationSeconds,
+      proj.clipperNotes
     );
 
     if (candidates.length === 0) {
@@ -4111,6 +4166,8 @@ export async function createAppServer(attachVite = true) {
       body?.normalizeAudio === 'true' ||
       body?.normalizeAudio === undefined;
 
+    const clipperNotes = String(body?.clipperNotes || body?.materialPrompt || '').trim() || undefined;
+
     return {
       splitMode,
       targetSegmentDuration,
@@ -4128,6 +4185,7 @@ export async function createAppServer(attachVite = true) {
       normalizeAudio,
       audioMix,
       brollConfig,
+      clipperNotes,
     };
   };
 
@@ -4414,6 +4472,7 @@ export async function createAppServer(attachVite = true) {
         normalizeAudio: cfg.normalizeAudio,
         audioMix: cfg.audioMix,
         brollConfig: cfg.brollConfig,
+        clipperNotes: cfg.clipperNotes,
         status: 'queued',
         progress: 5,
         currentStage: 'Dalam Antrean',
@@ -4764,6 +4823,7 @@ export async function createAppServer(attachVite = true) {
         normalizeAudio: cfg.normalizeAudio,
         audioMix: cfg.audioMix,
         brollConfig: cfg.brollConfig,
+        clipperNotes: cfg.clipperNotes,
         status: 'queued',
         progress: 5,
         currentStage: 'Dalam Antrean',
@@ -4956,6 +5016,7 @@ export async function createAppServer(attachVite = true) {
         normalizeAudio: cfg.normalizeAudio,
         audioMix: cfg.audioMix,
         brollConfig: cfg.brollConfig,
+        clipperNotes: cfg.clipperNotes,
         status: 'queued',
         progress: 10,
         currentStage: 'Mengunduh & Memvalidasi URL Video',
@@ -5917,6 +5978,105 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     }
 
     res.json({ titles: fallbackTitles.slice(0, 4), source: 'rule-based' });
+  });
+
+  // 10b. Server-Side AI Kinetic Hook Generator for Short-Form Video (TikTok / Reels / Shorts)
+  app.post('/api/ai/generate-hooks', requireAuth, aiActionLimiter, async (req, res) => {
+    const { transcriptText = '', title = '', clipperNotes = '' } = req.body;
+    const cleanText = String(transcriptText).trim();
+    const cleanTitle = String(title).trim();
+    const cleanNotes = String(clipperNotes).trim();
+    if (!cleanText && !cleanTitle && !cleanNotes) {
+      return res.status(400).json({ error: 'Teks transkrip, judul, atau materi klip kosong.' });
+    }
+
+    const ai = getGeminiClient();
+    if (ai && (cleanText.length > 10 || cleanTitle.length > 5 || cleanNotes.length > 5)) {
+      const hookModels = ['gemini-2.5-flash', 'gemini-3-flash-preview', 'gemini-3.8-flash'];
+      for (const modelName of hookModels) {
+        try {
+          const response = await ai.models.generateContent({
+            model: modelName,
+            contents: `Kamu adalah pakar viral video hook media sosial (TikTok, Reels, Shorts) Indonesia.
+Analisis transkrip, judul, dan materi brief clipper berikut. Buat 3 set variasi Kinetic Hook 3-baris yang memicu retensi maksimal di 3 detik pertama:
+Judul: "${cleanTitle}"
+${cleanNotes ? `Panduan Materi / Brief Khusus Clipper:\n"${cleanNotes}"\n` : ''}Transkrip: "${cleanText.slice(0, 800)}"
+
+Setiap hook harus memuat:
+- line1: Badge huruf kapital singkat (2-3 kata), misalnya: 'BONGKAR RAHASIA', 'JANGAN KELIRU', 'FAKTA MENGEJUTKAN', 'TIPS MAHAL', 'JANGAN DI-SKIP'
+- line2: Kalimat punchline utama (3-6 kata) yang paling memicu penasaran dan relevan
+- line3: Ajakan / call-to-action (3-5 kata), misalnya: 'wajib simak sampai habis!', 'banyak yang belum tahu ini', 'catat solusinya!'
+- default: 1 kalimat hook utuh
+- angle: Label sudut psikologi (contoh: 'Rasa Ingin Tahu (Curiosity)', 'Peringatan / Anti-Rugi', 'Tips & Solusi')`,
+            config: {
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  hooks: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        line1: { type: Type.STRING },
+                        line2: { type: Type.STRING },
+                        line3: { type: Type.STRING },
+                        default: { type: Type.STRING },
+                        angle: { type: Type.STRING },
+                      },
+                      required: ['line1', 'line2', 'line3', 'default', 'angle'],
+                    },
+                  },
+                },
+                required: ['hooks'],
+              },
+            },
+          });
+
+          const parsed = JSON.parse(response.text || '{}');
+          if (Array.isArray(parsed.hooks) && parsed.hooks.length > 0) {
+            return res.json({ hooks: parsed.hooks.slice(0, 3), source: 'gemini' });
+          }
+        } catch (e: any) {
+          const msg = String(e?.message || '');
+          if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
+            continue;
+          }
+          console.warn('Gemini hook generation fallback triggered:', e);
+          break;
+        }
+      }
+    }
+
+    // Deterministic Rule-Based Fallback Grounded in Transcript
+    const targetTitle = cleanTitle || cleanText.split(/[.!?]/)[0] || 'Poin Penting Video Ini';
+    const shortTitle = targetTitle.split(/\s+/).slice(0, 6).join(' ').replace(/[.,!?;:]+$/, '');
+
+    const fallbackHooks = [
+      {
+        line1: 'BONGKAR RAHASIA',
+        line2: shortTitle.length > 4 ? shortTitle : 'Ternyata Ini Alasan Sebenarnya',
+        line3: 'wajib simak sampai habis!',
+        default: targetTitle,
+        angle: 'Rasa Ingin Tahu (Curiosity Gap)',
+      },
+      {
+        line1: 'JANGAN KELIRU',
+        line2: 'Poin Paling Krusial Yang Diabaikan',
+        line3: 'Banyak yang belum tahu ini!',
+        default: `Poin Penting: ${shortTitle}`,
+        angle: 'Peringatan & Anti-Rugi (Warning)',
+      },
+      {
+        line1: 'TIPS MAHAL',
+        line2: shortTitle.length > 4 ? `Cara Terbaik: ${shortTitle}` : 'Solusi Praktis Yang Terbukti',
+        line3: 'catat dan praktikkan sekarang!',
+        default: `Rekomendasi: ${targetTitle}`,
+        angle: 'Tips & Solusi Praktis (Actionable)',
+      },
+    ];
+
+    res.json({ hooks: fallbackHooks, source: 'rule-based' });
   });
 
   // 11. Settings, Storage Management & Cleanup

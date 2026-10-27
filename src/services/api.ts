@@ -27,6 +27,7 @@ import {
   CropMode,
   AudioMixConfig,
   BRollConfig,
+  AiHookOption,
 } from '../types';
 
 export interface ProjectCreationOptions {
@@ -45,6 +46,7 @@ export interface ProjectCreationOptions {
   audioEnhance?: boolean;
   audioMix?: AudioMixConfig;
   brollConfig?: BRollConfig;
+  clipperNotes?: string;
 }
 
 export interface UploadProgressInfo {
@@ -638,6 +640,11 @@ export class ApiClient {
         maxDurationSeconds: params.maxDurationSeconds,
         cropMode: params.cropMode ?? 'blur_background',
         hookConfig: params.hookConfig,
+        clipperNotes: params.clipperNotes,
+        watermark: params.watermark,
+        audioMix: params.audioMix,
+        brollConfig: params.brollConfig,
+        autoRenderAllClips: params.autoRenderAllClips,
       }),
     });
 
@@ -900,6 +907,22 @@ export class ApiClient {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw new Error(data.error || 'Gagal menghasilkan rekomendasi judul');
+    }
+    return data;
+  }
+
+  async generateAiHooks(transcriptText: string, title?: string, clipperNotes?: string): Promise<{
+    hooks: AiHookOption[];
+    source: 'gemini' | 'rule-based';
+  }> {
+    const res = await this.authFetch(`${this.baseUrl}/api/ai/generate-hooks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transcriptText, title, clipperNotes }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Gagal menghasilkan rekomendasi Hook AI');
     }
     return data;
   }
