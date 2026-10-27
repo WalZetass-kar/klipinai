@@ -189,6 +189,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Drawer Panel */}
             <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
               <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Menu navigasi utama"
                 initial={{ x: '100%' }}
                 animate={{ x: 0 }}
                 exit={{ x: '100%' }}
@@ -206,6 +209,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsDrawerOpen(false)}
+                    aria-label="Tutup navigasi menu"
                     className="p-1.5 rounded-md text-neutral-400 hover:text-neutral-100 hover:bg-neutral-900 transition-colors cursor-pointer"
                   >
                     <X className="w-5 h-5" />

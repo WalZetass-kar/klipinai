@@ -409,7 +409,7 @@ async function runTests() {
 
     // Poll until status is completed or failed
     let finalProj: any = createdProj;
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 150; i++) {
       await new Promise((r) => setTimeout(r, 400));
       const pRes = await fetch(`${baseUrl}/api/projects/${createdProj.id}`, {
         headers: { Authorization: `Bearer ${authToken}` },

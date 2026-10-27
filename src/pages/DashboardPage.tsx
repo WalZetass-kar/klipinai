@@ -50,7 +50,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onLoadDemoProject,
   onRefreshHealth,
 }) => {
-  const [filterStatus, setFilterStatus] = useState<'all' | 'completed' | 'processing' | 'failed'>('all');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'completed' | 'processing' | 'failed' | 'demo'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [deletingSourceId, setDeletingSourceId] = useState<string | null>(null);
   const [storageNotice, setStorageNotice] = useState<string | null>(null);
@@ -75,6 +75,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     if (filterStatus === 'all') return true;
     if (filterStatus === 'completed') return p.status === 'completed';
     if (filterStatus === 'failed') return p.status === 'failed' || p.status === 'cancelled';
+    if (filterStatus === 'demo') return Boolean(p.isDemo);
     return ['queued', 'transcribing', 'analyzing', 'rendering'].includes(p.status);
   });
 
@@ -132,18 +133,18 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 shrink-0 w-full sm:w-auto">
           <button
             type="button"
             onClick={onLoadDemoProject}
-            className="px-4 py-2 text-xs font-medium text-neutral-300 bg-neutral-900 border border-neutral-800 rounded-lg hover:bg-neutral-800 hover:text-white transition-colors cursor-pointer"
+            className="flex-1 sm:flex-none px-4 py-2.5 text-xs font-medium text-neutral-300 bg-neutral-900 border border-neutral-800 rounded-lg hover:bg-neutral-800 hover:text-white transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-lime-400 focus-visible:outline-none min-h-[40px] flex items-center justify-center"
           >
             Muat Sampel Demo
           </button>
           <button
             type="button"
             onClick={() => onNavigate('new-project')}
-            className="flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-lg hover:bg-lime-300 transition-all shadow-sm hover:shadow-lime-400/20 cursor-pointer"
+            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-lg hover:bg-lime-300 transition-all shadow-sm hover:shadow-lime-400/20 cursor-pointer focus-visible:ring-2 focus-visible:ring-lime-400 focus-visible:outline-none min-h-[40px]"
           >
             <Plus className="w-4 h-4" />
             <span>Proyek Baru</span>
@@ -236,13 +237,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             { id: 'completed', label: 'Selesai' },
             { id: 'processing', label: 'Sedang Diproses' },
             { id: 'failed', label: 'Gagal' },
+            { id: 'demo', label: 'Sampel Demo' },
           ].map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setFilterStatus(tab.id as any)}
               aria-pressed={filterStatus === tab.id}
-              className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer min-h-[36px] flex items-center focus-visible:ring-2 focus-visible:ring-lime-400 focus-visible:outline-none ${
                 filterStatus === tab.id
                   ? 'bg-neutral-800 text-lime-400 font-semibold shadow-sm'
                   : 'text-neutral-400 hover:text-neutral-200'
@@ -380,7 +382,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectProject(project, 'processing')}
-                      className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-amber-300 bg-amber-950/40 border border-amber-800/60 rounded-lg hover:border-amber-400 transition-colors whitespace-nowrap cursor-pointer"
+                      className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-amber-300 bg-amber-950/40 border border-amber-800/60 rounded-lg hover:border-amber-400 transition-colors whitespace-nowrap cursor-pointer min-h-[38px] focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
                     >
                       <Clock className="w-4 h-4" />
                       <span>Pantau Progres ({project.progress}%)</span>
@@ -390,7 +392,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       <button
                         type="button"
                         onClick={() => onSelectProject(project, 'workspace')}
-                        className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-lg hover:bg-lime-300 transition-colors whitespace-nowrap cursor-pointer shadow-sm"
+                        className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-neutral-950 bg-lime-400 rounded-lg hover:bg-lime-300 transition-colors whitespace-nowrap cursor-pointer shadow-sm min-h-[38px] focus-visible:ring-2 focus-visible:ring-lime-400 focus-visible:outline-none"
                       >
                         <span>Review &amp; Edit Klip</span>
                         <ArrowUpRight className="w-4 h-4" />
@@ -398,7 +400,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                       <button
                         type="button"
                         onClick={() => onSelectProject(project, 'export')}
-                        className="flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-neutral-300 bg-neutral-900 border border-neutral-800 rounded-lg hover:bg-neutral-800 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+                        className="flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-neutral-300 bg-neutral-900 border border-neutral-800 rounded-lg hover:bg-neutral-800 hover:text-white transition-colors whitespace-nowrap cursor-pointer min-h-[38px] focus-visible:ring-2 focus-visible:ring-lime-400 focus-visible:outline-none"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>Ekspor MP4</span>
@@ -408,7 +410,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectProject(project, 'processing')}
-                      className="flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-neutral-300 bg-neutral-900 border border-neutral-800 rounded-lg hover:bg-neutral-800 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+                      className="flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-neutral-300 bg-neutral-900 border border-neutral-800 rounded-lg hover:bg-neutral-800 hover:text-white transition-colors whitespace-nowrap cursor-pointer min-h-[38px] focus-visible:ring-2 focus-visible:ring-lime-400 focus-visible:outline-none"
                     >
                       <Terminal className="w-3.5 h-3.5" />
                       <span>Detail Eror &amp; Log</span>
@@ -422,8 +424,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         type="button"
                         onClick={() => handleRemoveSourceVideo(project)}
                         disabled={deletingSourceId === project.id}
-                        className="p-2 rounded-lg text-neutral-400 hover:text-amber-300 hover:bg-neutral-900 transition-colors cursor-pointer"
+                        className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-neutral-400 hover:text-amber-300 hover:bg-neutral-900 transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
                         title="Hapus video sumber asli untuk hemat disk (klip MP4 tetap tersimpan)"
+                        aria-label={`Hapus berkas video sumber asli ${project.title}`}
                       >
                         <HardDrive className="w-4 h-4" />
                       </button>
@@ -431,8 +434,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     <button
                       type="button"
                       onClick={() => onDeleteProject(project.id)}
-                      className="p-2 rounded-lg text-neutral-500 hover:text-red-400 hover:bg-neutral-900 transition-colors cursor-pointer"
+                      className="p-2 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-neutral-500 hover:text-red-400 hover:bg-neutral-900 transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:outline-none"
                       title="Hapus proyek ini"
+                      aria-label={`Hapus seluruh proyek ${project.title}`}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

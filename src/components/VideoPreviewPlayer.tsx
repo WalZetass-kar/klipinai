@@ -555,10 +555,14 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
             onError={() => {
               clearBufferingTimer();
               const mediaErr = videoRef.current?.error;
-              console.warn('[Video Element Error]:', mediaErr);
               setIsPlaying(false);
               setIsBuffering(false);
-              // Only trigger error state on fatal format rejection (code 4)
+              if (previewMode === 'rendered' && sourceVideoUrl) {
+                // Auto-fallback to live preview if rendered file is not found (e.g. 404 or not yet rendered)
+                setPreviewMode('live');
+                setHasVideoError(false);
+                return;
+              }
               if (mediaErr && mediaErr.code === 4) {
                 setHasVideoError(true);
               }

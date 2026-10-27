@@ -676,6 +676,13 @@ export const ExportPage: React.FC<ExportPageProps> = ({
                       src={previewVideoSrc}
                       controls
                       preload="metadata"
+                      onError={(e) => {
+                        const target = e.currentTarget;
+                        const fallbackUrl = project.videoUrl ? `${resolveMediaUrl(project.videoUrl)}#t=${clip.startTime},${clip.endTime}` : '';
+                        if (fallbackUrl && target.src !== fallbackUrl) {
+                          target.src = fallbackUrl;
+                        }
+                      }}
                       className="w-full h-full object-contain"
                     />
                   </div>

@@ -21,6 +21,7 @@ import {
   Volume2,
   Video,
   Radio,
+  Info,
 } from 'lucide-react';
 import {
   AspectRatio,
@@ -1194,6 +1195,18 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
               <p className="text-xs text-neutral-400 leading-relaxed">
                 Mentranskripsikan audio dan memilih momen paling menarik secara cerdas berdasarkan skor hook, emosi, dan kelengkapan kalimat.
               </p>
+              {groqConfigured === false && (
+                <div role="status" className="mt-2.5 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex items-start gap-2.5 text-left">
+                  <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-semibold text-amber-300">API Key Groq Belum Terkonfigurasi</p>
+                    <p className="text-amber-200/80 mt-0.5 leading-relaxed">
+                      Transkripsi instan (~300x realtime) membutuhkan Groq Whisper API Key. Anda dapat mengisinya di menu{' '}
+                      <button type="button" onClick={() => onNavigate('settings')} className="underline hover:text-white font-medium cursor-pointer">Pengaturan</button>, atau sistem akan beralih ke Fallback Offline otomatis.
+                    </p>
+                  </div>
+                </div>
+              )}
             </button>
           </div>
 

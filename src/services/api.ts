@@ -195,12 +195,12 @@ export class ApiClient {
     if (token && !headers.has('Authorization')) {
       headers.set('Authorization', `Bearer ${token}`);
     }
-    let res = await this.authFetch(url, { ...init, headers });
+    let res = await fetch(url, { ...init, headers });
     if (res.status === 401 && !url.includes('/api/auth/')) {
       const refreshedToken = await this.ensureSession(true);
       if (refreshedToken) {
         headers.set('Authorization', `Bearer ${refreshedToken}`);
-        res = await this.authFetch(url, { ...init, headers });
+        res = await fetch(url, { ...init, headers });
       }
     }
     return res;
