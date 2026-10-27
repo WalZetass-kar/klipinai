@@ -17,7 +17,7 @@ RUN npm run build
 FROM node:22-bookworm-slim AS runtime
 
 ENV NODE_ENV=production \
-    PORT=3000 \
+    PORT=7860 \
     PYTHONUNBUFFERED=1 \
     DEBIAN_FRONTEND=noninteractive \
     PATH="/opt/venv/bin:$PATH"
@@ -57,12 +57,12 @@ COPY vite.config.ts ./
 COPY backend_python ./backend_python
 COPY src ./src
 
-# Create persistent storage directories
-RUN mkdir -p storage/uploads storage/clips storage/temp
+# Create persistent storage directories & ensure full write permissions (compatible with Hugging Face Spaces & non-root containers)
+RUN mkdir -p storage/uploads storage/clips storage/temp && chmod -R 777 /app storage
 
-EXPOSE 3000
+EXPOSE 7860 3000
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
-  CMD curl -f http://localhost:3000/api/backend-health || exit 1
+  CMD curl -f http://localhost:${PORT:-7860}/api/backend-health || exit 1
 
 CMD ["tsx", "server.ts"]
