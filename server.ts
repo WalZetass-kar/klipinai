@@ -1385,11 +1385,13 @@ export function isSocialPlatformUrl(urlObj: URL): boolean {
 async function downloadWithYtDlp(
   targetUrl: string,
   outputMp4Path: string,
-  options?: { cookiesTxt?: string; proxyUrl?: string }
+  options?: { cookiesTxt?: string; proxyUrl?: string; timeoutMs?: number }
 ): Promise<{ extractedTitle?: string }> {
   let tempCookiesPath: string | null = null;
   let extractedTitle: string | undefined;
+  const timeoutMs = options?.timeoutMs ?? (Number(process.env.URL_DOWNLOAD_TIMEOUT_MS) || 1800000);
   try {
+    const maxMb = Math.round(CONFIGURED_MAX_UPLOAD_BYTES / (1024 * 1024));
     const args: string[] = [
       '-m',
       'yt_dlp',
@@ -1401,7 +1403,16 @@ async function downloadWithYtDlp(
       '--print',
       'after_move:title',
       '--max-filesize',
-      '2048M',
+      `${maxMb}M`,
+      '--concurrent-fragments',
+      '4',
+      '--socket-timeout',
+      '30',
+      '--retries',
+      '10',
+      '--fragment-retries',
+      '10',
+      '--no-mtime',
     ];
 
     if (options?.cookiesTxt && options.cookiesTxt.trim().length > 10) {
@@ -1419,7 +1430,7 @@ async function downloadWithYtDlp(
 
     args.push(
       '-f',
-      'bestvideo[height<=1080]+bestaudio/best[height<=1080]/best',
+      'bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[height<=1080]/best',
       '--merge-output-format',
       'mp4',
       '-o',
@@ -1427,7 +1438,7 @@ async function downloadWithYtDlp(
       targetUrl
     );
 
-    const { stdout } = await runTrackedCommand('ytdlp-fetch', 'python3', args, 300000);
+    const { stdout } = await runTrackedCommand('ytdlp-fetch', 'python3', args, timeoutMs);
     if (stdout && stdout.trim()) {
       const lines = stdout.trim().split('\n').map((l) => l.trim()).filter(Boolean);
       if (lines.length > 0) {
@@ -1444,6 +1455,11 @@ async function downloadWithYtDlp(
     ) {
       throw new Error(
         'YouTube membatasi unduhan otomatis tanpa autentikasi ("Sign in to confirm you\'re not a bot"). Solusi: (1) Buka menu "Opsi Bypass Anti-Bot YouTube" lalu tempel cookies.txt dari browser Anda, atau (2) Gunakan tab "Unggah Berkas Video" untuk mengunggah file langsung.'
+      );
+    }
+    if (rawMsg.includes('melebihi batas waktu')) {
+      throw new Error(
+        `Pengunduhan video berdurasi panjang dari URL melebihi batas waktu (${Math.round(timeoutMs / 60000)} menit). Koneksi penyedia video lambat atau terputus. Solusi: Gunakan tab "Unggah Berkas Video" untuk mengunggah berkas langsung, atau coba URL video lain.`
       );
     }
     throw new Error(
@@ -1630,7 +1646,7 @@ async function probeVideoFile(projectId: string, filepath: string): Promise<Vide
     projectId,
     'ffprobe',
     ['-v', 'quiet', '-print_format', 'json', '-show_format', '-show_streams', filepath],
-    45000
+    60000
   );
   const info = JSON.parse(stdout);
   const format = info.format || {};
@@ -4881,6 +4897,9 @@ export async function createAppServer(attachVite = true) {
         });
       }
 
+      req.setTimeout(3600000);
+      res.setTimeout(3600000);
+
       const {
         sourceUrl,
         title,
@@ -7195,8 +7214,11 @@ if (isMain) {
   const currentDirPath = path.dirname(currentFilePath);
   const shouldAttachVite = process.env.NODE_ENV !== 'production' || !fs.existsSync(path.resolve(currentDirPath, 'dist'));
   createAppServer(shouldAttachVite).then((app) => {
-    app.listen(PORT, '0.0.0.0', () => {
+    const server = app.listen(PORT, '0.0.0.0', () => {
       logger.info(`Klipin AI server running on http://0.0.0.0:${PORT} [environment: ${startup.config.env}]`);
     });
+    server.requestTimeout = 3600000;
+    server.headersTimeout = 3605000;
+    server.keepAliveTimeout = 120000;
   });
 }
