@@ -266,7 +266,7 @@ def _transcribe_with_gemini_rest(audio_path: str, api_key: str) -> List[Subtitle
     }
 
     fallback_models = [
-        "gemini-2.5-flash",
+        "gemini-3.8-flash",
         "gemini-3-flash-preview",
         "gemini-2.5-flash-lite",
     ]
@@ -497,17 +497,20 @@ def transcribe_indonesian_audio_with_meta(
             # 1. Groq Cloud Whisper (Ultra fast & zero GPU required)
             effective_groq = groq_api_key or os.environ.get("GROQ_API_KEY", "")
             if effective_groq and effective_groq != "MY_GROQ_API_KEY":
-                logger.info("Transcribing audio using Groq Cloud Whisper (whisper-large-v3)...")
-                normalized = _transcribe_with_groq_rest(
-                    audio_path,
-                    effective_groq,
-                    language=language,
-                    http_post_fn=groq_http_post_fn,
-                )
-                if normalized:
-                    if use_cache:
-                        save_cached_transcript(cache_key, normalized)
-                    return normalized, False
+                try:
+                    logger.info("Transcribing audio using Groq Cloud Whisper (whisper-large-v3)...")
+                    normalized = _transcribe_with_groq_rest(
+                        audio_path,
+                        effective_groq,
+                        language=language,
+                        http_post_fn=groq_http_post_fn,
+                    )
+                    if normalized:
+                        if use_cache:
+                            save_cached_transcript(cache_key, normalized)
+                        return normalized, False
+                except Exception as groq_err:
+                    logger.warning(f"Groq Cloud Whisper failed ({groq_err}), falling back to local faster-whisper or Gemini...")
 
             # 2. Local faster-whisper
             if model_factory is not None or FASTER_WHISPER_AVAILABLE:

@@ -149,7 +149,7 @@ export const MAX_CONCURRENT_JOBS = Math.max(
 );
 export const SEGMENT_TRANSCRIBE_WINDOW_SEC = Math.max(
   60,
-  Number(process.env.KLIPIN_TRANSCRIBE_WINDOW_SEC || 600)
+  Number(process.env.KLIPIN_TRANSCRIBE_WINDOW_SEC || 180)
 );
 const ABANDONED_UPLOAD_TTL_MS = Number(
   process.env.KLIPIN_ABANDONED_UPLOAD_TTL_MS || 2 * 60 * 60 * 1000
@@ -1895,7 +1895,7 @@ print(json.dumps({"segments": [s.model_dump() if hasattr(s, "model_dump") else s
         if (stat.size <= 20 * 1024 * 1024) {
           const audioBytes = fs.readFileSync(wavPath).toString('base64');
           const fallbackModels = [
-            'gemini-2.5-flash',
+            'gemini-3.8-flash',
             'gemini-3-flash-preview',
             'gemini-2.5-flash-lite',
             'gemini-3.5-transcribe',
@@ -2668,6 +2668,7 @@ async function transcribeLongFormVideoAudio(
   const totalWindows = Math.max(1, Math.ceil(effectiveDur / winSec));
   const windowResults: Array<{ offsetSeconds: number; segments: TranscriptSegment[] }> = [];
   let anyCacheHit = false;
+  let lastWindowError: Error | null = null;
 
   for (let wIdx = 0; wIdx < totalWindows; wIdx++) {
     if (cancelledProjects.has(projectId)) {
@@ -2692,8 +2693,9 @@ async function transcribeLongFormVideoAudio(
         if (res.cached) anyCacheHit = true;
         windowResults.push({ offsetSeconds: winStart, segments: res.segments });
       } catch (winErr: any) {
+        lastWindowError = winErr;
+        logger.warn(`Jendela audio ${wIdx + 1}/${totalWindows} (${winStart}s - ${winStart + winDur}s) tidak menghasilkan ucapan: ${winErr.message}`);
         if (totalWindows === 1) throw winErr;
-        // Intermediate silent window in a multi-hour video: continue to next window
       }
     } finally {
       if (fs.existsSync(winWavPath)) {
@@ -2707,7 +2709,9 @@ async function transcribeLongFormVideoAudio(
   const merged = shiftAndMergeSegmentedTranscripts(windowResults);
   if (merged.length === 0) {
     throw new Error(
-      'Tidak terdeteksi ucapan Bahasa Indonesia yang dapat ditranskripsi di seluruh segmen audio video.'
+      `Tidak terdeteksi ucapan yang dapat ditranskripsi di seluruh segmen audio video: ${
+        lastWindowError?.message || 'Tidak ada ucapan manusia yang terdeteksi.'
+      }`
     );
   }
 
