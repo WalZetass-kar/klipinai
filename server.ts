@@ -54,6 +54,7 @@ import {
   BRollConfig,
   HookConfig,
   CampaignBrief,
+  CampaignBriefSnapshot,
   ClipComplianceReport,
   ClipRenderInfo,
   AiHookOption,
@@ -73,7 +74,11 @@ import {
 } from './src/utils/hook.ts';
 import { safeFetchExternalMaterial, validateSafeUrl } from './server/ssrfGuard.ts';
 import { parseCampaignBrief } from './server/campaignBriefParser.ts';
-import { generateCampaignCaptions, CampaignCaptionsBundle } from './server/campaignCaptionGenerator.ts';
+import {
+  generateCampaignCaptions,
+  generateAndRepairCampaignCaptions,
+  CampaignCaptionsBundle,
+} from './server/campaignCaptionGenerator.ts';
 import { evaluateClipCompliance, validateDeterministicRules, summarizeChecks } from './server/campaignCompliance.ts';
 import { SUBTITLE_PRESETS } from './src/data/demoData.ts';
 import {
@@ -2389,8 +2394,11 @@ function isBriefAccessibleTo(brief: CampaignBrief, userId: string | undefined, r
   return Boolean(userId) && brief.ownerId === userId;
 }
 
-/** The brief linked to a project, only if the project owner may use it (prevents cross-tenant brief leakage). */
+/** The brief linked to a project, prioritizing the immutable snapshot if captured (prevents cross-tenant brief leakage). */
 function findLinkedBriefForProject(proj: Project): CampaignBrief | undefined {
+  if (proj.campaignBriefSnapshot?.brief) {
+    return proj.campaignBriefSnapshot.brief;
+  }
   if (!proj.campaignBriefId) return undefined;
   const brief = (db.campaignBriefs || []).find((b) => b.id === proj.campaignBriefId);
   if (!brief) return undefined;
@@ -2493,6 +2501,7 @@ print(json.dumps([c.model_dump() if hasattr(c, "model_dump") else c.dict() for c
       hookDefault: autoHook.hookDefault,
       hookConfig: autoHook.hookConfig,
       campaignBriefId: campaignBrief?.id,
+      briefGrounding: c.brief_grounding,
     };
   });
 }
@@ -4969,6 +4978,20 @@ export async function createAppServer(attachVite = true) {
         });
       }
 
+      let briefSnapshot: CampaignBriefSnapshot | undefined = undefined;
+      if (cfg.campaignBriefId) {
+        const linkedBrief = (db.campaignBriefs || []).find((b) => b.id === cfg.campaignBriefId);
+        if (linkedBrief && isBriefAccessibleTo(linkedBrief, user.id, user.role)) {
+          briefSnapshot = {
+            snapshotId: `snap_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+            briefId: linkedBrief.id,
+            version: linkedBrief.version || 1,
+            capturedAt: new Date().toISOString(),
+            brief: JSON.parse(JSON.stringify(linkedBrief)),
+          };
+        }
+      }
+
       const newProject: Project = {
         id: projectId,
         ownerId: user.id,
@@ -4995,6 +5018,7 @@ export async function createAppServer(attachVite = true) {
         brollConfig: cfg.brollConfig,
         clipperNotes: cfg.clipperNotes,
         campaignBriefId: cfg.campaignBriefId,
+        campaignBriefSnapshot: briefSnapshot,
         status: 'queued',
         progress: 5,
         currentStage: 'Dalam Antrean',
@@ -5319,6 +5343,20 @@ export async function createAppServer(attachVite = true) {
       const cfg = parseProjectSplitConfig(req.body);
 
       const projectId = `proj-${Date.now().toString(36)}`;
+      let briefSnapshot: CampaignBriefSnapshot | undefined = undefined;
+      if (cfg.campaignBriefId) {
+        const linkedBrief = (db.campaignBriefs || []).find((b) => b.id === cfg.campaignBriefId);
+        if (linkedBrief && isBriefAccessibleTo(linkedBrief, user.id, user.role)) {
+          briefSnapshot = {
+            snapshotId: `snap_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+            briefId: linkedBrief.id,
+            version: linkedBrief.version || 1,
+            capturedAt: new Date().toISOString(),
+            brief: JSON.parse(JSON.stringify(linkedBrief)),
+          };
+        }
+      }
+
       const newProject: Project = {
         id: projectId,
         ownerId: user.id,
@@ -5351,6 +5389,7 @@ export async function createAppServer(attachVite = true) {
         brollConfig: cfg.brollConfig,
         clipperNotes: cfg.clipperNotes,
         campaignBriefId: cfg.campaignBriefId,
+        campaignBriefSnapshot: briefSnapshot,
         status: 'queued',
         progress: 5,
         currentStage: 'Dalam Antrean',
@@ -5520,6 +5559,20 @@ export async function createAppServer(attachVite = true) {
         });
       }
 
+      let briefSnapshot: CampaignBriefSnapshot | undefined = undefined;
+      if (cfg.campaignBriefId) {
+        const linkedBrief = (db.campaignBriefs || []).find((b) => b.id === cfg.campaignBriefId);
+        if (linkedBrief && isBriefAccessibleTo(linkedBrief, user.id, user.role)) {
+          briefSnapshot = {
+            snapshotId: `snap_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+            briefId: linkedBrief.id,
+            version: linkedBrief.version || 1,
+            capturedAt: new Date().toISOString(),
+            brief: JSON.parse(JSON.stringify(linkedBrief)),
+          };
+        }
+      }
+
       const newProject: Project = {
         id: projectId,
         ownerId: user.id,
@@ -5552,6 +5605,7 @@ export async function createAppServer(attachVite = true) {
         brollConfig: cfg.brollConfig,
         clipperNotes: cfg.clipperNotes,
         campaignBriefId: cfg.campaignBriefId,
+        campaignBriefSnapshot: briefSnapshot,
         status: 'queued',
         progress: 10,
         currentStage: 'Mengunduh & Memvalidasi URL Video',
@@ -8021,10 +8075,24 @@ Setiap hook harus memuat:
     }
     if (proj.campaignBriefId !== briefId) {
       proj.campaignBriefId = briefId;
+      if (briefId) {
+        const brief = (db.campaignBriefs || []).find((b) => b.id === briefId);
+        if (brief) {
+          proj.campaignBriefSnapshot = {
+            snapshotId: `snap_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+            briefId: brief.id,
+            version: brief.version || 1,
+            capturedAt: new Date().toISOString(),
+            brief: JSON.parse(JSON.stringify(brief)),
+          };
+        }
+      } else {
+        proj.campaignBriefSnapshot = undefined;
+      }
       proj.updatedAt = new Date().toISOString();
       proj.logs = [
         ...(proj.logs || []),
-        `[${new Date().toLocaleTimeString('id-ID')}] Campaign brief ${briefId ? `ditautkan (${briefId})` : 'dilepas'}. Klip & caption berikutnya memakai brief ini; job yang sedang berjalan tidak berubah.`,
+        `[${new Date().toLocaleTimeString('id-ID')}] Campaign brief ${briefId ? `ditautkan (${briefId}) versi ${proj.campaignBriefSnapshot?.version || 1}` : 'dilepas'}. Klip & caption berikutnya memakai snapshot brief ini; job yang sedang berjalan tidak berubah.`,
       ];
       saveDb(db);
     }
@@ -8094,7 +8162,7 @@ Setiap hook harus memuat:
 
       // Snapshot so a concurrent brief edit can't produce a mixed-version bundle.
       const briefSnapshot = JSON.parse(JSON.stringify(brief)) as CampaignBrief;
-      const captions: CampaignCaptionsBundle = await generateCampaignCaptions({
+      const captions: CampaignCaptionsBundle = await generateAndRepairCampaignCaptions({
         brief: briefSnapshot,
         clipTitle: String(clipTitle || clip?.titleId || brief.campaignName).trim(),
         transcriptText: serverTranscript || String(transcriptText || '').trim(),

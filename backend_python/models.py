@@ -131,6 +131,7 @@ class MomentCandidate(BaseModel):
     crop_mode: Optional[str] = None
     selection_reason: Optional[str] = None
     campaign_compliance_score: Optional[float] = None
+    brief_grounding: Optional[Dict[str, Any]] = None
 
 
 class AnalyzeMomentsRequest(BaseModel):

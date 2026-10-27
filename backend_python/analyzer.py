@@ -662,21 +662,38 @@ def identify_candidate_moments(
                         selection_reason = "Sesuai dengan materi acuan clipper."
 
             # Boost relevance & align with campaign brief requirements
+            brief_grounding = None
             if campaign_brief and isinstance(campaign_brief, dict):
                 req_narr = campaign_brief.get("requiredNarratives") or campaign_brief.get("required_narratives") or []
-                narr_texts = [n.get("rule", "").lower() if isinstance(n, dict) else str(n).lower() for n in req_narr if n]
-                narr_matches = 0
-                for n_text in narr_texts:
-                    n_words = [w for w in re.findall(r'\b[a-zA-Z0-9]{4,}\b', n_text)]
-                    if n_words and sum(1 for w in n_words if w in combined_text.lower()) >= max(1, len(n_words) // 3):
-                        narr_matches += 1
+                matched_narratives = []
+                unmatched_narratives = []
+                for n in req_narr:
+                    n_rule = n.get("rule", "") if isinstance(n, dict) else str(n)
+                    n_words = [w.lower() for w in re.findall(r'\b[a-zA-Z0-9]{4,}\b', n_rule)]
+                    matched_sentence = None
+                    if n_words:
+                        for s in current_sentences:
+                            s_text = s.text.lower()
+                            if sum(1 for w in n_words if w in s_text) >= max(1, len(n_words) // 3):
+                                matched_sentence = s.text.strip()
+                                break
+                    if matched_sentence:
+                        matched_narratives.append({
+                            "rule": n_rule,
+                            "transcriptQuote": matched_sentence,
+                            "timestamp": [clip_start, clip_end],
+                        })
+                    else:
+                        unmatched_narratives.append(n_rule)
 
+                narr_matches = len(matched_narratives)
                 if narr_matches > 0:
                     rel = min(100.0, rel + min(35.0, narr_matches * 18.0))
                     selection_reason = f"Memenuhi {narr_matches} narasi wajib campaign brief."
                     compliance_score = 90.0
-                elif len(narr_texts) > 0:
-                    compliance_score = 50.0
+                elif len(req_narr) > 0:
+                    compliance_score = 40.0
+                    selection_reason = "Klip umum (tidak membahas narasi wajib brief)."
 
                 # Check prohibited topics penalty
                 proh = campaign_brief.get("prohibitedTopics") or campaign_brief.get("prohibited_topics") or []
@@ -687,6 +704,18 @@ def identify_candidate_moments(
                         hook = max(10.0, hook - 35.0)
                         selection_reason = f"Peringatan: Mengandung topik terlarang ({p_clean})"
                         compliance_score = 20.0
+
+                is_grounded = narr_matches > 0 if len(req_narr) > 0 else True
+                warning = None
+                if len(req_narr) > 0 and not is_grounded:
+                    warning = f"Transkrip klip tidak mencakup narasi wajib campaign: {', '.join(unmatched_narratives[:2])}"
+
+                brief_grounding = {
+                    "isGrounded": is_grounded,
+                    "matchedNarratives": matched_narratives,
+                    "unmatchedNarratives": unmatched_narratives,
+                    "warning": warning,
+                }
 
             standalone = round(hook * 0.40 + comp * 0.35 + rel * 0.25, 1)
 
@@ -720,6 +749,7 @@ def identify_candidate_moments(
                 hook_default=hook_default,
                 selection_reason=selection_reason,
                 campaign_compliance_score=compliance_score,
+                brief_grounding=brief_grounding,
             )
             candidates.append(candidate)
             transcript_by_id[cid] = combined_text

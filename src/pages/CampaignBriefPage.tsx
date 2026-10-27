@@ -491,13 +491,38 @@ export const CampaignBriefPage: React.FC<CampaignBriefPageProps> = ({
                 </div>
 
                 <div className="pt-3 border-t border-neutral-800/80 flex items-center justify-between gap-2">
-                  <button
-                    onClick={() => setInspectBrief(brief)}
-                    className="text-xs text-neutral-400 hover:text-white flex items-center gap-1 transition-colors"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    Lihat Aturan
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setInspectBrief(brief)}
+                      className="text-xs text-neutral-400 hover:text-white flex items-center gap-1 transition-colors"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      Lihat Aturan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await api.updateCampaignBrief(brief.id, {
+                            isConfirmed: !brief.isConfirmed,
+                            confirmedAt: !brief.isConfirmed ? new Date().toISOString() : undefined,
+                          });
+                          await loadBriefs();
+                        } catch (err: any) {
+                          alert(`Gagal memperbarui status: ${err.message}`);
+                        }
+                      }}
+                      className={`text-[10px] px-2 py-0.5 rounded-md font-medium border flex items-center gap-1 transition-colors ${
+                        brief.isConfirmed
+                          ? 'bg-lime-400/10 text-lime-400 border-lime-400/30 hover:bg-lime-400/20'
+                          : 'bg-amber-400/10 text-amber-300 border-amber-400/30 hover:bg-amber-400/20'
+                      }`}
+                      title={brief.isConfirmed ? 'Klik untuk membatalkan konfirmasi' : 'Klik untuk mengonfirmasi pemahaman brief'}
+                    >
+                      {brief.isConfirmed ? <CheckCircle2 className="w-3 h-3" /> : <AlertTriangle className="w-3 h-3" />}
+                      <span>{brief.isConfirmed ? 'Terkonfirmasi' : 'Konfirmasi'}</span>
+                    </button>
+                  </div>
 
                   <button
                     onClick={() => {
@@ -911,6 +936,56 @@ export const CampaignBriefPage: React.FC<CampaignBriefPageProps> = ({
                 </div>
 
                 <div className="space-y-4 text-xs">
+                  {/* Status Banner */}
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-neutral-950 border border-neutral-800">
+                    <div>
+                      <span className="text-[10px] text-neutral-500 font-mono uppercase block">Status Pemahaman</span>
+                      <span className="text-xs font-semibold text-white">
+                        {inspectBrief.isConfirmed ? 'Telah Dikonfirmasi Kreator' : 'Menunggu Konfirmasi Kreator'}
+                      </span>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 rounded-md text-[10px] font-mono font-semibold flex items-center gap-1 ${
+                        inspectBrief.isConfirmed
+                          ? 'bg-lime-400/15 text-lime-400 border border-lime-400/30'
+                          : 'bg-amber-400/15 text-amber-300 border border-amber-400/30'
+                      }`}
+                    >
+                      {inspectBrief.isConfirmed ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
+                      <span>v{inspectBrief.version || 1}</span>
+                    </span>
+                  </div>
+
+                  {/* Ambiguities & Conflicts */}
+                  {(inspectBrief.ambiguitiesOrConflicts || []).length > 0 && (
+                    <div className="bg-amber-950/20 border border-amber-500/30 rounded-xl p-3 text-amber-200 space-y-1">
+                      <div className="flex items-center gap-1.5 font-semibold text-amber-300 text-xs">
+                        <AlertTriangle className="w-4 h-4" />
+                        <span>Peringatan Konflik / Ambiguitas:</span>
+                      </div>
+                      <ul className="list-disc list-inside space-y-1 text-[11px] text-amber-200/90 pl-1">
+                        {inspectBrief.ambiguitiesOrConflicts.map((c, i) => (
+                          <li key={i}>{c}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {/* Unparsed Sections */}
+                  {(inspectBrief.unparsedSections || []).length > 0 && (
+                    <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3 text-neutral-400 space-y-1">
+                      <span className="text-[10px] font-mono uppercase text-neutral-500 block">Bagian Dokumen Tak Terpetakan:</span>
+                      <ul className="space-y-1 text-[11px]">
+                        {(inspectBrief.unparsedSections || []).map((u, i) => (
+                          <li key={i} className="flex items-start gap-1.5">
+                            <span className="text-neutral-500">•</span>
+                            <span><strong className="text-neutral-300">{u.sectionName}:</strong> {u.reason}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
                   <div>
                     <h4 className="font-semibold text-neutral-300 mb-1">Deskripsi Campaign:</h4>
                     <p className="text-neutral-400 leading-relaxed bg-neutral-950/60 p-3 rounded-xl border border-neutral-800/80">
@@ -925,11 +1000,25 @@ export const CampaignBriefPage: React.FC<CampaignBriefPageProps> = ({
                       Narasi Wajib:
                     </h4>
                     {inspectBrief.requiredNarratives?.length > 0 ? (
-                      <ul className="space-y-1.5 pl-2">
+                      <ul className="space-y-2 pl-2">
                         {inspectBrief.requiredNarratives.map((n) => (
                           <li key={n.id} className="text-neutral-300 flex items-start gap-2">
                             <span className="w-1.5 h-1.5 rounded-full bg-lime-400 mt-1.5 shrink-0" />
-                            <span>{n.rule}</span>
+                            <div className="flex-1">
+                              <div className="flex items-center gap-2">
+                                <span>{n.rule}</span>
+                                {n.ruleType && (
+                                  <span className="text-[9px] px-1.5 py-0.2 rounded bg-neutral-800 text-neutral-400 font-mono">
+                                    {n.ruleType === 'explicit' ? 'Eksplisit' : 'Inferensi AI'}
+                                  </span>
+                                )}
+                              </div>
+                              {n.quote && (
+                                <p className="text-[10px] text-neutral-500 italic mt-0.5">
+                                  Kutipan dokumen: "{n.quote}"
+                                </p>
+                              )}
+                            </div>
                           </li>
                         ))}
                       </ul>
@@ -948,7 +1037,14 @@ export const CampaignBriefPage: React.FC<CampaignBriefPageProps> = ({
                         {inspectBrief.dontRules.map((d) => (
                           <li key={d.id} className="text-neutral-300 flex items-start gap-2">
                             <span className="w-1.5 h-1.5 rounded-full bg-rose-400 mt-1.5 shrink-0" />
-                            <span>{d.rule}</span>
+                            <div>
+                              <span>{d.rule}</span>
+                              {d.quote && (
+                                <p className="text-[10px] text-neutral-500 italic mt-0.5">
+                                  "{d.quote}"
+                                </p>
+                              )}
+                            </div>
                           </li>
                         ))}
                       </ul>

@@ -34,6 +34,8 @@ export interface CampaignCaptionsBundle {
   youtube: PlatformCaptionResult;
   threads: PlatformCaptionResult;
   generatedBy: 'gemini' | 'rule-based';
+  repairAttemptsCount?: number;
+  unresolvedViolations?: string[];
 }
 
 export function normalizeHashtag(tag: string): string {
@@ -339,4 +341,125 @@ Format output JSON yang wajib dipenuhi:
   }
 
   return generateCampaignCaptionsDeterministic(brief, clipTitle, transcriptText, customInstructions);
+}
+
+/**
+ * Audit caption for brief violations to feed into the repair loop
+ */
+export function findCaptionViolations(brief: CampaignBrief, captionText: string): string[] {
+  const violations: string[] = [];
+  const text = (captionText || '').trim();
+  const textLower = text.toLowerCase();
+
+  // 1. Opening Hook check
+  if (brief.requiredOpeningCaption && brief.requiredOpeningCaption.trim()) {
+    const hook = brief.requiredOpeningCaption.trim().toLowerCase();
+    if (!textLower.startsWith(hook)) {
+      violations.push(`Teks pembuka harus diawali persis dengan: "${brief.requiredOpeningCaption.trim()}"`);
+    }
+  }
+
+  // 2. Mentions check
+  for (const m of brief.requiredMentions || []) {
+    if (!containsToken(text, m)) {
+      violations.push(`Wajib menyertakan mention akun: ${m}`);
+    }
+  }
+
+  // 3. Hashtags check
+  for (const tag of brief.requiredHashtags || []) {
+    const norm = normalizeHashtag(tag);
+    if (!containsToken(text, norm)) {
+      violations.push(`Wajib menyertakan tagar: ${norm}`);
+    }
+  }
+
+  // 4. Forbidden CTA
+  for (const f of brief.forbiddenCTA || []) {
+    if (f.trim() && textLower.includes(f.trim().toLowerCase())) {
+      violations.push(`Dilarang menggunakan ajakan aksi: "${f.trim()}"`);
+    }
+  }
+
+  // 5. Forbidden Hashtags
+  for (const tag of brief.forbiddenHashtags || []) {
+    const norm = normalizeHashtag(tag);
+    if (containsToken(text, norm)) {
+      violations.push(`Dilarang menggunakan tagar: ${norm}`);
+    }
+  }
+
+  return violations;
+}
+
+/**
+ * Generates captions with an automated repair loop.
+ * If AI drafts contain violations, it feeds only the specific violations back into
+ * the generator (bounded by maxAttempts). As a safety net, it deterministically enforces
+ * hard brief rules on any remaining discrepancies.
+ */
+export async function generateAndRepairCampaignCaptions(
+  options: GenerateCampaignCaptionOptions,
+  maxRepairAttempts = 2
+): Promise<CampaignCaptionsBundle> {
+  const { brief, clipTitle, transcriptText, customInstructions, geminiApiKey } = options;
+
+  let currentInstructions = customInstructions;
+  let attempts = 0;
+  let bundle: CampaignCaptionsBundle = await generateCampaignCaptions({
+    brief,
+    clipTitle,
+    transcriptText,
+    customInstructions: currentInstructions,
+    geminiApiKey,
+  });
+
+  const platforms: TargetCampaignPlatform[] = ['tiktok', 'instagram', 'youtube', 'threads'];
+  const allViolations: string[] = [];
+
+  while (attempts < maxRepairAttempts) {
+    const loopViolations: string[] = [];
+    for (const p of platforms) {
+      const v = findCaptionViolations(brief, bundle[p].fullCaption);
+      if (v.length > 0) {
+        loopViolations.push(`Platform ${p}: ${v.join('; ')}`);
+      }
+    }
+
+    if (loopViolations.length === 0) {
+      break; // All platforms passed!
+    }
+
+    attempts++;
+    // Feed only the violations into repair prompt
+    const repairGuidance = [
+      currentInstructions ? `Instruksi tambahan: ${currentInstructions}` : '',
+      `PERBAIKAN KEPATUHAN WAJIB (Attempt ${attempts}/${maxRepairAttempts}):`,
+      ...loopViolations.map((lv) => `- ${lv}`),
+      'Perbaiki pelanggaran di atas pada draft berikutnya tanpa mengubah bagian yang sudah benar.',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    try {
+      bundle = await generateCampaignCaptions({
+        brief,
+        clipTitle,
+        transcriptText,
+        customInstructions: repairGuidance,
+        geminiApiKey,
+      });
+    } catch {
+      break;
+    }
+  }
+
+  // Final deterministic safeguard: enforce hard rules across all platform captions
+  for (const p of platforms) {
+    bundle[p].fullCaption = enforceCaptionRequirements(brief, bundle[p].fullCaption);
+    bundle[p].characterCount = bundle[p].fullCaption.length;
+  }
+
+  bundle.repairAttemptsCount = attempts;
+  return bundle;
 }

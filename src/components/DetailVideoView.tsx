@@ -12,6 +12,11 @@ import {
   Maximize2,
   Clock,
   Check,
+  AlertTriangle,
+  FileText,
+  CheckCircle2,
+  Info,
+  ShieldAlert,
 } from 'lucide-react';
 import { AspectRatio, CropMode, HookConfig, HookStyleType, SubtitlePresetId } from '../types';
 import { SUBTITLE_PRESETS } from '../data/demoData';
@@ -409,6 +414,117 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
                 </option>
               ))}
             </select>
+
+            {(() => {
+              const selectedBrief = availableBriefs.find((b) => b.id === campaignBriefId);
+              if (!selectedBrief) return null;
+              const hasConflicts = (selectedBrief.ambiguitiesOrConflicts || []).length > 0;
+              const isConfirmed = Boolean(selectedBrief.isConfirmed);
+
+              return (
+                <div className="mt-2 pt-3 border-t border-neutral-800/80 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-neutral-200 flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5 text-lime-400" />
+                      <span>{selectedBrief.campaignName}</span>
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-mono font-medium flex items-center gap-1 ${
+                        isConfirmed
+                          ? 'bg-lime-400/15 text-lime-400 border border-lime-400/30'
+                          : 'bg-amber-400/15 text-amber-300 border border-amber-400/30'
+                      }`}
+                    >
+                      {isConfirmed ? (
+                        <>
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>Terkonfirmasi</span>
+                        </>
+                      ) : (
+                        <>
+                          <AlertTriangle className="w-3 h-3" />
+                          <span>Perlu Ditinjau</span>
+                        </>
+                      )}
+                    </span>
+                  </div>
+
+                  {/* Conflict alert */}
+                  {hasConflicts && (
+                    <div className="bg-amber-950/30 border border-amber-500/40 rounded-lg p-2.5 text-xs text-amber-200 space-y-1">
+                      <div className="flex items-center gap-1.5 font-semibold text-amber-300 text-[11px]">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        <span>Peringatan Konflik / Ambiguitas Aturan:</span>
+                      </div>
+                      <ul className="list-disc list-inside space-y-0.5 text-[11px] text-amber-200/90 pl-1">
+                        {selectedBrief.ambiguitiesOrConflicts.map((c, i) => (
+                          <li key={i}>{c}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {/* Brief Rules Overview */}
+                  <div className="grid grid-cols-2 gap-2 text-[11px]">
+                    <div className="bg-neutral-900/80 rounded-lg p-2 border border-neutral-800/60">
+                      <span className="text-neutral-400 block text-[10px] font-mono">DURASI TARGET</span>
+                      <span className="text-neutral-100 font-medium">
+                        {selectedBrief.minimumDurationSeconds ?? 0}s - {selectedBrief.maximumDurationSeconds ?? 'bebas'}s
+                      </span>
+                    </div>
+                    <div className="bg-neutral-900/80 rounded-lg p-2 border border-neutral-800/60">
+                      <span className="text-neutral-400 block text-[10px] font-mono">MENTION WAJIB</span>
+                      <span className="text-neutral-100 font-medium truncate block">
+                        {(selectedBrief.requiredMentions || []).length > 0
+                          ? selectedBrief.requiredMentions.join(', ')
+                          : '(Tidak ada)'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Mandatory Narratives */}
+                  {(selectedBrief.requiredNarratives || []).length > 0 && (
+                    <div className="bg-neutral-900/60 rounded-lg p-2.5 border border-neutral-800/50 space-y-1">
+                      <span className="text-[10px] font-mono text-lime-400/90 block">
+                        NARASI WAJIB YANG HARUS DIBAHAS VIDEO:
+                      </span>
+                      <ul className="space-y-1 text-[11px] text-neutral-300">
+                        {selectedBrief.requiredNarratives.slice(0, 3).map((n) => (
+                          <li key={n.id} className="flex items-start gap-1.5">
+                            <span className="text-lime-400 text-xs leading-none">•</span>
+                            <span className="flex-1">
+                              {n.rule}
+                              {n.quote && (
+                                <span className="block text-[10px] text-neutral-500 italic">
+                                  "{n.quote}"
+                                </span>
+                              )}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {/* Don'ts Rules */}
+                  {(selectedBrief.dontRules || []).length > 0 && (
+                    <div className="bg-neutral-900/60 rounded-lg p-2.5 border border-red-950/40 space-y-1">
+                      <span className="text-[10px] font-mono text-red-400 block">
+                        LARANGAN (DON'TS):
+                      </span>
+                      <ul className="space-y-0.5 text-[11px] text-red-200/90">
+                        {selectedBrief.dontRules.slice(0, 2).map((d) => (
+                          <li key={d.id} className="flex items-start gap-1.5">
+                            <span className="text-red-400 text-xs leading-none">✕</span>
+                            <span>{d.rule}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           {/* Materi & Brief Clipper untuk AI */}

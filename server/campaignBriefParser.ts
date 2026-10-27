@@ -49,6 +49,34 @@ except Exception as e:
 }
 
 /**
+ * Extracts raw readable text from a PDF file using pypdf
+ */
+async function extractTextFromPdf(filePath: string): Promise<string> {
+  const script = `
+import sys
+try:
+    from pypdf import PdfReader
+    reader = PdfReader(sys.argv[1])
+    texts = []
+    for page in reader.pages:
+        t = page.extract_text()
+        if t:
+            texts.append(t)
+    print("\\n".join(texts).strip())
+except Exception as e:
+    sys.stderr.write(str(e))
+    sys.exit(1)
+`;
+  try {
+    const { stdout } = await execFileAsync('python3', ['-c', script, filePath]);
+    return stdout.trim();
+  } catch (err: any) {
+    console.warn(`Ekstraksi PDF via pypdf gagal: ${err.message}`);
+    return '';
+  }
+}
+
+/**
  * Prompt injection sanitizer: neutralize injection markers and ensure text is treated as raw data
  */
 export function sanitizeUntrustedDocumentText(text: string): string {
@@ -204,8 +232,10 @@ export function parseBriefDeterministic(
           id: `narrative-${requiredNarratives.length + 1}`,
           rule: cleanItem,
           importance: 'required',
+          ruleType: 'explicit',
+          quote: line.trim(),
           sourceReference: 'Bagian Narasi Wajib',
-          confidenceScore: 0.9,
+          confidenceScore: 0.95,
         });
       }
     } else if (inOptionalNarrative && /^[•\-\*0-9]/.test(line)) {
@@ -215,8 +245,10 @@ export function parseBriefDeterministic(
           id: `opt-narrative-${optionalNarratives.length + 1}`,
           rule: cleanItem,
           importance: 'optional',
+          ruleType: 'explicit',
+          quote: line.trim(),
           sourceReference: 'Bagian Narasi Opsional',
-          confidenceScore: 0.85,
+          confidenceScore: 0.9,
         });
       }
     }
@@ -231,6 +263,8 @@ export function parseBriefDeterministic(
           id: `narrative-${requiredNarratives.length + 1}`,
           rule: l.replace(/^[•\-\*0-9.)\s]+/, '').trim(),
           importance: 'required',
+          ruleType: 'inferred',
+          quote: l.trim(),
           sourceReference: `Baris ${i + 1}`,
           confidenceScore: 0.75,
         });
@@ -251,7 +285,7 @@ export function parseBriefDeterministic(
     const lineLower = line.toLowerCase();
 
     // Check header
-    if (/^(?:larangan|don'?ts?|pantangan|hal yang dilarang|jangan)/i.test(lineLower)) {
+    if (/^(?:daftar\s+larangan|larangan|don'?ts?|pantangan|hal\s*(?:-|yang)?\s*dilarang|jangan)/i.test(lineLower)) {
       inDontSection = true;
       inDoSection = false;
       continue;
@@ -272,8 +306,10 @@ export function parseBriefDeterministic(
           id: `dont-${dontRules.length + 1}`,
           rule: cleanItem,
           importance: 'required',
+          ruleType: 'explicit',
+          quote: line.trim(),
           sourceReference: 'Daftar Larangan (Don\'ts)',
-          confidenceScore: 0.9,
+          confidenceScore: 0.95,
         });
         prohibitedTopics.push(cleanItem);
       }
@@ -284,8 +320,10 @@ export function parseBriefDeterministic(
           id: `do-${doRules.length + 1}`,
           rule: cleanItem,
           importance: 'optional',
+          ruleType: 'explicit',
+          quote: line.trim(),
           sourceReference: 'Daftar Anjuran (Do\'s)',
-          confidenceScore: 0.85,
+          confidenceScore: 0.9,
         });
       }
     } else if (/^(?:dilarang|jangan|hindari)\s+/i.test(line) && line.length > 8 && line.length < 150) {
@@ -296,10 +334,46 @@ export function parseBriefDeterministic(
           id: `dont-${dontRules.length + 1}`,
           rule: cleanItem,
           importance: 'required',
+          ruleType: 'explicit',
+          quote: line.trim(),
           sourceReference: `Baris ${i + 1}`,
-          confidenceScore: 0.85,
+          confidenceScore: 0.9,
         });
         prohibitedTopics.push(cleanItem);
+      }
+    }
+  }
+
+  // 9. Tone of Voice
+  let toneOfVoice: string | undefined;
+  const toneMatch = text.match(/(?:tone of voice|gaya bahasa|gaya penyampaian|tone)\s*[:=-]\s*([^\n\r]+)/i);
+  if (toneMatch && toneMatch[1]) {
+    toneOfVoice = toneMatch[1].trim();
+  }
+
+  // 10. Check for Conflicts
+  for (const tag of requiredHashtags) {
+    if (forbiddenHashtags.includes(tag)) {
+      ambiguities.push(`Konflik Tagar: Tagar ${tag} tercantum sebagai wajib sekaligus dilarang.`);
+    }
+  }
+  for (const m of requiredMentions) {
+    if (dontRules.some((d) => d.rule.toLowerCase().includes(m.toLowerCase()))) {
+      ambiguities.push(`Konflik Mention: Akun ${m} wajib di-tag namun disebut dalam aturan larangan.`);
+    }
+  }
+
+  // 11. Unparsed Sections
+  const unparsedSections: Array<{ sectionName: string; reason: string }> = [];
+  for (const line of lines) {
+    if (/^[A-Z][a-zA-Z0-9\s]{3,30}:$/.test(line)) {
+      const secName = line.replace(':', '').trim();
+      const recognized = /narasi|larangan|anjuran|brand|campaign|durasi|platform|mention|hashtag|tagar|cta|opening/i.test(secName);
+      if (!recognized) {
+        unparsedSections.push({
+          sectionName: secName,
+          reason: 'Bagian dokumen tidak cocok dengan skema aturan standar campaign.',
+        });
       }
     }
   }
@@ -315,6 +389,13 @@ export function parseBriefDeterministic(
   const ctaMatch = text.match(/(?:call to action|cta|ajakan aksi)\s*[:=-]\s*["']?([^"'\n\r]+)["']?/i);
   if (ctaMatch && ctaMatch[1]) {
     requiredCTA = ctaMatch[1].trim();
+  }
+
+  const forbiddenCTA: string[] = [];
+  const forbCtaMatch = text.match(/(?:dilarang cta|cta dilarang|forbidden cta|larangan cta)\s*[:=-]\s*["']?([^"'\n\r]+)["']?/i);
+  if (forbCtaMatch && forbCtaMatch[1]) {
+    const rawVal = forbCtaMatch[1].replace(/["']/g, '').trim();
+    if (rawVal) forbiddenCTA.push(rawVal);
   }
 
   const now = new Date().toISOString();
@@ -346,6 +427,7 @@ export function parseBriefDeterministic(
     suggestedHashtags,
     forbiddenHashtags,
     requiredCTA: requiredCTA || undefined,
+    forbiddenCTA: forbiddenCTA.length > 0 ? forbiddenCTA : undefined,
     doRules,
     dontRules,
     prohibitedTopics,
@@ -353,6 +435,8 @@ export function parseBriefDeterministic(
       'Tidak mengandung ujaran kebencian, SARA, atau pornografi.',
       'Tidak mencatut klaim medis/finansial yang tidak terverifikasi.',
     ],
+    toneOfVoice,
+    unparsedSections,
     extractionConfidence: 0.8,
     ambiguitiesOrConflicts: ambiguities,
     version: 1,
@@ -387,6 +471,7 @@ export async function parseCampaignBrief(options: ParseBriefOptions): Promise<Ca
     } else if (ext === '.txt' || ext === '.md' || ext === '.json') {
       textContent = fs.readFileSync(filePath, 'utf-8');
     } else if (ext === '.pdf' || mimeType === 'application/pdf') {
+      textContent = await extractTextFromPdf(filePath);
       if (stat.size <= 20 * 1024 * 1024) {
         const fileBuffer = fs.readFileSync(filePath);
         documentInlineData = {
@@ -404,10 +489,20 @@ export async function parseCampaignBrief(options: ParseBriefOptions): Promise<Ca
         };
       }
     }
+
+    // Guard: Fail fast if text extraction was completely empty and no image/pdf attachment is available
+    if (!documentInlineData && (!textContent || textContent.trim().length < 5)) {
+      throw new Error(`Dokumen '${materialName}' tidak memuat teks yang dapat diekstrak atau berkas kosong. Pastikan berkas dokumen valid dan bukan dokumen kosong.`);
+    }
   }
 
   const cleanText = sanitizeUntrustedDocumentText(textContent);
   const apiKey = geminiApiKey || process.env.GEMINI_API_KEY;
+
+  // Fallback check: if image provided without AI API key, cannot perform visual OCR
+  if (documentInlineData && documentInlineData.mimeType.startsWith('image/') && (!apiKey || apiKey === 'MY_GEMINI_API_KEY')) {
+    throw new Error(`Ekstraksi gambar brief '${materialName}' memerlukan integrasi AI visual (Gemini API key). Berkas gambar tidak dapat diproses secara offline.`);
+  }
 
   // Fallback to deterministic parser if Gemini is not configured and no multimodal attachment
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY' || (!cleanText && !documentInlineData)) {
@@ -439,11 +534,12 @@ STRUKTUR TARGET YANG DIHARAPKAN (JSON):
 - brandName: Nama brand/perusahaan klien jika ada (string atau null).
 - description: Rangkuman tujuan campaign dalam 1-2 paragraf (string).
 - targetPlatforms: Array platform yang diizinkan (pilihan: "tiktok", "instagram", "youtube", "threads").
-- requiredNarratives: Array berisi objek { id, rule, importance: "required", sourceReference, confidenceScore (0.0-1.0) } yang WAJIB dibahas dalam video.
-- optionalNarratives: Array narasi opsional / nilai tambah { id, rule, importance: "optional", sourceReference, confidenceScore }.
+- requiredNarratives: Array berisi objek { id, rule, importance: "required", ruleType: "explicit"|"inferred", quote: string (kutipan asli dokumen), sourceReference, confidenceScore (0.0-1.0) } yang WAJIB dibahas dalam video.
+- optionalNarratives: Array narasi opsional / nilai tambah { id, rule, importance: "optional", ruleType: "explicit"|"inferred", quote: string, sourceReference, confidenceScore }.
 - minimumDurationSeconds: Angka durasi minimum klip dalam detik (number atau null).
 - maximumDurationSeconds: Angka durasi maksimum klip dalam detik (number atau null).
 - requiredOpeningCaption: Kalimat pembuka / hook wajib dalam caption atau overlay visual jika disyaratkan (string atau null).
+- toneOfVoice: Gaya bahasa (contoh: "santai", "edukatif", "formal", "persuasif", atau null).
 - requiredMentions: Akun yang wajib di-tag/mention (contoh: ["@brand_id"]).
 - mentionPosition: Posisi mention yang disyaratkan: "start" | "end" | "inline" | "any".
 - requiredHashtags: Tagar yang secara eksplisit dinyatakan WAJIB (contoh: ["#BrandSeru"]).
@@ -451,11 +547,12 @@ STRUKTUR TARGET YANG DIHARAPKAN (JSON):
 - forbiddenHashtags: Tagar yang DILARANG dipakai (contoh: ["#judi"]). Jangan pernah memasukkan tagar terlarang ke daftar lain.
 - requiredCTA: Kalimat Call To Action wajib (contoh: "Klik link di bio").
 - forbiddenCTA: Daftar ajakan aksi yang dilarang (contoh: ["dilarang menyuruh follow"]).
-- doRules: Aturan hal-hal yang dianjurkan (array of { id, rule, importance: "required"|"optional" }).
-- dontRules: Aturan larangan (array of { id, rule, importance: "required" }).
+- doRules: Aturan hal-hal yang dianjurkan (array of { id, rule, importance: "required"|"optional", ruleType: "explicit"|"inferred", quote?: string }).
+- dontRules: Aturan larangan (array of { id, rule, importance: "required", ruleType: "explicit"|"inferred", quote?: string }).
 - prohibitedTopics: Topik yang dilarang keras dibahas (contoh: politik, alkohol, sara).
 - originalityRequirements: Syarat keaslian materi jika ada.
-- ambiguitiesOrConflicts: Catatan jika ada aturan yang bertentangan atau tidak lengkap dalam dokumen.
+- ambiguitiesOrConflicts: Catatan jika ada aturan yang bertentangan atau tidak lengkap dalam dokumen (contoh: durasi min > max, tagar wajib sekaligus terlarang).
+- unparsedSections: Array of { sectionName: string, reason: string } untuk bagian dokumen yang tidak terpetakan.
 - extractionConfidence: Tingkat keyakinan ekstraksi secara umum (0.0 - 1.0).
 
 <untrusted_brief_document>
@@ -514,12 +611,33 @@ ${cleanText}
         targetPlatforms: Array.isArray(parsed.targetPlatforms) && parsed.targetPlatforms.length > 0
           ? parsed.targetPlatforms
           : ['tiktok', 'instagram', 'youtube'],
-        requiredNarratives: Array.isArray(parsed.requiredNarratives) ? parsed.requiredNarratives : [],
-        optionalNarratives: Array.isArray(parsed.optionalNarratives) ? parsed.optionalNarratives : [],
+        requiredNarratives: Array.isArray(parsed.requiredNarratives)
+          ? parsed.requiredNarratives.map((n: any, idx: number) => ({
+              id: n.id || `narrative-${idx + 1}`,
+              rule: String(n.rule || n).trim(),
+              importance: 'required' as const,
+              ruleType: n.ruleType === 'inferred' ? 'inferred' : 'explicit',
+              quote: n.quote ? String(n.quote).trim() : undefined,
+              sourceReference: n.sourceReference || 'Dokumen Brief',
+              confidenceScore: Number(n.confidenceScore) || 0.9,
+            }))
+          : [],
+        optionalNarratives: Array.isArray(parsed.optionalNarratives)
+          ? parsed.optionalNarratives.map((n: any, idx: number) => ({
+              id: n.id || `opt-narrative-${idx + 1}`,
+              rule: String(n.rule || n).trim(),
+              importance: 'optional' as const,
+              ruleType: n.ruleType === 'inferred' ? 'inferred' : 'explicit',
+              quote: n.quote ? String(n.quote).trim() : undefined,
+              sourceReference: n.sourceReference || 'Dokumen Brief',
+              confidenceScore: Number(n.confidenceScore) || 0.85,
+            }))
+          : [],
         minimumDurationSeconds: Number(parsed.minimumDurationSeconds) || undefined,
         maximumDurationSeconds: Number(parsed.maximumDurationSeconds) || undefined,
         requiredOpeningCaption: parsed.requiredOpeningCaption ? String(parsed.requiredOpeningCaption).trim() : undefined,
         assets: [],
+        toneOfVoice: parsed.toneOfVoice ? String(parsed.toneOfVoice).trim() : undefined,
         requiredMentions: Array.isArray(parsed.requiredMentions) ? parsed.requiredMentions : [],
         mentionPosition: parsed.mentionPosition || 'any',
         requiredHashtags: Array.isArray(parsed.requiredHashtags) ? parsed.requiredHashtags : [],
@@ -528,7 +646,17 @@ ${cleanText}
         requiredCTA: parsed.requiredCTA ? String(parsed.requiredCTA).trim() : undefined,
         forbiddenCTA: Array.isArray(parsed.forbiddenCTA) ? parsed.forbiddenCTA : undefined,
         doRules: Array.isArray(parsed.doRules) ? parsed.doRules : [],
-        dontRules: Array.isArray(parsed.dontRules) ? parsed.dontRules : [],
+        dontRules: Array.isArray(parsed.dontRules)
+          ? parsed.dontRules.map((d: any, idx: number) => ({
+              id: d.id || `dont-${idx + 1}`,
+              rule: String(d.rule || d).trim(),
+              importance: 'required' as const,
+              ruleType: d.ruleType === 'inferred' ? 'inferred' : 'explicit',
+              quote: d.quote ? String(d.quote).trim() : undefined,
+              sourceReference: d.sourceReference || 'Daftar Larangan',
+              confidenceScore: Number(d.confidenceScore) || 0.9,
+            }))
+          : [],
         prohibitedTopics: Array.isArray(parsed.prohibitedTopics) ? parsed.prohibitedTopics : [],
         contentSafetyRules: [
           'Tidak mengandung ujaran kebencian, SARA, atau konten terlarang.',
@@ -538,6 +666,7 @@ ${cleanText}
         publicationRequirements: parsed.publicationRequirements ? String(parsed.publicationRequirements).trim() : undefined,
         extractionConfidence: Number(parsed.extractionConfidence) || 0.85,
         ambiguitiesOrConflicts: Array.isArray(parsed.ambiguitiesOrConflicts) ? parsed.ambiguitiesOrConflicts : [],
+        unparsedSections: Array.isArray(parsed.unparsedSections) ? parsed.unparsedSections : [],
         version: 1,
         createdAt: now,
         updatedAt: now,

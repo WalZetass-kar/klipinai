@@ -2302,6 +2302,89 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                   </div>
                 ) : (
                   <>
+                    {/* Diagnostics & Brief Snapshot Card */}
+                    <div className="bg-neutral-950 p-4 rounded-xl border border-neutral-800 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-neutral-900 pb-2.5">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-lime-400/10 text-lime-400 border border-lime-400/20 font-bold">
+                            DIAGNOSTIK KONTEKS BRIEF
+                          </span>
+                          <span className="text-xs font-semibold text-white">
+                            v{project.campaignBriefSnapshot?.version || activeBrief.version || 1}
+                          </span>
+                          <span className="text-[11px] text-neutral-400 truncate max-w-xs">
+                            ({activeBrief.campaignName})
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded font-mono font-medium border flex items-center gap-1 ${
+                              activeBrief.isConfirmed
+                                ? 'bg-lime-400/15 text-lime-400 border-lime-400/30'
+                                : 'bg-amber-400/15 text-amber-300 border-amber-400/30'
+                            }`}
+                          >
+                            {activeBrief.isConfirmed ? <CheckCircle2 className="w-3 h-3" /> : <AlertTriangle className="w-3 h-3" />}
+                            <span>{activeBrief.isConfirmed ? 'Terkonfirmasi' : 'Perlu Konfirmasi'}</span>
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Transcript Grounding Evidence */}
+                      {activeClip.briefGrounding && (
+                        <div className="space-y-1.5 text-xs">
+                          <span className="text-[10px] font-mono uppercase text-neutral-400 block">
+                            Bukti Grounding Transkrip Klip:
+                          </span>
+                          {activeClip.briefGrounding.isGrounded ? (
+                            <div className="p-2.5 rounded-lg bg-emerald-950/20 border border-emerald-500/30 space-y-1">
+                              <div className="flex items-center gap-1.5 text-emerald-400 font-semibold text-[11px]">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Klip terbukti membahas materi narasi wajib:</span>
+                              </div>
+                              <ul className="space-y-1 text-[11px] text-neutral-300 pl-1">
+                                {activeClip.briefGrounding.matchedNarratives.map((m, idx) => (
+                                  <li key={idx}>
+                                    <strong className="text-white">{m.rule}:</strong>
+                                    <span className="italic text-neutral-400 block pl-2 mt-0.5">
+                                      "{m.transcriptQuote}" (⏱️ {m.timestamp[0].toFixed(1)}s - {m.timestamp[1].toFixed(1)}s)
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          ) : (
+                            <div className="p-2.5 rounded-lg bg-amber-950/20 border border-amber-500/30 text-amber-200 space-y-1">
+                              <div className="flex items-center gap-1.5 font-semibold text-amber-300 text-[11px]">
+                                <AlertTriangle className="w-3.5 h-3.5" />
+                                <span>Klip Umum (Tidak Membahas Narasi Wajib Brief)</span>
+                              </div>
+                              {activeClip.briefGrounding.warning && (
+                                <p className="text-[11px] text-amber-200/90 leading-relaxed">
+                                  {activeClip.briefGrounding.warning}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Brief Conflicts Warning */}
+                      {(activeBrief.ambiguitiesOrConflicts || []).length > 0 && (
+                        <div className="p-2.5 rounded-lg bg-amber-950/30 border border-amber-500/30 text-amber-200 text-xs space-y-1">
+                          <div className="flex items-center gap-1.5 font-semibold text-amber-300 text-[11px]">
+                            <AlertTriangle className="w-3.5 h-3.5" />
+                            <span>Peringatan Konflik Aturan:</span>
+                          </div>
+                          <ul className="list-disc list-inside space-y-0.5 text-[11px] text-amber-200/80 pl-1">
+                            {activeBrief.ambiguitiesOrConflicts.map((c, idx) => (
+                              <li key={idx}>{c}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+
                     {/* Compliance Overview Cards */}
                     {activeClip.complianceReport && activeClip.complianceReport.campaignBriefId === activeBrief.id ? (
                       <div className="space-y-4">

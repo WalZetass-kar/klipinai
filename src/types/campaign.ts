@@ -10,6 +10,8 @@ export interface CampaignRuleItem {
   importance: RuleImportance;
   sourceReference?: string;
   confidenceScore: number; // 0.0 - 1.0
+  ruleType?: 'explicit' | 'inferred';
+  quote?: string;
   needsUserConfirmation?: boolean;
   confirmationReason?: string;
 }
@@ -59,6 +61,7 @@ export interface CampaignBrief {
   assets: CampaignAssetRequirement[];
 
   // Tagar, Mention & CTA
+  toneOfVoice?: string;
   requiredMentions: string[];
   mentionPosition?: 'start' | 'end' | 'inline' | 'any';
   requiredHashtags: string[];
@@ -76,12 +79,53 @@ export interface CampaignBrief {
   originalityRequirements?: string;
   publicationRequirements?: string;
 
+  // Status Konfirmasi & Audit
+  isConfirmed?: boolean;
+  confirmedAt?: string;
+  confirmedBy?: string;
+  unparsedSections?: Array<{ sectionName: string; reason: string }>;
+
   // Meta & Audit
   extractionConfidence: number; // 0.0 - 1.0
   ambiguitiesOrConflicts: string[];
   version: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CampaignBriefSnapshot {
+  snapshotId: string;
+  briefId: string;
+  version: number;
+  capturedAt: string;
+  brief: CampaignBrief;
+}
+
+export interface CampaignDiagnosticsSummary {
+  briefUnderstood: {
+    name: string;
+    version: number;
+    isConfirmed: boolean;
+    explicitRulesCount: number;
+    inferredRulesCount: number;
+    ambiguities: string[];
+    unparsedSections: Array<{ sectionName: string; reason: string }>;
+  };
+  clipGroundingEvidence?: {
+    clipId: string;
+    isGrounded: boolean;
+    matchedNarratives: Array<{ rule: string; transcriptQuote: string; timestamp: [number, number] }>;
+    unmatchedNarratives: string[];
+    warning?: string;
+  };
+  captionRulesApplied?: {
+    openingHookApplied: boolean;
+    mentionsApplied: string[];
+    hashtagsApplied: string[];
+    forbiddenCtaAvoided: boolean;
+    repairAttemptsCount?: number;
+  };
+  pipelineFailures?: string[];
 }
 
 export type ComplianceStatus = 'PASS' | 'NEEDS_REVIEW' | 'FAIL';

@@ -323,7 +323,7 @@ export function keywordSemanticChecks(
     });
   }
 
-  // 3. Don't-rules cannot be verified by keywords: flag for human review instead of passing them.
+  // 3. Don't-rules cannot be verified by keywords alone: flag for human review (NEEDS_REVIEW) instead of falsely passing them.
   for (const [idx, rule] of dontRules.entries()) {
     results.push({
       ruleId: rule.id || `dont-${idx + 1}`,

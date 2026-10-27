@@ -374,6 +374,13 @@ export interface ClipCandidate {
   retryCount?: number;
   filesizeBytes?: number;
   campaignBriefId?: string;
+  campaignBriefSnapshot?: import('./campaign').CampaignBriefSnapshot;
+  briefGrounding?: {
+    isGrounded: boolean;
+    matchedNarratives: Array<{ rule: string; transcriptQuote: string; timestamp: [number, number] }>;
+    unmatchedNarratives: string[];
+    warning?: string;
+  };
   complianceReport?: import('./campaign').ClipComplianceReport;
 }
 
@@ -405,6 +412,7 @@ export interface Project {
   brollConfig?: BRollConfig;
   clipperNotes?: string;
   campaignBriefId?: string;
+  campaignBriefSnapshot?: import('./campaign').CampaignBriefSnapshot;
   estimatedSegmentCount?: number;
   manifest?: SplitManifest;
   status: JobStage;
