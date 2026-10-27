@@ -1,6 +1,72 @@
 {
   "projects": [
     {
+      "id": "proj-active-1793078298267",
+      "title": "Active Job Test",
+      "ownerId": "usr_admin",
+      "sourceType": "upload",
+      "sourceFilename": "active.mp4",
+      "videoUrl": "/storage/uploads/active.mp4",
+      "status": "transcribing",
+      "progress": 35,
+      "currentStage": "Sedang Transkripsi",
+      "logs": [],
+      "createdAt": "2026-10-27T05:18:18.267Z",
+      "updatedAt": "2026-10-27T05:18:18.267Z",
+      "metadata": {
+        "filename": "active.mp4",
+        "filepath": "/tmp/klipin-test-LjqnpK/temp/e2e_test_input.mp4",
+        "filesizeBytes": 1024,
+        "duration": 10,
+        "width": 640,
+        "height": 360,
+        "fps": 25,
+        "videoCodec": "h264",
+        "audioCodec": "aac",
+        "channels": 2,
+        "sampleRate": 44100
+      },
+      "targetAspectRatio": "9:16",
+      "targetDurationRange": "30-60",
+      "transcript": [],
+      "clips": []
+    },
+    {
+      "id": "proj-active-1793078178614",
+      "title": "Active Job Test",
+      "ownerId": "usr_admin",
+      "sourceType": "upload",
+      "sourceFilename": "active.mp4",
+      "videoUrl": "/storage/uploads/active.mp4",
+      "status": "failed",
+      "progress": 35,
+      "currentStage": "Terhenti Saat Server Dimulai Ulang (Siap Dilanjutkan)",
+      "logs": [
+        "[WARN] Status dipulihkan setelah restart worker. Siap dilanjutkan (resumable)."
+      ],
+      "createdAt": "2026-10-27T05:16:18.614Z",
+      "updatedAt": "2026-10-27T05:17:32.290Z",
+      "metadata": {
+        "filename": "active.mp4",
+        "filepath": "/tmp/klipin-test-dTsWO9/temp/e2e_test_input.mp4",
+        "filesizeBytes": 1024,
+        "duration": 10,
+        "width": 640,
+        "height": 360,
+        "fps": 25,
+        "videoCodec": "h264",
+        "audioCodec": "aac",
+        "channels": 2,
+        "sampleRate": 44100
+      },
+      "targetAspectRatio": "9:16",
+      "targetDurationRange": "30-60",
+      "transcript": [],
+      "clips": [],
+      "stageDetail": "Proses sebelumnya terputus karena restart worker. Klik \"Coba Lagi\" untuk melanjutkan dari segmen/tahap terakhir.",
+      "errorMessage": "Proses pemrosesan terhenti saat worker dimulai ulang. Klik \"Coba Lagi\" untuk melanjutkan tanpa mengulang segmen yang sudah selesai."
+    },
+    {
       "id": "proj-mvoyju16",
       "title": "Rekomendasi HP TERBAIK buat OKTOBER 2026",
       "isDemo": false,

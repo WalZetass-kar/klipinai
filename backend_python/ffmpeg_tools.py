@@ -39,6 +39,28 @@ FFMPEG_BIN = shutil.which("ffmpeg") or "/usr/bin/ffmpeg"
 FFPROBE_BIN = shutil.which("ffprobe") or "/usr/bin/ffprobe"
 
 
+def validate_video_container(file_path: str) -> bool:
+    """Validate that rendered file exists, is non-empty (>512 bytes), and has a valid video container header."""
+    if not os.path.exists(file_path) or os.path.getsize(file_path) < 512:
+        return False
+    try:
+        with open(file_path, "rb") as f:
+            head = f.read(64)
+            if len(head) < 4:
+                return False
+            if head[:4] == b"\x1a\x45\xdf\xa3":
+                return True
+            if head[0] == 0x47 and len(head) >= 8:
+                return True
+            if head[:4] == b"RIFF" and head[8:12] in (b"AVI ", b"AVIX"):
+                return True
+            if any(b in head for b in (b"ftyp", b"moov", b"mdat", b"wide", b"free")):
+                return True
+            return False
+    except Exception:
+        return False
+
+
 def check_ffmpeg_installed() -> Dict[str, Any]:
     """Verify FFmpeg and ffprobe binaries are reachable."""
     has_ffmpeg = os.path.exists(FFMPEG_BIN) and os.access(FFMPEG_BIN, os.X_OK)
@@ -557,8 +579,8 @@ def render_reframe_clip(
     except subprocess.TimeoutExpired:
         raise RuntimeError("Render klip timeout melebihi batas waktu (180 detik)")
 
-    if not os.path.exists(output_path) or os.path.getsize(output_path) == 0:
-        raise RuntimeError("Berkas klip hasil render tidak ditemukan atau kosong")
+    if not validate_video_container(output_path):
+        raise RuntimeError("Berkas klip hasil render tidak valid, terpotong, atau korup")
 
     return output_path
 
@@ -640,7 +662,7 @@ def render_auto_split_segment(
     except subprocess.TimeoutExpired:
         raise RuntimeError("Render segmen timeout melebihi batas waktu (300 detik)")
 
-    if not os.path.exists(output_path) or os.path.getsize(output_path) == 0:
-        raise RuntimeError("Berkas segmen hasil render tidak ditemukan atau kosong")
+    if not validate_video_container(output_path):
+        raise RuntimeError("Berkas segmen hasil render tidak valid, terpotong, atau korup")
 
     return output_path

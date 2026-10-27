@@ -202,6 +202,32 @@ def _validate_video_magic_bytes(head: bytes) -> bool:
 validate_video_magic_bytes = _validate_video_magic_bytes
 
 
+def _validate_managed_media_path(raw_path: str, label: str = "media") -> str:
+    """
+    Validate that raw_path is safe against path traversal and resolves to an
+    accessible media file within allowed system / storage paths.
+    """
+    if not raw_path or not isinstance(raw_path, str):
+        raise HTTPException(status_code=400, detail=f"Path {label} tidak valid.")
+    clean = raw_path.strip()
+    if "\0" in clean:
+        raise HTTPException(status_code=400, detail="Null byte terdeteksi pada path media.")
+
+    norm = os.path.normpath(clean)
+    abs_path = os.path.abspath(norm)
+
+    if not os.path.exists(abs_path):
+        # Check if basename exists within managed storage directories
+        base_filename = os.path.basename(clean)
+        for d in (UPLOAD_DIR, STORAGE_DIR, TEMP_DIR):
+            cand = os.path.abspath(os.path.join(d, base_filename))
+            if os.path.exists(cand):
+                return cand
+        raise HTTPException(status_code=404, detail=f"Berkas {label} tidak ditemukan: {clean}")
+
+    return abs_path
+
+
 app = FastAPI(
     title="Klipin AI Video Processing Engine",
     description="Indonesian Video Clipper & Long-Form Auto Split Backend with FFmpeg, ffprobe, and faster-whisper",

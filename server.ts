@@ -494,7 +494,17 @@ export function getAuthorizedProject(
   projectId: string,
   user: AuthUser
 ): { project?: Project; status: number; error?: string } {
-  const project = db.projects.find((p) => p.id === projectId);
+  let project = db.projects.find((p) => p.id === projectId);
+  if (!project && fs.existsSync(DB_FILE)) {
+    try {
+      const fresh = loadDb();
+      const diskProj = fresh.projects.find((p) => p.id === projectId);
+      if (diskProj) {
+        db.projects.push(diskProj);
+        project = diskProj;
+      }
+    } catch {}
+  }
   if (!project) {
     return { status: 404, error: 'Proyek tidak ditemukan.' };
   }
@@ -1109,6 +1119,54 @@ export function validateVideoMagicBytes(buffer: Buffer): boolean {
   return false;
 }
 
+/**
+ * Validate that rendered clip exists, has minimum valid file size (>512 bytes),
+ * and contains a valid video container signature (MP4/MOV/WebM/MKV/AVI).
+ */
+export function validateRenderedMedia(outputPath: string): { valid: boolean; size: number; error?: string } {
+  if (!fs.existsSync(outputPath)) {
+    return { valid: false, size: 0, error: 'Berkas hasil render tidak ditemukan di disk.' };
+  }
+  const st = fs.statSync(outputPath);
+  if (st.size < 512) {
+    return { valid: false, size: st.size, error: `Berkas hasil render terpotong atau korup (hanya ${st.size} bytes).` };
+  }
+  try {
+    const fd = fs.openSync(outputPath, 'r');
+    const headerBuf = Buffer.alloc(64);
+    const bytesRead = fs.readSync(fd, headerBuf, 0, 64, 0);
+    fs.closeSync(fd);
+    if (!validateVideoMagicBytes(headerBuf.subarray(0, bytesRead))) {
+      return { valid: false, size: st.size, error: 'Header biner berkas hasil render bukan kontainer video yang valid.' };
+    }
+  } catch (err: any) {
+    return { valid: false, size: st.size, error: `Gagal membaca header berkas hasil render: ${err.message}` };
+  }
+  return { valid: true, size: st.size };
+}
+
+/**
+ * Sanitize error messages to eliminate leaked API keys, tokens, credentials, or internal stack traces.
+ */
+export function sanitizeErrorMessage(msg?: string): string {
+  if (!msg || typeof msg !== 'string') return 'Terjadi kesalahan saat memproses video.';
+  let cleaned = msg
+    .replace(/AIza[0-9A-Za-z-_]{20,}/g, '[REDACTED_GEMINI_KEY]')
+    .replace(/gsk_[0-9A-Za-z]{20,}/g, '[REDACTED_GROQ_KEY]')
+    .replace(/(client_secret|client_id|access_token|refresh_token)=[^\s&]+/gi, '$1=[REDACTED]')
+    .replace(/https?:\/\/[^\s]+/g, (url) => {
+      try {
+        const u = new URL(url);
+        return `${u.protocol}//${u.hostname}`;
+      } catch {
+        return '[URL]';
+      }
+    });
+  cleaned = cleaned.replace(/\s+at\s+.*:\d+:\d+/g, '');
+  cleaned = cleaned.replace(/File ".*?", line \d+, in .+/g, '');
+  return cleaned.trim() || 'Terjadi kesalahan saat memproses video.';
+}
+
 // SSRF protection: check if an IPv4 or IPv6 address is private, loopback, or link-local
 export function isPrivateOrReservedIp(ip: string): boolean {
   const normalized = ip.trim().toLowerCase();
@@ -1681,10 +1739,19 @@ async function transcribeIndonesianAudio(
             form.set('audio_path', wavPath);
             form.set('language', 'id');
             form.set('use_cache', 'true');
+            const groqKey = getResolvedGroqApiKey();
+            if (groqKey) form.set('groq_api_key', groqKey);
+            const gemKey = getResolvedGeminiApiKey();
+            if (gemKey) form.set('gemini_api_key', gemKey);
+
+            const trController = new AbortController();
+            const trTimer = setTimeout(() => trController.abort(), 120000);
             const trRes = await fetch(`${db.settings.pythonBackendUrl}/api/transcribe`, {
               method: 'POST',
               body: form,
+              signal: trController.signal,
             });
+            clearTimeout(trTimer);
             if (trRes.ok) {
               const trData: any = await trRes.json();
               if (Array.isArray(trData.segments) && trData.segments.length > 0) {
@@ -1704,13 +1771,21 @@ async function transcribeIndonesianAudio(
         const pyScript = `
 import json, sys
 from backend_python.transcription import transcribe_indonesian_audio_with_meta
-segs, hit = transcribe_indonesian_audio_with_meta(sys.argv[1], language="id", model_size="tiny", use_cache=True, max_retries=0)
+segs, hit = transcribe_indonesian_audio_with_meta(
+    sys.argv[1],
+    language="id",
+    model_size="tiny",
+    use_cache=True,
+    groq_api_key=sys.argv[2] or None,
+    gemini_api_key=sys.argv[3] or None,
+    max_retries=0
+)
 print(json.dumps({"segments": [s.model_dump() if hasattr(s, "model_dump") else s.dict() for s in segs], "hit": hit}))
 `;
         const { stdout } = await runTrackedCommand(
           projectId,
           'python3',
-          ['-c', pyScript, wavPath],
+          ['-c', pyScript, wavPath, getResolvedGroqApiKey() || '', getResolvedGeminiApiKey() || ''],
           120000
         );
         const parsed = JSON.parse(stdout.trim());
@@ -1791,7 +1866,7 @@ print(json.dumps({"segments": [s.model_dump() if hasattr(s, "model_dump") else s
                 // Immediately rotate to next model in fallbackModels
                 continue;
               }
-              lastError = gemErr;
+              lastError = new Error(`Layanan Gemini Audio: ${sanitizeErrorMessage(msg)}`);
               break;
             }
           }
@@ -1808,7 +1883,7 @@ print(json.dumps({"segments": [s.model_dump() if hasattr(s, "model_dump") else s
 
   throw new Error(
     `Transkripsi gagal (tanpa memalsukan hasil): ${
-      lastError?.message ||
+      sanitizeErrorMessage(lastError?.message) ||
       'Tidak terdeteksi ucapan manusia Bahasa Indonesia yang dapat ditranskripsi.'
     }`
   );
@@ -2132,6 +2207,8 @@ cands = identify_candidate_moments(
     min_duration=float(payload["minDur"]),
     max_duration=float(payload["maxDur"]),
     use_gemini=True,
+    gemini_api_key=sys.argv[2] or None,
+    groq_api_key=sys.argv[3] or None,
     preserve_chronological_order=True,
 )
 print(json.dumps([c.model_dump() if hasattr(c, "model_dump") else c.dict() for c in cands]))
@@ -2142,7 +2219,7 @@ print(json.dumps([c.model_dump() if hasattr(c, "model_dump") else c.dict() for c
     const { stdout } = await runTrackedCommand(
       projectId,
       'python3',
-      ['-c', pyScript, payloadPath],
+      ['-c', pyScript, payloadPath, getResolvedGeminiApiKey() || '', getResolvedGroqApiKey() || ''],
       30000
     );
     rawCands = JSON.parse(stdout.trim());
@@ -2548,6 +2625,7 @@ async function executeVideoPipeline(projectId: string, sourceFilepath: string) {
 
   const wavPath = path.join(TEMP_DIR, `${projectId}_audio.wav`);
   const assPath = path.join(TEMP_DIR, `${projectId}_sub.ass`);
+  const pipelineStartTime = Date.now();
 
   try {
     if (cancelledProjects.has(projectId)) return;
@@ -2809,25 +2887,29 @@ async function executeVideoPipeline(projectId: string, sourceFilepath: string) {
             skipWebm: true,
           });
 
-          const st = fs.statSync(entry.output_path);
+          const val = validateRenderedMedia(entry.output_path);
+          if (!val.valid) {
+            throw new Error(val.error || 'Validasi berkas hasil render segmen gagal.');
+          }
           entry.status = 'completed';
           entry.error = undefined;
-          entry.filesize_bytes = st.size;
+          entry.filesize_bytes = val.size;
 
           clipObj.isRendered = true;
           clipObj.renderedUrl = `/storage/clips/${outFilename}`;
           clipObj.downloadUrl = `/api/clips/download/${outFilename}`;
-          clipObj.filesizeBytes = st.size;
+          clipObj.filesizeBytes = val.size;
           clipObj.segmentStatus = 'completed';
           clipObj.segmentError = undefined;
         } catch (segErr: any) {
-          console.error('[SEG ERR in auto_split]:', segErr);
+          const safeSegErr = sanitizeErrorMessage(segErr?.message);
+          console.error('[SEG ERR in auto_split]:', safeSegErr);
           failedCount++;
           entry.status = 'failed';
-          entry.error = segErr.message || 'Gagal me-render segmen.';
+          entry.error = safeSegErr;
           clipObj.isRendered = false;
           clipObj.segmentStatus = 'failed';
-          clipObj.segmentError = entry.error;
+          clipObj.segmentError = safeSegErr;
         } finally {
           if (fs.existsSync(segAssPath)) {
             try {
@@ -2861,7 +2943,7 @@ async function executeVideoPipeline(projectId: string, sourceFilepath: string) {
           activeClipId: autoClips[0]?.id,
           errorMessage: undefined,
         },
-        `Auto Split selesai! ${totalSegs} segmen MP4 siap dipratinjau & diunduh.`
+        `Auto Split selesai dalam ${((Date.now() - pipelineStartTime) / 1000).toFixed(1)}s! ${totalSegs} segmen MP4 siap dipratinjau & diunduh.`
       );
       return;
     }
@@ -3006,13 +3088,18 @@ async function executeVideoPipeline(projectId: string, sourceFilepath: string) {
         brollConfig: currentClip.brollConfig || proj.brollConfig,
       });
 
-      if (fs.existsSync(clipOutPath)) {
-        const stat = fs.statSync(clipOutPath);
+      const val = validateRenderedMedia(clipOutPath);
+      if (val.valid) {
         currentClip.renderedUrl = `/storage/clips/${clipOutFilename}`;
         currentClip.downloadUrl = `/api/clips/download/${clipOutFilename}`;
         currentClip.isRendered = true;
-        currentClip.filesizeBytes = stat.size;
+        currentClip.filesizeBytes = val.size;
         currentClip.segmentStatus = 'completed';
+        currentClip.segmentError = undefined;
+      } else {
+        currentClip.isRendered = false;
+        currentClip.segmentStatus = 'failed';
+        currentClip.segmentError = val.error;
       }
 
       if (fs.existsSync(clipAssPath)) {
@@ -3023,30 +3110,32 @@ async function executeVideoPipeline(projectId: string, sourceFilepath: string) {
     }
 
     const firstRendered = candidates.find((c) => c.isRendered) || candidates[0];
+    const elapsedSec = ((Date.now() - pipelineStartTime) / 1000).toFixed(1);
     updateProj(
       {
         status: 'completed',
         progress: 100,
         currentStage: 'Selesai',
-        stageDetail: `Seluruh proses analisis dan rendering (${totalCandidates} klip) telah selesai siap pakai.`,
+        stageDetail: `Seluruh proses analisis dan rendering (${totalCandidates} klip) selesai dalam ${elapsedSec}s.`,
         estimatedRemainingSeconds: 0,
         clips: candidates,
         activeClipId: firstRendered.id,
       },
-      `Render otomatis seluruh ${totalCandidates} klip selesai dengan subtitle tersinkronisasi dan watermark.`
+      `Render otomatis seluruh ${totalCandidates} klip selesai dalam ${elapsedSec}s dengan subtitle tersinkronisasi.`
     );
   } catch (err: any) {
     if (cancelledProjects.has(projectId)) return;
+    const safeError = sanitizeErrorMessage(err?.message);
     updateProj(
       {
         status: 'failed',
         progress: 0,
         currentStage: 'Gagal',
-        stageDetail: err.message || 'Kesalahan saat memproses video.',
+        stageDetail: safeError,
         estimatedRemainingSeconds: 0,
-        errorMessage: err.message || 'Kesalahan saat memproses video.',
+        errorMessage: safeError,
       },
-      `ERROR: ${err.message}`
+      `ERROR: ${safeError}`
     );
   } finally {
     for (const p of [wavPath, assPath]) {
@@ -3640,6 +3729,20 @@ export async function createAppServer(attachVite = true) {
       (process.env.GROQ_API_KEY && process.env.GROQ_API_KEY !== 'MY_GROQ_API_KEY')
     );
 
+    const mem = process.memoryUsage();
+    const cpu = process.cpuUsage();
+    const systemMetrics = {
+      rssMb: Math.round(mem.rss / (1024 * 1024)),
+      heapUsedMb: Math.round(mem.heapUsed / (1024 * 1024)),
+      heapTotalMb: Math.round(mem.heapTotal / (1024 * 1024)),
+      cpuUserMs: Math.round(cpu.user / 1000),
+      cpuSystemMs: Math.round(cpu.system / 1000),
+      activeWorkers: activeRunningJobs.size,
+      queuedJobs: jobQueue.length,
+      storageUsedMb: Math.round(storageConfig.usedStorageBytes / (1024 * 1024)),
+      storageAvailableMb: Math.round(storageConfig.freeDiskBytes / (1024 * 1024)),
+    };
+
     res.json({
       connected: localFfmpeg || pythonReachable,
       pythonServiceReachable: pythonReachable,
@@ -3652,6 +3755,7 @@ export async function createAppServer(attachVite = true) {
       groqConfigured,
       tempStorageBytes: storageConfig.usedStorageBytes,
       storageConfig,
+      systemMetrics,
       message: pythonReachable
         ? 'Python FastAPI & FFmpeg aktif'
         : localFfmpeg
@@ -4902,6 +5006,11 @@ export async function createAppServer(attachVite = true) {
       return res.status(auth.status).json({ error: auth.error });
     }
     const proj = auth.project;
+    if (activeRunningJobs.has(proj.id) || ['transcribing', 'analyzing', 'rendering'].includes(proj.status)) {
+      return res.status(409).json({
+        error: 'Pekerjaan sedang diproses. Silakan tunggu hingga selesai atau klik "Batalkan" terlebih dahulu.',
+      });
+    }
     if (!proj.metadata?.filepath || !fs.existsSync(proj.metadata.filepath)) {
       return res.status(400).json({ error: 'Berkas sumber video tidak ditemukan untuk diulang.' });
     }
@@ -5141,11 +5250,14 @@ export async function createAppServer(attachVite = true) {
         brollConfig: clip.brollConfig || proj.brollConfig,
       });
 
-      const stat = fs.statSync(outPath);
+      const val = validateRenderedMedia(outPath);
+      if (!val.valid) {
+        throw new Error(val.error || 'Validasi berkas hasil render gagal.');
+      }
       clip.renderedUrl = `/storage/clips/${outFilename}`;
       clip.downloadUrl = `/api/clips/download/${outFilename}`;
       clip.isRendered = true;
-      clip.filesizeBytes = stat.size;
+      clip.filesizeBytes = val.size;
       clip.segmentStatus = 'completed';
       clip.segmentError = undefined;
 
@@ -5160,7 +5272,7 @@ export async function createAppServer(attachVite = true) {
           entry.output_path = outPath;
           entry.rendered_url = clip.renderedUrl;
           entry.download_url = clip.downloadUrl;
-          entry.filesize_bytes = stat.size;
+          entry.filesize_bytes = val.size;
         }
         const manifestFilePath = path.join(CLIPS_DIR, `${proj.id}_manifest.json`);
         fs.writeFileSync(manifestFilePath, JSON.stringify(proj.manifest, null, 2), 'utf-8');
@@ -5178,16 +5290,17 @@ export async function createAppServer(attachVite = true) {
       proj.updatedAt = new Date().toISOString();
       proj.logs = [
         ...(proj.logs || []),
-        `[${new Date().toLocaleTimeString('id-ID')}] Render segmen/klip "${clip.titleId}" (${clip.aspectRatio}, ${clip.startTime}s-${clip.endTime}s) selesai (${(stat.size / (1024 * 1024)).toFixed(2)} MB).`,
+        `[${new Date().toLocaleTimeString('id-ID')}] Render segmen/klip "${clip.titleId}" (${clip.aspectRatio}, ${clip.startTime}s-${clip.endTime}s) selesai (${(val.size / (1024 * 1024)).toFixed(2)} MB).`,
       ];
       saveDb(db);
 
       res.json(signProjectUrls(proj, user.id));
     } catch (err: any) {
+      const safeErr = sanitizeErrorMessage(err?.message);
       clip.segmentStatus = 'failed';
-      clip.segmentError = err.message;
+      clip.segmentError = safeErr;
       saveDb(db);
-      res.status(500).json({ error: `Gagal me-render klip: ${err.message}` });
+      res.status(500).json({ error: `Gagal me-render klip: ${safeErr}` });
     } finally {
       if (fs.existsSync(assPath)) {
         try {
@@ -5272,13 +5385,19 @@ export async function createAppServer(attachVite = true) {
             brollConfig: clip.brollConfig || proj.brollConfig,
           });
 
-          const stat = fs.statSync(outPath);
-          clip.renderedUrl = `/storage/clips/${outFilename}`;
-          clip.downloadUrl = `/api/clips/download/${outFilename}`;
-          clip.isRendered = true;
-          clip.filesizeBytes = stat.size;
-          clip.segmentStatus = 'completed';
-          clip.segmentError = undefined;
+          const val = validateRenderedMedia(outPath);
+          if (val.valid) {
+            clip.renderedUrl = `/storage/clips/${outFilename}`;
+            clip.downloadUrl = `/api/clips/download/${outFilename}`;
+            clip.isRendered = true;
+            clip.filesizeBytes = val.size;
+            clip.segmentStatus = 'completed';
+            clip.segmentError = undefined;
+          } else {
+            clip.isRendered = false;
+            clip.segmentStatus = 'failed';
+            clip.segmentError = val.error;
+          }
         } finally {
           if (fs.existsSync(assPath)) {
             try {

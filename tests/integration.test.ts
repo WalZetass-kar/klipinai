@@ -15,12 +15,16 @@ import { execFileSync } from 'node:child_process';
 import {
   createAppServer,
   validateVideoMagicBytes,
+  validateRenderedMedia,
+  sanitizeErrorMessage,
+  recoverInterruptedProjectsOnStartup,
   isPrivateOrReservedIp,
   validateSafeRemoteUrl,
   estimateAutoSplitCount,
   calculateAutoSplitSegments,
   shiftAndMergeSegmentedTranscripts,
   checkDiskSpaceForUpload,
+  STORAGE_ROOT,
 } from '../server.ts';
 
 async function runTests() {
@@ -894,6 +898,93 @@ async function runTests() {
     assert.equal(fakeErr2.error.includes('header biner bukan kontainer video'), true);
 
     console.log('[PASS] 11. CORS allowlist, Rate Limiting (429 & Retry-After), Chunk bounds, and Fake Video rejection verified');
+
+    // ------------------------------------------------------------------------
+    // 12. Pipeline Hardening, Render Validation, Error Sanitization & System Telemetry
+    // ------------------------------------------------------------------------
+    // 12a. validateRenderedMedia checks
+    const nonExistentVal = validateRenderedMedia('/tmp/non_existent_clip_123.mp4');
+    assert.equal(nonExistentVal.valid, false);
+    assert.equal(nonExistentVal.error?.includes('tidak ditemukan'), true);
+
+    const corruptFilePath = path.join(process.cwd(), 'storage', 'temp', 'test_corrupt.mp4');
+    fs.writeFileSync(corruptFilePath, Buffer.from('short corrupt content'));
+    const corruptVal = validateRenderedMedia(corruptFilePath);
+    assert.equal(corruptVal.valid, false);
+    assert.equal(corruptVal.error?.includes('terpotong atau korup'), true);
+    try { fs.unlinkSync(corruptFilePath); } catch {}
+
+    // 12b. sanitizeErrorMessage eliminates leaked keys, tokens, and stack traces
+    const leakSample = 'Error 500 at AIzaSyC8901234567890123456789012345678 with gsk_abcdef1234567890abcdef1234567890abcdef1234567890\n at /app/server.ts:120:15';
+    const cleanSample = sanitizeErrorMessage(leakSample);
+    assert.equal(cleanSample.includes('AIzaSy'), false, 'Gemini key must be redacted');
+    assert.equal(cleanSample.includes('gsk_'), false, 'Groq key must be redacted');
+    assert.equal(cleanSample.includes('REDACTED_GEMINI_KEY'), true);
+    assert.equal(cleanSample.includes('REDACTED_GROQ_KEY'), true);
+    assert.equal(cleanSample.includes('/app/server.ts'), false, 'Stack trace must be stripped');
+
+    // 12c. recoverInterruptedProjectsOnStartup restores dangling active projects
+    const recCount = recoverInterruptedProjectsOnStartup();
+    assert.equal(typeof recCount, 'number');
+
+    // 12d. System metrics telemetry reporting via GET /api/backend-health
+    const healthCheckRes = await fetch(`${baseUrl}/api/backend-health`);
+    assert.equal(healthCheckRes.status, 200);
+    const healthData: any = await healthCheckRes.json();
+    assert.equal(typeof healthData.systemMetrics?.rssMb, 'number');
+    assert.equal(typeof healthData.systemMetrics?.storageUsedMb, 'number');
+    assert.equal(typeof healthData.systemMetrics?.storageAvailableMb, 'number');
+    assert.equal(typeof healthData.systemMetrics?.activeWorkers, 'number');
+
+    // 12e. Pipeline retry idempotency check: 409 Conflict when job is active
+    const activeTestProj = {
+      id: `proj-active-${Date.now()}`,
+      title: 'Active Job Test',
+      ownerId: 'usr_admin',
+      sourceType: 'upload' as const,
+      sourceFilename: 'active.mp4',
+      videoUrl: '/storage/uploads/active.mp4',
+      status: 'transcribing' as const,
+      progress: 35,
+      currentStage: 'Sedang Transkripsi',
+      logs: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      metadata: {
+        filename: 'active.mp4',
+        filepath: tempVideoPath,
+        filesizeBytes: 1024,
+        duration: 10,
+        width: 640,
+        height: 360,
+        fps: 25,
+        videoCodec: 'h264',
+        audioCodec: 'aac',
+        channels: 2,
+        sampleRate: 44100,
+      },
+      targetAspectRatio: '9:16' as const,
+      targetDurationRange: '30-60' as const,
+      transcript: [],
+      clips: [],
+    };
+    const activeDb = JSON.parse(fs.readFileSync(path.join(STORAGE_ROOT, 'klipin_db.json'), 'utf-8'));
+    activeDb.projects.unshift(activeTestProj);
+    fs.writeFileSync(path.join(STORAGE_ROOT, 'klipin_db.json'), JSON.stringify(activeDb, null, 2));
+
+    const retryConflictRes = await fetch(`${baseUrl}/api/projects/${activeTestProj.id}/retry`, {
+      method: 'POST',
+      headers: authHeaders,
+    });
+    assert.equal(retryConflictRes.status, 409, 'Retrying an active job must return 409 Conflict');
+    const conflictErr: any = await retryConflictRes.json();
+    assert.equal(conflictErr.error.includes('sedang diproses'), true);
+
+    // Clean up test project
+    activeDb.projects = activeDb.projects.filter((p: any) => p.id !== activeTestProj.id);
+    fs.writeFileSync(path.join(STORAGE_ROOT, 'klipin_db.json'), JSON.stringify(activeDb, null, 2));
+
+    console.log('[PASS] 12. Pipeline Hardening, Render Validation, Error Sanitization, Telemetry Metrics, and Retry Idempotency (409) verified');
   } finally {
     server.close();
   }
