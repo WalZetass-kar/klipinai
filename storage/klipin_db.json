@@ -7,12 +7,14 @@
       "sourceType": "upload",
       "sourceFilename": "active.mp4",
       "videoUrl": "/storage/uploads/active.mp4",
-      "status": "transcribing",
+      "status": "failed",
       "progress": 35,
-      "currentStage": "Sedang Transkripsi",
-      "logs": [],
+      "currentStage": "Terhenti Saat Server Dimulai Ulang (Siap Dilanjutkan)",
+      "logs": [
+        "[WARN] Status dipulihkan setelah restart worker. Siap dilanjutkan (resumable)."
+      ],
       "createdAt": "2026-10-27T05:18:18.267Z",
-      "updatedAt": "2026-10-27T05:18:18.267Z",
+      "updatedAt": "2026-10-27T05:23:33.823Z",
       "metadata": {
         "filename": "active.mp4",
         "filepath": "/tmp/klipin-test-LjqnpK/temp/e2e_test_input.mp4",
@@ -29,7 +31,9 @@
       "targetAspectRatio": "9:16",
       "targetDurationRange": "30-60",
       "transcript": [],
-      "clips": []
+      "clips": [],
+      "stageDetail": "Proses sebelumnya terputus karena restart worker. Klik \"Coba Lagi\" untuk melanjutkan dari segmen/tahap terakhir.",
+      "errorMessage": "Proses pemrosesan terhenti saat worker dimulai ulang. Klik \"Coba Lagi\" untuk melanjutkan tanpa mengulang segmen yang sudah selesai."
     },
     {
       "id": "proj-active-1793078178614",

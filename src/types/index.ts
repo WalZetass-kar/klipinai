@@ -65,6 +65,8 @@ export interface SocialAccount {
   expiresAt?: string;
   accountType?: string;
   error?: string;
+  isExpired?: boolean;
+  needsReconnect?: boolean;
   requiredScopes?: string[];
   grantedScopes?: string[];
 }

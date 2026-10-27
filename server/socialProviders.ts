@@ -151,7 +151,13 @@ export interface StoredSocialAccount extends SocialAccount {
 
 export function sanitizeAccountForClient(acc: StoredSocialAccount): SocialAccount {
   const { encryptedAccessToken, encryptedRefreshToken, ...safe } = acc;
-  return safe;
+  const isExpired = Boolean(acc.tokenExpiresAt && Date.now() > acc.tokenExpiresAt);
+  const needsReconnect = Boolean(!acc.connected || isExpired || acc.error);
+  return {
+    ...safe,
+    isExpired,
+    needsReconnect,
+  };
 }
 
 // ============================================================================
@@ -656,6 +662,48 @@ export class TikTokProvider {
     };
   }
 
+  static async refreshToken(account: StoredSocialAccount): Promise<StoredSocialAccount> {
+    const refreshToken = decryptSecret(account.encryptedRefreshToken || '');
+    if (!refreshToken) {
+      account.connected = false;
+      account.error = 'Refresh token TikTok tidak tersedia. Silakan hubungkan ulang akun.';
+      throw new Error(account.error);
+    }
+    const creds = getEffectiveCredentials();
+    const clientKey = creds.tiktokClientKey;
+    const clientSecret = creds.tiktokClientSecret;
+    if (!clientKey || !clientSecret) {
+      throw new Error('Kredensial TikTok belum dikonfigurasi.');
+    }
+    const resp = await fetchWithTimeout('https://open.tiktokapis.com/v2/oauth/token/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_key: clientKey,
+        client_secret: clientSecret,
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+      }).toString(),
+    });
+    const data = await resp.json();
+    if (!resp.ok || data.error || !data.data?.access_token) {
+      account.connected = false;
+      account.error = `Sesi TikTok kedaluwarsa (${data.message || data.error_description || 'invalid_grant'}). Silakan login ulang.`;
+      throw new Error(account.error);
+    }
+    const tokenData = data.data;
+    const expiresAt = Date.now() + (tokenData.expires_in || 86400) * 1000;
+    account.encryptedAccessToken = encryptSecret(tokenData.access_token);
+    if (tokenData.refresh_token) {
+      account.encryptedRefreshToken = encryptSecret(tokenData.refresh_token);
+    }
+    account.tokenExpiresAt = expiresAt;
+    account.expiresAt = new Date(expiresAt).toISOString();
+    account.connected = true;
+    account.error = undefined;
+    return account;
+  }
+
   static async publishVideo(
     account: StoredSocialAccount,
     publicVideoUrl: string,
@@ -757,7 +805,7 @@ export class TikTokProvider {
 }
 
 export class YouTubeProvider {
-  static getAuthUrl(redirectUri: string, state: string): string {
+  static getAuthUrl(redirectUri: string, state: string, codeChallenge?: string): string {
     const creds = getEffectiveCredentials();
     const clientId = creds.youtubeClientId;
     if (!clientId) {
@@ -775,11 +823,16 @@ export class YouTubeProvider {
       access_type: 'offline',
       prompt: 'consent',
       state,
+      ...(codeChallenge ? { code_challenge: codeChallenge, code_challenge_method: 'S256' } : {}),
     });
     return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
   }
 
-  static async exchangeCodeForToken(code: string, redirectUri: string): Promise<StoredSocialAccount> {
+  static async exchangeCodeForToken(
+    code: string,
+    redirectUri: string,
+    codeVerifier?: string
+  ): Promise<StoredSocialAccount> {
     const creds = getEffectiveCredentials();
     const clientId = creds.youtubeClientId;
     const clientSecret = creds.youtubeClientSecret;
@@ -787,21 +840,31 @@ export class YouTubeProvider {
       throw new Error('Kredensial Google (GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET) belum dikonfigurasi.');
     }
 
+    const bodyParams: Record<string, string> = {
+      code,
+      client_id: clientId,
+      client_secret: clientSecret,
+      redirect_uri: redirectUri,
+      grant_type: 'authorization_code',
+    };
+    if (codeVerifier) {
+      bodyParams.code_verifier = codeVerifier;
+    }
+
     const resp = await fetchWithTimeout('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        code,
-        client_id: clientId,
-        client_secret: clientSecret,
-        redirect_uri: redirectUri,
-        grant_type: 'authorization_code',
-      }).toString(),
+      body: new URLSearchParams(bodyParams).toString(),
     });
 
     const data = await resp.json();
     if (!resp.ok || !data.access_token) {
       throw new Error(`Gagal menukar kode otorisasi YouTube: ${data.error_description || JSON.stringify(data)}`);
+    }
+
+    // Validate granted scopes
+    if (data.scope && !data.scope.includes('youtube.upload')) {
+      throw new Error('Izin unggah video YouTube (youtube.upload) ditolak atau belum dicentang. Harap izinkan seluruh hak akses saat login.');
     }
 
     // Fetch channel details
@@ -841,6 +904,44 @@ export class YouTubeProvider {
         'https://www.googleapis.com/auth/youtube.readonly',
       ],
     };
+  }
+
+  static async refreshToken(account: StoredSocialAccount): Promise<StoredSocialAccount> {
+    const refreshToken = decryptSecret(account.encryptedRefreshToken || '');
+    if (!refreshToken) {
+      account.connected = false;
+      account.error = 'Refresh token tidak tersedia. Silakan hubungkan ulang akun YouTube.';
+      throw new Error(account.error);
+    }
+    const creds = getEffectiveCredentials();
+    const clientId = creds.youtubeClientId;
+    const clientSecret = creds.youtubeClientSecret;
+    if (!clientId || !clientSecret) {
+      throw new Error('Kredensial Google belum dikonfigurasi.');
+    }
+    const resp = await fetchWithTimeout('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        refresh_token: refreshToken,
+        grant_type: 'refresh_token',
+      }).toString(),
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data.access_token) {
+      account.connected = false;
+      account.error = `Sesi YouTube kedaluwarsa (${data.error_description || 'invalid_grant'}). Silakan login ulang.`;
+      throw new Error(account.error);
+    }
+    const expiresAt = Date.now() + (data.expires_in || 3600) * 1000;
+    account.encryptedAccessToken = encryptSecret(data.access_token);
+    account.tokenExpiresAt = expiresAt;
+    account.expiresAt = new Date(expiresAt).toISOString();
+    account.connected = true;
+    account.error = undefined;
+    return account;
   }
 
   static async publishShort(
@@ -958,4 +1059,51 @@ export class YouTubeProvider {
       platformPostUrl: `https://www.youtube.com/shorts/${upData.id}`,
     };
   }
+}
+
+/**
+ * Validates account token expiry and automatically refreshes tokens via OAuth refresh token flow
+ * before executing publishing jobs. Marks account as disconnected if expired or revoked.
+ */
+export async function refreshAccountTokenIfNeeded(
+  account: StoredSocialAccount
+): Promise<{ refreshed: boolean; account: StoredSocialAccount; error?: string }> {
+  // Sandbox accounts or mock environment never expire
+  if (
+    process.env.KLIPIN_MOCK_PUBLISHING === 'true' ||
+    account.id?.includes('sandbox') ||
+    account.accountType?.includes('Sandbox') ||
+    (account.encryptedAccessToken ? decryptSecret(account.encryptedAccessToken).includes('sandbox') : false)
+  ) {
+    return { refreshed: false, account };
+  }
+
+  const now = Date.now();
+  // If tokenExpiresAt is not set or still valid for > 5 minutes, no need to refresh
+  if (!account.tokenExpiresAt || account.tokenExpiresAt - now > 5 * 60 * 1000) {
+    return { refreshed: false, account };
+  }
+
+  try {
+    if (account.platform === 'youtube') {
+      const refreshed = await YouTubeProvider.refreshToken(account);
+      return { refreshed: true, account: refreshed };
+    } else if (account.platform === 'tiktok') {
+      const refreshed = await TikTokProvider.refreshToken(account);
+      return { refreshed: true, account: refreshed };
+    } else if (account.platform === 'instagram') {
+      // Instagram 60-day long-lived token cannot be auto-refreshed via refresh_token once expired
+      if (account.tokenExpiresAt && account.tokenExpiresAt <= now) {
+        account.connected = false;
+        account.error = 'Token akses 60 hari Instagram telah kedaluwarsa. Silakan hubungkan ulang akun Anda.';
+        return { refreshed: false, account, error: account.error };
+      }
+    }
+  } catch (err: any) {
+    account.connected = false;
+    account.error = err.message || 'Gagal memperbarui token autentikasi akun.';
+    return { refreshed: false, account, error: account.error };
+  }
+
+  return { refreshed: false, account };
 }

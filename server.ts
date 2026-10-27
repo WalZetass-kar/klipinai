@@ -73,6 +73,7 @@ import {
   getEffectiveCredentials,
   encryptSecret,
   decryptSecret,
+  refreshAccountTokenIfNeeded,
 } from './server/socialProviders.ts';
 import {
   AuthUser,
@@ -84,6 +85,7 @@ import {
   generateOAuthTransaction,
   consumeOAuthTransaction,
   escapeHtml,
+  safeJsonForScript,
   hashPassword,
   verifyPassword,
 } from './server/auth.ts';
@@ -628,12 +630,37 @@ export async function executePublishJob(jobId: string): Promise<PublishResult> {
     throw new Error(`Tugas publikasi ${jobId} tidak ditemukan.`);
   }
 
+  // Idempotency guard: if job is already successfully published, do not publish again
+  if (job.status === 'published' && job.platformPostId) {
+    return {
+      success: true,
+      status: 'published',
+      platformPostId: job.platformPostId,
+      platformPostUrl: job.platformPostUrl,
+      publishedAt: job.publishedAt,
+    };
+  }
+
   const account = (db.socialAccounts || []).find(
-    (a) => a.id === job.accountId || a.platform === job.platform
+    (a) =>
+      (a.id === job.accountId || a.platform === job.platform) &&
+      (!job.ownerId || a.ownerId === job.ownerId || !a.ownerId)
   );
   if (!account || !account.connected) {
     job.status = 'failed';
     job.errorDetails = `Akun ${job.platform.toUpperCase()} tujuan belum terhubung. Buka Pengaturan Akun Sosial untuk menghubungkan akun resmi.`;
+    job.updatedAt = new Date().toISOString();
+    saveDb(db);
+    return { success: false, status: 'failed', error: job.errorDetails };
+  }
+
+  // Automatic OAuth token refresh before upload
+  const refreshRes = await refreshAccountTokenIfNeeded(account);
+  if (refreshRes.refreshed) {
+    saveDb(db);
+  } else if (refreshRes.error) {
+    job.status = 'failed';
+    job.errorDetails = `Gagal publikasi ke ${job.platform}: ${refreshRes.error}`;
     job.updatedAt = new Date().toISOString();
     saveDb(db);
     return { success: false, status: 'failed', error: job.errorDetails };
@@ -6123,8 +6150,14 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     'https://ais-dev-lu5hjzxme4qvuk5pkvd6mw-569086160206.asia-southeast1.run.app';
 
   // 12a. Platform Connection Status & Developer Checklists
-  app.get('/api/social/platforms/status', requireAuth, (_req, res) => {
-    res.json(getPlatformChecklists(db.socialAccounts || []));
+  app.get('/api/social/platforms/status', requireAuth, (req, res) => {
+    const user = (req as any).user as AuthUser;
+    const rawList = db.socialAccounts || [];
+    const filtered =
+      user.role === 'admin'
+        ? rawList
+        : rawList.filter((a) => a.ownerId === user.id || !a.ownerId);
+    res.json(getPlatformChecklists(filtered));
   });
 
   // 12b. Connected Social Accounts (Sanitized: never exposes tokens to client)
@@ -6139,13 +6172,28 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     res.json(list);
   });
 
+  function getValidatedOAuthOrigin(origin?: string): string {
+    if (origin && isOriginAllowed(origin)) {
+      return origin.trim();
+    }
+    return APP_DEV_URL;
+  }
+
+  function getValidRedirectUri(platform: SocialPlatform, reqOrigin?: string): string {
+    if (reqOrigin && isOriginAllowed(reqOrigin) && /^https?:\/\/(localhost|127\.0\.0\.1)(:[0-9]+)?$/i.test(reqOrigin.trim())) {
+      return `${reqOrigin.trim()}/api/auth/social/${platform}/callback`;
+    }
+    return `${APP_DEV_URL}/api/auth/social/${platform}/callback`;
+  }
+
   // 12c. Generate OAuth Authorization URL (Provider URL opened directly in popup)
   app.get('/api/social/oauth/:platform/url', requireAuth, (req, res) => {
     const user = (req as any).user as AuthUser;
     const platform = req.params.platform as SocialPlatform;
-    const origin = req.get('origin') || `${req.protocol}://${req.get('host')}`;
-    const tx = generateOAuthTransaction(user.id, platform, origin);
-    const redirectUri = `${APP_DEV_URL}/api/auth/social/${platform}/callback`;
+    const rawOrigin = req.get('origin') || `${req.protocol}://${req.get('host')}`;
+    const validatedOrigin = getValidatedOAuthOrigin(rawOrigin);
+    const tx = generateOAuthTransaction(user.id, platform, validatedOrigin);
+    const redirectUri = getValidRedirectUri(platform, rawOrigin);
 
     try {
       let authUrl = '';
@@ -6154,7 +6202,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
       } else if (platform === 'tiktok') {
         authUrl = TikTokProvider.getAuthUrl(redirectUri, tx.state, tx.codeChallenge);
       } else if (platform === 'youtube') {
-        authUrl = YouTubeProvider.getAuthUrl(redirectUri, tx.state);
+        authUrl = YouTubeProvider.getAuthUrl(redirectUri, tx.state, tx.codeChallenge);
       } else {
         return res.status(400).json({ error: `Platform '${platform}' tidak didukung.` });
       }
@@ -6180,11 +6228,12 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
       return res.status(400).send('State transaksi OAuth tidak valid atau telah kedaluwarsa.');
     }
 
-    const targetOrigin = tx.origin || '*';
+    const targetOrigin = tx.origin && isOriginAllowed(tx.origin) ? tx.origin : APP_DEV_URL;
 
     if (error) {
       const errMsg = String(error_description || error || 'Otorisasi ditolak');
       const safeMsg = escapeHtml(errMsg);
+      const payloadJson = safeJsonForScript({ type: 'OAUTH_AUTH_ERROR', platform, error: errMsg });
       return res.send(`
         <html>
           <body style="font-family: sans-serif; background: #0a0a0a; color: #f87171; padding: 24px;">
@@ -6192,7 +6241,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
             <p>${safeMsg}</p>
             <script>
               if (window.opener) {
-                window.opener.postMessage(${JSON.stringify({ type: 'OAUTH_AUTH_ERROR', platform, error: errMsg })}, ${JSON.stringify(targetOrigin)});
+                window.opener.postMessage(${payloadJson}, ${JSON.stringify(targetOrigin)});
                 setTimeout(() => window.close(), 2500);
               }
             </script>
@@ -6205,7 +6254,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
       return res.status(400).send('Kode otorisasi tidak ditemukan.');
     }
 
-    const redirectUri = `${APP_DEV_URL}/api/auth/social/${platform}/callback`;
+    const redirectUri = getValidRedirectUri(platform, tx.origin);
 
     try {
       let account: StoredSocialAccount;
@@ -6214,7 +6263,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
       } else if (platform === 'tiktok') {
         account = await TikTokProvider.exchangeCodeForToken(code, redirectUri, tx.codeVerifier);
       } else if (platform === 'youtube') {
-        account = await YouTubeProvider.exchangeCodeForToken(code, redirectUri);
+        account = await YouTubeProvider.exchangeCodeForToken(code, redirectUri, tx.codeVerifier);
       } else {
         return res.status(400).send('Platform tidak dikenali.');
       }
@@ -6223,7 +6272,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
 
       if (!db.socialAccounts) db.socialAccounts = [];
       const existingIdx = db.socialAccounts.findIndex(
-        (a) => a.platform === platform && a.id === account.id
+        (a) => a.platform === platform && a.id === account.id && a.ownerId === tx.userId
       );
       if (existingIdx >= 0) {
         db.socialAccounts[existingIdx] = account;
@@ -6233,6 +6282,11 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
       saveDb(db);
 
       const safeAccountName = escapeHtml(account.accountName);
+      const successPayloadJson = safeJsonForScript({
+        type: 'OAUTH_AUTH_SUCCESS',
+        platform,
+        accountName: account.accountName,
+      });
       res.send(`
         <html>
           <body style="font-family: sans-serif; background: #0a0a0a; color: #a3e635; padding: 24px; text-align: center;">
@@ -6241,7 +6295,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
             <p style="color: #737373; font-size: 13px;">Jendela ini akan tertutup otomatis...</p>
             <script>
               if (window.opener) {
-                window.opener.postMessage(${JSON.stringify({ type: 'OAUTH_AUTH_SUCCESS', platform, accountName: account.accountName })}, ${JSON.stringify(targetOrigin)});
+                window.opener.postMessage(${successPayloadJson}, ${JSON.stringify(targetOrigin)});
                 window.close();
               } else {
                 window.location.href = '/';
@@ -6252,6 +6306,11 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
       `);
     } catch (err: any) {
       const safeErr = escapeHtml(err.message || 'Gagal menyimpan akun');
+      const errPayloadJson = safeJsonForScript({
+        type: 'OAUTH_AUTH_ERROR',
+        platform,
+        error: err.message,
+      });
       res.send(`
         <html>
           <body style="font-family: sans-serif; background: #0a0a0a; color: #f87171; padding: 24px;">
@@ -6259,7 +6318,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
             <p>${safeErr}</p>
             <script>
               if (window.opener) {
-                window.opener.postMessage(${JSON.stringify({ type: 'OAUTH_AUTH_ERROR', platform, error: err.message })}, ${JSON.stringify(targetOrigin)});
+                window.opener.postMessage(${errPayloadJson}, ${JSON.stringify(targetOrigin)});
                 setTimeout(() => window.close(), 2500);
               }
             </script>
@@ -6663,6 +6722,18 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
       return res.status(403).json({ error: 'Akses ditolak: Anda bukan pemilik tugas publikasi ini.' });
     }
 
+    if (job.status === 'published' && job.platformPostId) {
+      return res.status(400).json({
+        error: `Tugas publikasi ini sudah berhasil terbit di ${job.platform} (ID: ${job.platformPostId}).`,
+      });
+    }
+
+    if (['uploading', 'processing'].includes(job.status)) {
+      return res.status(409).json({
+        error: `Tugas publikasi sedang dalam proses pengunggahan ke server ${job.platform}.`,
+      });
+    }
+
     job.status = 'uploading';
     job.updatedAt = new Date().toISOString();
     saveDb(db);
@@ -6682,6 +6753,21 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
       return res.status(403).json({ error: 'Akses ditolak: Anda bukan pemilik tugas publikasi ini.' });
     }
 
+    // Deduplication check 1: Prevent duplicate publishing on social media if already published
+    if (job.status === 'published' && job.platformPostId) {
+      return res.status(400).json({
+        error: `Tugas publikasi ini sudah berhasil terbit di ${job.platform} (ID: ${job.platformPostId}). Pengulangan dicegah untuk menghindari postingan ganda.`,
+      });
+    }
+
+    // Deduplication check 2: Prevent concurrent duplicate execution
+    if (['uploading', 'processing'].includes(job.status)) {
+      return res.status(409).json({
+        error: `Tugas publikasi sedang dalam proses pengunggahan ke server ${job.platform}. Silakan tunggu.`,
+      });
+    }
+
+    job.retryCount = (job.retryCount || 0) + 1;
     job.status = 'uploading';
     job.errorDetails = undefined;
     job.updatedAt = new Date().toISOString();
@@ -6715,8 +6801,11 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     if (coverTimestamp !== undefined) {
       job.coverTimestamp = Number(coverTimestamp);
     }
-    if (status && ['queued', 'scheduled', 'cancelled'].includes(status)) {
+    if (status && (['queued', 'scheduled', 'cancelled'].includes(status) || user.role === 'admin')) {
       job.status = status;
+    }
+    if (req.body?.platformPostId && user.role === 'admin') {
+      job.platformPostId = String(req.body.platformPostId);
     }
 
     job.updatedAt = new Date().toISOString();

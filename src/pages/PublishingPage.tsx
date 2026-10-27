@@ -144,26 +144,32 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
     return () => clearInterval(interval);
   }, [loadData]);
 
-  // OAuth postMessage listener
+  // OAuth postMessage listener with strict origin and payload validation
   useEffect(() => {
     const handleAuthMessage = (event: MessageEvent) => {
       const origin = event.origin;
-      if (
-        !origin.endsWith('.run.app') &&
-        !origin.includes('localhost') &&
-        !origin.includes('127.0.0.1')
-      ) {
+      const isAllowedOrigin =
+        origin === window.location.origin ||
+        origin.endsWith('.run.app') ||
+        origin.endsWith('.vercel.app') ||
+        /^https?:\/\/(localhost|127\.0\.0\.1)(:[0-9]+)?$/.test(origin);
+
+      if (!isAllowedOrigin) {
         return;
       }
+
       if (event.data?.type === 'OAUTH_AUTH_SUCCESS') {
+        const cleanName = String(event.data.accountName || '').slice(0, 50);
+        const cleanPlatform = String(event.data.platform || '').toUpperCase();
         setStatusMessage({
-          text: `Akun ${event.data.platform?.toUpperCase() || ''} (${event.data.accountName || ''}) berhasil terhubung secara resmi!`,
+          text: `Akun ${cleanPlatform} (${cleanName}) berhasil terhubung secara resmi!`,
           type: 'success',
         });
         loadData();
       } else if (event.data?.type === 'OAUTH_AUTH_ERROR') {
+        const cleanError = String(event.data.error || 'Terjadi kesalahan').slice(0, 200);
         setStatusMessage({
-          text: `Otorisasi gagal: ${event.data.error || 'Terjadi kesalahan'}`,
+          text: `Otorisasi gagal: ${cleanError}`,
           type: 'error',
         });
       }
@@ -606,12 +612,19 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
             checklists.map((item) => {
               const isConnected = item.connected && item.account;
               const isConfigured = item.configured;
+              const isExpired = Boolean(
+                item.account?.isExpired ||
+                item.account?.needsReconnect ||
+                item.account?.error
+              );
               return (
                 <div
                   key={item.platform}
                   className={`p-5 rounded-2xl border transition-all flex flex-col justify-between gap-4 ${
                     isConnected
-                      ? 'bg-neutral-900/80 border-lime-500/40 shadow-lg shadow-lime-950/20'
+                      ? isExpired
+                        ? 'bg-neutral-900/80 border-amber-500/40 shadow-lg shadow-amber-950/20'
+                        : 'bg-neutral-900/80 border-lime-500/40 shadow-lg shadow-lime-950/20'
                       : 'bg-neutral-900/40 border-neutral-800/80 hover:border-neutral-700'
                   }`}
                 >
@@ -634,14 +647,18 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                       <span
                         className={`text-[10px] font-semibold px-2.5 py-1 rounded-full border ${
                           isConnected
-                            ? 'bg-lime-400/10 text-lime-400 border-lime-400/25'
+                            ? isExpired
+                              ? 'bg-amber-400/10 text-amber-400 border-amber-400/25'
+                              : 'bg-lime-400/10 text-lime-400 border-lime-400/25'
                             : isConfigured
                             ? 'bg-sky-400/10 text-sky-400 border-sky-400/25'
                             : 'bg-neutral-800 text-neutral-400 border-neutral-700'
                         }`}
                       >
                         {isConnected
-                          ? item.account?.accountType?.includes('Sandbox')
+                          ? isExpired
+                            ? 'Perlu Login Ulang'
+                            : item.account?.accountType?.includes('Sandbox')
                             ? 'Sandbox Aktif'
                             : 'Terhubung'
                           : isConfigured
@@ -702,7 +719,26 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
 
                     <div className="grid grid-cols-2 gap-2 pt-1">
                       {isConnected ? (
-                        <>
+                        isExpired ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleConnectOAuth(item.platform)}
+                              className="px-3 py-2 text-xs font-bold text-neutral-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition-all cursor-pointer text-center truncate flex items-center justify-center gap-1.5 shadow-sm"
+                              title="Perbarui sesi otorisasi OAuth yang kedaluwarsa"
+                            >
+                              <RotateCw className="w-3.5 h-3.5" />
+                              <span>Hubungkan Ulang</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDisconnect(item.platform)}
+                              className="px-3 py-2 text-xs font-semibold text-rose-300 hover:text-rose-200 bg-rose-950/30 hover:bg-rose-900/40 rounded-xl border border-rose-800/40 transition-all cursor-pointer text-center"
+                            >
+                              Putuskan
+                            </button>
+                          </>
+                        ) : (
                           <button
                             type="button"
                             onClick={() => handleDisconnect(item.platform)}
@@ -710,7 +746,7 @@ export const PublishingPage: React.FC<PublishingPageProps> = ({
                           >
                             Putuskan Koneksi
                           </button>
-                        </>
+                        )
                       ) : (
                         <>
                           <button

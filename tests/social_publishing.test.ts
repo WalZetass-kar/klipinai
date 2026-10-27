@@ -24,6 +24,7 @@ import {
   TikTokProvider,
   YouTubeProvider,
   StoredSocialAccount,
+  sanitizeAccountForClient,
 } from '../server/socialProviders.ts';
 import { createAppServer } from '../server.ts';
 
@@ -506,12 +507,199 @@ async function runSocialPublishingTests() {
     assert(accounts.some((a: any) => a.platform === 'youtube' && a.connected));
 
     console.log('[PASS] 8. BYOK OAuth credentials & Instant Sandbox accounts verified');
+
+    // -------------------------------------------------------------
+    // Test 9: OAuth State Tampering, HMAC Signature & Replay Protection
+    // -------------------------------------------------------------
+    console.log('9. Testing OAuth State Tampering, HMAC Signature & Replay Protection...');
+
+    // 9A: Missing state returns 400
+    const missingStateRes = await fetch(`${baseUrl}/api/auth/social/youtube/callback?code=mock_code`);
+    assert.equal(missingStateRes.status, 400, 'Missing state parameter must return 400');
+
+    // 9B: Forged / tampered state string returns 400
+    const forgedStateRes = await fetch(`${baseUrl}/api/auth/social/youtube/callback?code=mock_code&state=fake_untrusted_state_12345`);
+    assert.equal(forgedStateRes.status, 400, 'Forged state without valid HMAC must return 400');
+
+    // 9C: Generate legitimate state for YouTube
+    const urlRes = await fetch(`${baseUrl}/api/social/oauth/youtube/url`, {
+      headers: authHeaders,
+    });
+    assert.equal(urlRes.status, 200);
+    const urlData: any = await urlRes.json();
+    assert.ok(urlData.state);
+    assert.ok(urlData.url.includes('code_challenge='));
+    assert.ok(urlData.url.includes('code_challenge_method=S256'));
+
+    // 9D: Cross-platform callback mismatch (state generated for YouTube, called on TikTok)
+    const crossPlatformRes = await fetch(`${baseUrl}/api/auth/social/tiktok/callback?code=mock_code&state=${encodeURIComponent(urlData.state)}`);
+    assert.equal(crossPlatformRes.status, 400, 'State generated for YouTube used on TikTok must return 400');
+
+    console.log('[PASS] 9. OAuth State HMAC signature, PKCE code_challenge, and platform binding verified');
+
+    // -------------------------------------------------------------
+    // Test 10: Multi-Tenant Authorization & Cross-Account Isolation
+    // -------------------------------------------------------------
+    console.log('10. Testing Multi-Tenant Authorization & Cross-Account Isolation...');
+
+    // 10A: Register a second tenant user (User B)
+    const regUserBRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'user_b_creator',
+        password: 'PasswordB123!',
+      }),
+    });
+    assert.equal(regUserBRes.status, 201);
+    const regUserBData: any = await regUserBRes.json();
+    const tokenB = regUserBData.token;
+    assert.ok(tokenB);
+    const authHeadersB = {
+      Authorization: `Bearer ${tokenB}`,
+      'Content-Type': 'application/json',
+    };
+
+    // 10B: User B cannot see User A's connected YouTube Sandbox account
+    const accountsBRes = await fetch(`${baseUrl}/api/social/accounts`, {
+      headers: authHeadersB,
+    });
+    assert.equal(accountsBRes.status, 200);
+    const accountsB: any = await accountsBRes.json();
+    const hasUserAYt = accountsB.some((a: any) => a.platform === 'youtube' && a.id === sandboxData.account.id);
+    assert.equal(hasUserAYt, false, "User B must not see User A's private connected account");
+
+    // 10C: User B cannot disconnect User A's account
+    const disconnBRes = await fetch(`${baseUrl}/api/social/accounts/youtube/disconnect`, {
+      method: 'POST',
+      headers: authHeadersB,
+    });
+    assert.equal(disconnBRes.status, 200);
+    const disconnBData: any = await disconnBRes.json();
+    assert.equal(disconnBData.disconnected, false, "User B disconnecting should not disconnect User A's account");
+
+    // Verify User A's account is still connected
+    const accountsARes = await fetch(`${baseUrl}/api/social/accounts`, {
+      headers: authHeaders,
+    });
+    const accountsA: any = await accountsARes.json();
+    assert(accountsA.some((a: any) => a.platform === 'youtube' && a.connected));
+
+    console.log('[PASS] 10. Multi-Tenant isolation prevents cross-account viewing and disconnection');
+
+    // -------------------------------------------------------------
+    // Test 11: Token Expiry Detection & Flagging for Reconnect
+    // -------------------------------------------------------------
+    console.log('11. Testing Token Expiry Detection & Reconnect Flagging...');
+
+    const expiredAccount: StoredSocialAccount = {
+      id: 'ig_expired_test_123',
+      ownerId: 'usr_mock_owner',
+      platform: 'instagram',
+      accountName: 'Expired Instagram Creator',
+      accountHandle: '@expired_creator',
+      connected: true,
+      tokenExpiresAt: Date.now() - 3600000, // 1 hour ago
+      expiresAt: new Date(Date.now() - 3600000).toISOString(),
+      encryptedAccessToken: encryptSecret('expired_access_token_mock'),
+    };
+
+    const sanitizedExpired = sanitizeAccountForClient(expiredAccount);
+    assert.equal(sanitizedExpired.isExpired, true, 'Account with past tokenExpiresAt must be marked isExpired');
+    assert.equal(sanitizedExpired.needsReconnect, true, 'Expired account must require reconnect');
+    assert.equal((sanitizedExpired as any).encryptedAccessToken, undefined, 'Encrypted access token must never leak to client');
+
+    console.log('[PASS] 11. Expired token detection and sanitized client model verified');
+
+    // -------------------------------------------------------------
+    // Test 12: Publication Retry Deduplication & Idempotency Safeguards
+    // -------------------------------------------------------------
+    console.log('12. Testing Publication Retry Deduplication & Idempotency...');
+
+    // 12A: Create a job in queue
+    const dupeEnqueueRes = await fetch(`${baseUrl}/api/social/queue`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        projectId: 'proj_test_dupe',
+        clipId: 'clip_dupe_1',
+        clipTitle: 'Video Duplikasi Guard',
+        renderedUrl: '/api/clips/test_dupe.mp4',
+        platforms: ['youtube'],
+        publishNow: false,
+      }),
+    });
+    assert.equal(dupeEnqueueRes.status, 201);
+    const [dupeJob] = await dupeEnqueueRes.json();
+    assert.ok(dupeJob.id);
+
+    // 12B: Manually set job status to 'published' with platformPostId via authorized PATCH
+    const patchPubRes = await fetch(`${baseUrl}/api/social/queue/${dupeJob.id}`, {
+      method: 'PATCH',
+      headers: authHeaders,
+      body: JSON.stringify({
+        status: 'published',
+        platformPostId: 'yt_video_existing_123',
+      }),
+    });
+    assert.equal(patchPubRes.status, 200);
+
+    // 12C: Retrying an already published job must return 400 to prevent duplicate video on YouTube
+    const retryPublishedRes = await fetch(`${baseUrl}/api/social/queue/${dupeJob.id}/retry`, {
+      method: 'POST',
+      headers: authHeaders,
+    });
+    assert.equal(retryPublishedRes.status, 400, 'Retrying an already published job must return 400 Bad Request');
+    const dupeErr: any = await retryPublishedRes.json();
+    assert(dupeErr.error.includes('sudah berhasil terbit'), 'Error message must explain duplicate prevention');
+
+    // 12D: Retrying an uploading job must return 409 Conflict
+    const patchUpRes = await fetch(`${baseUrl}/api/social/queue/${dupeJob.id}`, {
+      method: 'PATCH',
+      headers: authHeaders,
+      body: JSON.stringify({
+        status: 'uploading',
+        platformPostId: null,
+      }),
+    });
+    assert.equal(patchUpRes.status, 200);
+
+    const retryUploadingRes = await fetch(`${baseUrl}/api/social/queue/${dupeJob.id}/retry`, {
+      method: 'POST',
+      headers: authHeaders,
+    });
+    assert.equal(retryUploadingRes.status, 409, 'Retrying an in-progress uploading job must return 409 Conflict');
+
+    // Clean up
+    await fetch(`${baseUrl}/api/social/queue/${dupeJob.id}`, {
+      method: 'DELETE',
+      headers: authHeaders,
+    });
+
+    console.log('[PASS] 12. Publication retry deduplication (400 for published, 409 for uploading) verified');
+
+    // -------------------------------------------------------------
+    // Test 13: Strict PostMessage TargetOrigin & Script Injection Protection
+    // -------------------------------------------------------------
+    console.log('13. Testing Strict PostMessage TargetOrigin & Script Injection Protection...');
+
+    // Callback error response should escape HTML and script tags safely
+    const errorCbRes = await fetch(`${baseUrl}/api/auth/social/youtube/callback?error=access_denied&error_description=${encodeURIComponent('<script>alert("xss")</script>')}&state=${encodeURIComponent(urlData.state)}`);
+    assert.equal(errorCbRes.status, 200);
+    const cbHtml = await errorCbRes.text();
+
+    // Verify script tags in error_description are escaped
+    assert.equal(cbHtml.includes('<script>alert("xss")</script>'), false, 'Untrusted error description must not execute raw script');
+    assert.equal(cbHtml.includes('&lt;script&gt;alert'), true, 'HTML tags in error must be escaped');
+    assert.equal(cbHtml.includes('"*"'), false, 'Target origin for postMessage must never be wildcard *');
+
+    console.log('[PASS] 13. Safe postMessage targetOrigin and strict XSS/script sanitization verified');
   } finally {
     server.close();
   }
 
   console.log('\n======================================================');
-  console.log(' ALL 8 SOCIAL PUBLISHING STUDIO AUDIT CHECKS PASSED ');
+  console.log(' ALL 13 SOCIAL PUBLISHING STUDIO AUDIT CHECKS PASSED ');
   console.log('======================================================\n');
   process.exit(0);
 }

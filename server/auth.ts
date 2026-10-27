@@ -163,7 +163,7 @@ export function verifySignedMediaToken(
 }
 
 // ============================================================================
-// 4. OAUTH PKCE & STATE TRANSACTION STORE
+// 4. OAUTH PKCE & STATE TRANSACTION STORE (HMAC SIGNED & ONE-TIME USE)
 // ============================================================================
 
 export interface OAuthTransaction {
@@ -175,6 +175,11 @@ export interface OAuthTransaction {
 }
 
 const oauthTxMap = new Map<string, OAuthTransaction>();
+
+const OAUTH_SIGNING_SECRET = crypto
+  .createHmac('sha256', MASTER_KEY)
+  .update('klipin_oauth_state_signing_key_v1')
+  .digest();
 
 // Clean up stale transactions every 5 minutes (TTL: 10 minutes)
 setInterval(() => {
@@ -191,16 +196,33 @@ export function generateOAuthTransaction(
   platform: string,
   origin?: string
 ): { state: string; codeVerifier: string; codeChallenge: string } {
-  const state = crypto.randomBytes(24).toString('hex');
+  const nonce = crypto.randomBytes(16).toString('hex');
+  const timestamp = Date.now();
+  const payload = Buffer.from(
+    JSON.stringify({
+      u: userId,
+      p: platform,
+      t: timestamp,
+      n: nonce,
+    })
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', OAUTH_SIGNING_SECRET)
+    .update(payload)
+    .digest('base64url');
+  const state = `${payload}.${sig}`;
+
   const codeVerifier = crypto.randomBytes(32).toString('base64url');
   const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+
   oauthTxMap.set(state, {
     userId,
     platform,
     codeVerifier,
     origin,
-    createdAt: Date.now(),
+    createdAt: timestamp,
   });
+
   return { state, codeVerifier, codeChallenge };
 }
 
@@ -208,13 +230,33 @@ export function consumeOAuthTransaction(
   state: string,
   platform: string
 ): OAuthTransaction | null {
-  if (!state || typeof state !== 'string') return null;
-  const tx = oauthTxMap.get(state);
-  if (!tx) return null;
-  oauthTxMap.delete(state); // One-time use prevents replay attacks
-  if (tx.platform !== platform) return null;
-  if (Date.now() - tx.createdAt > 10 * 60 * 1000) return null;
-  return tx;
+  if (!state || typeof state !== 'string' || !state.includes('.')) return null;
+  const [payload, sig] = state.split('.');
+  try {
+    const expectedSig = crypto
+      .createHmac('sha256', OAUTH_SIGNING_SECRET)
+      .update(payload)
+      .digest('base64url');
+    if (
+      sig.length !== expectedSig.length ||
+      !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))
+    ) {
+      return null;
+    }
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (data.p !== platform) return null;
+    if (Date.now() - data.t > 10 * 60 * 1000) return null;
+
+    const tx = oauthTxMap.get(state);
+    if (!tx) return null; // Prevent replay attacks (one-time consume)
+    oauthTxMap.delete(state);
+
+    if (tx.platform !== platform) return null;
+    if (tx.userId !== data.u) return null;
+    return tx;
+  } catch {
+    return null;
+  }
 }
 
 export function escapeHtml(str: any): string {
@@ -224,4 +266,13 @@ export function escapeHtml(str: any): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+export function safeJsonForScript(data: any): string {
+  return JSON.stringify(data)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 }
