@@ -216,6 +216,7 @@ export type CropMode =
   | 'center_crop'
   | 'fit_bars'
   | 'auto_speaker'
+  | 'smart_speaker_track'
   | 'split_screen'
   | 'none';
 
@@ -364,6 +365,12 @@ export interface AppSettings {
   chunkSizeMb?: number;
   groqApiKey?: string;
   geminiApiKey?: string;
+  hasGroqApiKey?: boolean;
+  hasGeminiApiKey?: boolean;
+  groqApiKeyMasked?: string;
+  geminiApiKeyMasked?: string;
+  groqApiKeyEnc?: string;
+  geminiApiKeyEnc?: string;
 }
 
 export interface StorageConfigInfo {

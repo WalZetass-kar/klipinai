@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'klipin-test-'));
+process.env.NODE_ENV = 'test';
 process.env.KLIPIN_STORAGE_DIR = root;
 delete process.env.KLIPIN_UPLOAD_DIR;
 delete process.env.KLIPIN_CLIPS_DIR;

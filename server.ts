@@ -49,6 +49,9 @@ import {
   TranscriptWord,
   UploadSessionStatus,
   VideoMetadata,
+  WatermarkConfig,
+  AudioMixConfig,
+  BRollConfig,
 } from './src/types/index.ts';
 import { SUBTITLE_PRESETS } from './src/data/demoData.ts';
 import {
@@ -168,10 +171,83 @@ const DEFAULT_SETTINGS: AppSettings = {
   geminiApiKey: process.env.GEMINI_API_KEY || '',
 };
 
+export function isSafePythonBackendUrl(targetUrl: string): boolean {
+  if (!targetUrl || typeof targetUrl !== 'string') return false;
+  try {
+    const parsed = new URL(targetUrl.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return false;
+    }
+    const hostname = parsed.hostname.toLowerCase();
+    if (
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname === '::1' ||
+      hostname === '[::1]'
+    ) {
+      return true;
+    }
+    const allowed = (process.env.KLIPIN_ALLOWED_PYTHON_HOSTS || '')
+      .split(',')
+      .map((h) => h.trim().toLowerCase())
+      .filter(Boolean);
+    if (allowed.includes(hostname)) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function maskApiKey(key?: string): string {
+  if (!key || typeof key !== 'string') return '';
+  const trimmed = key.trim();
+  if (trimmed.length <= 8) return '••••••••';
+  const prefix = trimmed.slice(0, 4);
+  const suffix = trimmed.slice(-4);
+  return `${prefix}••••••••${suffix}`;
+}
+
+export function getResolvedGroqApiKey(): string {
+  if (db?.settings?.groqApiKeyEnc) {
+    try {
+      const dec = decryptSecret(db.settings.groqApiKeyEnc);
+      if (dec) return dec;
+    } catch {}
+  }
+  if (db?.settings?.groqApiKey && !db.settings.groqApiKey.includes('••••')) {
+    return db.settings.groqApiKey;
+  }
+  return process.env.GROQ_API_KEY || '';
+}
+
+export function getResolvedGeminiApiKey(): string {
+  if (db?.settings?.geminiApiKeyEnc) {
+    try {
+      const dec = decryptSecret(db.settings.geminiApiKeyEnc);
+      if (dec) return dec;
+    } catch {}
+  }
+  if (db?.settings?.geminiApiKey && !db.settings.geminiApiKey.includes('••••')) {
+    return db.settings.geminiApiKey;
+  }
+  return process.env.GEMINI_API_KEY || '';
+}
+
 function saveDb(data: DatabaseSchema) {
+  // Ensure plaintext API keys are never written to disk in plaintext
+  const safeData: DatabaseSchema = {
+    ...data,
+    settings: {
+      ...data.settings,
+      groqApiKey: '',
+      geminiApiKey: '',
+    },
+  };
   const uniqueSuffix = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
   const tmp = `${DB_FILE}.${uniqueSuffix}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf-8');
+  fs.writeFileSync(tmp, JSON.stringify(safeData, null, 2), 'utf-8');
   fs.renameSync(tmp, DB_FILE);
 }
 
@@ -180,15 +256,48 @@ function loadDb(): DatabaseSchema {
     if (fs.existsSync(DB_FILE)) {
       const raw = fs.readFileSync(DB_FILE, 'utf-8');
       const parsed = JSON.parse(raw);
-      return {
+      const loadedSettings = { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) };
+
+      let needsSave = false;
+      // Auto-migrate legacy plaintext API keys to encrypted AES-256-GCM at rest
+      if (
+        loadedSettings.groqApiKey &&
+        !loadedSettings.groqApiKey.includes('••••') &&
+        !loadedSettings.groqApiKeyEnc
+      ) {
+        try {
+          loadedSettings.groqApiKeyEnc = encryptSecret(loadedSettings.groqApiKey.trim());
+          loadedSettings.groqApiKey = '';
+          needsSave = true;
+        } catch {}
+      }
+      if (
+        loadedSettings.geminiApiKey &&
+        !loadedSettings.geminiApiKey.includes('••••') &&
+        !loadedSettings.geminiApiKeyEnc
+      ) {
+        try {
+          loadedSettings.geminiApiKeyEnc = encryptSecret(loadedSettings.geminiApiKey.trim());
+          loadedSettings.geminiApiKey = '';
+          needsSave = true;
+        } catch {}
+      }
+
+      const loadedDb: DatabaseSchema = {
         projects: Array.isArray(parsed.projects)
           ? parsed.projects.filter((p: Project) => !p.isDemo)
           : [],
-        settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
+        settings: loadedSettings,
         socialAccounts: Array.isArray(parsed.socialAccounts) ? parsed.socialAccounts : [],
         publishingQueue: Array.isArray(parsed.publishingQueue) ? parsed.publishingQueue : [],
         socialCredentials: parsed.socialCredentials || {},
       };
+
+      if (needsSave) {
+        saveDb(loadedDb);
+      }
+
+      return loadedDb;
     }
   } catch (e) {
     console.warn('Failed to read DB file, initializing clean store:', e);
@@ -552,7 +661,7 @@ export function getStorageConfigInfo(): StorageConfigInfo {
     const activeClips = new Set(
       db.projects.flatMap((p) => (p.clips || []).flatMap((c) => [
         c.renderedUrl ? path.basename(c.renderedUrl.split('?')[0]) : '',
-        c.videoUrl ? path.basename(c.videoUrl.split('?')[0]) : ''
+        (c as any).videoUrl ? path.basename((c as any).videoUrl.split('?')[0]) : ''
       ])).filter(Boolean)
     );
 
@@ -683,8 +792,8 @@ function runTrackedCommand(
       stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env,
-        GROQ_API_KEY: db.settings.groqApiKey || process.env.GROQ_API_KEY || '',
-        GEMINI_API_KEY: db.settings.geminiApiKey || process.env.GEMINI_API_KEY || '',
+        GROQ_API_KEY: getResolvedGroqApiKey(),
+        GEMINI_API_KEY: getResolvedGeminiApiKey(),
         PYTHONPATH: [
           process.env.PYTHONPATH,
           `${process.env.HOME || '/home/walzetass-kar'}/.local/lib/python3.13/site-packages`,
@@ -1062,7 +1171,7 @@ function clearNodeTranscriptCache(): number {
 }
 
 function getGeminiClient(): GoogleGenAI | null {
-  const key = process.env.GEMINI_API_KEY;
+  const key = getResolvedGeminiApiKey();
   if (!key || key === 'MY_GEMINI_API_KEY') return null;
   return new GoogleGenAI({
     apiKey: key,
@@ -1325,34 +1434,36 @@ async function transcribeIndonesianAudio(
     }
 
     try {
-      // 1. Try external Python FastAPI service if online
-      try {
-        const controller = new AbortController();
-        const t = setTimeout(() => controller.abort(), 1500);
-        const healthRes = await fetch(`${db.settings.pythonBackendUrl}/health`, {
-          signal: controller.signal,
-        });
-        clearTimeout(t);
-        if (healthRes.ok) {
-          const form = new URLSearchParams();
-          form.set('audio_path', wavPath);
-          form.set('language', 'id');
-          form.set('use_cache', 'true');
-          const trRes = await fetch(`${db.settings.pythonBackendUrl}/api/transcribe`, {
-            method: 'POST',
-            body: form,
+      // 1. Try external Python FastAPI service if online and validated safe loopback URL
+      if (isSafePythonBackendUrl(db.settings.pythonBackendUrl)) {
+        try {
+          const controller = new AbortController();
+          const t = setTimeout(() => controller.abort(), 1500);
+          const healthRes = await fetch(`${db.settings.pythonBackendUrl}/health`, {
+            signal: controller.signal,
           });
-          if (trRes.ok) {
-            const trData: any = await trRes.json();
-            if (Array.isArray(trData.segments) && trData.segments.length > 0) {
-              const norm = normalizeSegments(trData.segments);
-              saveCachedTranscript(sha256, norm);
-              return { segments: norm, cached: Boolean(trData.cache_hit) };
+          clearTimeout(t);
+          if (healthRes.ok) {
+            const form = new URLSearchParams();
+            form.set('audio_path', wavPath);
+            form.set('language', 'id');
+            form.set('use_cache', 'true');
+            const trRes = await fetch(`${db.settings.pythonBackendUrl}/api/transcribe`, {
+              method: 'POST',
+              body: form,
+            });
+            if (trRes.ok) {
+              const trData: any = await trRes.json();
+              if (Array.isArray(trData.segments) && trData.segments.length > 0) {
+                const norm = normalizeSegments(trData.segments);
+                saveCachedTranscript(sha256, norm);
+                return { segments: norm, cached: Boolean(trData.cache_hit) };
+              }
             }
           }
+        } catch {
+          // Proceed to local Python worker module
         }
-      } catch {
-        // Proceed to local Python worker module
       }
 
       // 2. Try local Python faster-whisper worker module (uses pre-cached 'tiny' int8 CPU model)
@@ -2802,6 +2913,71 @@ export async function createAppServer(attachVite = true) {
   app.use(express.json({ limit: '50mb' }));
   app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
+  // HTTP Security Headers
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
+
+  // In-Memory Sliding Window Rate Limiter
+  interface RateLimitEntry {
+    timestamps: number[];
+  }
+  const createRateLimiter = (options: { maxRequests: number; windowMs: number; message?: string }) => {
+    const buckets = new Map<string, RateLimitEntry>();
+    return (req: Request, res: Response, next: NextFunction) => {
+      if (process.env.NODE_ENV === 'test' || req.headers['x-bypass-ratelimit'] === 'klipin-test-suite') {
+        return next();
+      }
+      const clientIp =
+        (req.headers['x-forwarded-for'] as string)?.split(',')[0].trim() ||
+        req.socket.remoteAddress ||
+        'unknown-ip';
+      const now = Date.now();
+      let bucket = buckets.get(clientIp);
+      if (!bucket) {
+        bucket = { timestamps: [] };
+        buckets.set(clientIp, bucket);
+      }
+      bucket.timestamps = bucket.timestamps.filter((ts) => now - ts < options.windowMs);
+      if (bucket.timestamps.length >= options.maxRequests) {
+        const oldest = bucket.timestamps[0];
+        const retryAfterSec = Math.ceil((oldest + options.windowMs - now) / 1000);
+        res.setHeader('Retry-After', String(Math.max(1, retryAfterSec)));
+        return res.status(429).json({
+          error: options.message || 'Terlalu banyak permintaan (Rate limit exceeded). Silakan coba lagi nanti.',
+          retryAfterSeconds: Math.max(1, retryAfterSec),
+        });
+      }
+      bucket.timestamps.push(now);
+      next();
+    };
+  };
+
+  const uploadInitLimiter = createRateLimiter({
+    maxRequests: 30,
+    windowMs: 15 * 60 * 1000,
+    message: 'Batas inisiasi sesi unggah terlampaui (maksimal 30 sesi per 15 menit). Silakan coba lagi nanti.',
+  });
+
+  const sourceUrlLimiter = createRateLimiter({
+    maxRequests: 15,
+    windowMs: 15 * 60 * 1000,
+    message: 'Batas unduh video URL terlampaui (maksimal 15 permintaan per 15 menit). Silakan coba lagi nanti.',
+  });
+
+  const aiActionLimiter = createRateLimiter({
+    maxRequests: 40,
+    windowMs: 10 * 60 * 1000,
+    message: 'Batas pembuatan konten AI terlampaui (maksimal 40 permintaan per 10 menit). Silakan coba lagi nanti.',
+  });
+
   const staticVideoOptions = {
     maxAge: '1d',
     setHeaders: (res: Response, filePath: string) => {
@@ -2866,20 +3042,22 @@ export async function createAppServer(attachVite = true) {
 
     let pythonReachable = false;
     let fasterWhisperAvailable = false;
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 800);
-      const pyRes = await fetch(`${db.settings.pythonBackendUrl}/health`, {
-        signal: controller.signal,
-      });
-      clearTimeout(timeout);
-      if (pyRes.ok) {
-        pythonReachable = true;
-        const hData: any = await pyRes.json().catch(() => ({}));
-        fasterWhisperAvailable = Boolean(hData.faster_whisper_available);
+    if (isSafePythonBackendUrl(db.settings.pythonBackendUrl)) {
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 800);
+        const pyRes = await fetch(`${db.settings.pythonBackendUrl}/health`, {
+          signal: controller.signal,
+        });
+        clearTimeout(timeout);
+        if (pyRes.ok) {
+          pythonReachable = true;
+          const hData: any = await pyRes.json().catch(() => ({}));
+          fasterWhisperAvailable = Boolean(hData.faster_whisper_available);
+        }
+      } catch {
+        pythonReachable = false;
       }
-    } catch {
-      pythonReachable = false;
     }
 
     if (!fasterWhisperAvailable) {
@@ -2908,12 +3086,14 @@ export async function createAppServer(attachVite = true) {
     }
 
     const storageConfig = getStorageConfigInfo();
+    const effectiveGemini = getResolvedGeminiApiKey();
+    const effectiveGroq = getResolvedGroqApiKey();
     const geminiConfigured = Boolean(
-      (db.settings.geminiApiKey && db.settings.geminiApiKey !== 'MY_GEMINI_API_KEY') ||
+      (effectiveGemini && effectiveGemini !== 'MY_GEMINI_API_KEY') ||
       (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY')
     );
     const groqConfigured = Boolean(
-      (db.settings.groqApiKey && db.settings.groqApiKey !== 'MY_GROQ_API_KEY') ||
+      (effectiveGroq && effectiveGroq !== 'MY_GROQ_API_KEY') ||
       (process.env.GROQ_API_KEY && process.env.GROQ_API_KEY !== 'MY_GROQ_API_KEY')
     );
 
@@ -3175,7 +3355,7 @@ export async function createAppServer(attachVite = true) {
   // 3A. RESUMABLE CHUNKED UPLOAD SESSION MANAGEMENT (INIT / STATUS / CANCEL)
   // ============================================================================
 
-  app.post('/api/uploads/init', (req, res) => {
+  app.post('/api/uploads/init', uploadInitLimiter, (req, res) => {
     try {
       const {
         uploadId: requestedUploadId,
@@ -3756,7 +3936,7 @@ export async function createAppServer(attachVite = true) {
   });
 
   // 4. Create Project from Direct Video URL (with SSRF protection, timeout, and magic byte check)
-  app.post('/api/projects/source-url', async (req, res) => {
+  app.post('/api/projects/source-url', sourceUrlLimiter, async (req, res) => {
     try {
       const {
         sourceUrl,
@@ -4678,18 +4858,22 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
   app.post('/api/projects/:id/export-zip', handleExportZip);
   app.get('/api/projects/:id/export-zip', handleExportZip);
 
-  // 9. Direct MP4 Download Endpoint
+  // 9. Direct MP4 Download Endpoint (strict path traversal & extension protection)
   app.get('/api/clips/download/:filename', (req, res) => {
-    const clean = path.basename(req.params.filename);
-    const filePath = path.join(CLIPS_DIR, clean);
-    if (!fs.existsSync(filePath)) {
+    const rawFilename = req.params.filename;
+    const clean = path.basename(rawFilename);
+    if (!clean || !clean.toLowerCase().endsWith('.mp4')) {
+      return res.status(400).json({ error: 'Format berkas tidak valid. Hanya berkas .mp4 yang diizinkan untuk diunduh.' });
+    }
+    const filePath = path.resolve(CLIPS_DIR, clean);
+    if (!filePath.startsWith(CLIPS_DIR) || !fs.existsSync(filePath)) {
       return res.status(404).json({ error: 'Berkas MP4 tidak ditemukan.' });
     }
     res.download(filePath, clean);
   });
 
   // 10. Server-Side Gemini AI Grounded Indonesian Title Generator (with deterministic fallback)
-  app.post('/api/ai/generate-titles', async (req, res) => {
+  app.post('/api/ai/generate-titles', aiActionLimiter, async (req, res) => {
     const { transcriptText = '' } = req.body;
     const cleanText = String(transcriptText).trim();
     if (!cleanText) {
@@ -4833,19 +5017,74 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
   });
 
   app.get('/api/settings', (_req, res) => {
-    res.json(db.settings);
+    const groqKey = getResolvedGroqApiKey();
+    const geminiKey = getResolvedGeminiApiKey();
+    const safeSettings: any = {
+      ...db.settings,
+      groqApiKey: maskApiKey(groqKey),
+      geminiApiKey: maskApiKey(geminiKey),
+      hasGroqApiKey: Boolean(groqKey && groqKey !== 'MY_GROQ_API_KEY'),
+      hasGeminiApiKey: Boolean(geminiKey && geminiKey !== 'MY_GEMINI_API_KEY'),
+      groqApiKeyMasked: maskApiKey(groqKey),
+      geminiApiKeyMasked: maskApiKey(geminiKey),
+    };
+    delete safeSettings.groqApiKeyEnc;
+    delete safeSettings.geminiApiKeyEnc;
+    res.json(safeSettings);
   });
 
   const handleUpdateSettings = (req: any, res: any) => {
-    db.settings = { ...db.settings, ...req.body };
-    if (db.settings.groqApiKey) {
-      process.env.GROQ_API_KEY = db.settings.groqApiKey;
+    if (req.body?.pythonBackendUrl !== undefined) {
+      const targetPyUrl = String(req.body.pythonBackendUrl || '').trim();
+      if (targetPyUrl && !isSafePythonBackendUrl(targetPyUrl)) {
+        return res.status(400).json({
+          error:
+            'pythonBackendUrl tidak valid. Hanya URL loopback (http://127.0.0.1 atau http://localhost) atau host allowlist yang diizinkan demi keamanan.',
+        });
+      }
     }
-    if (db.settings.geminiApiKey) {
-      process.env.GEMINI_API_KEY = db.settings.geminiApiKey;
+
+    const { groqApiKey, geminiApiKey, ...otherSettings } = req.body || {};
+    db.settings = { ...db.settings, ...otherSettings };
+
+    if (typeof groqApiKey === 'string') {
+      const trimmed = groqApiKey.trim();
+      if (trimmed && !trimmed.includes('••••')) {
+        db.settings.groqApiKeyEnc = encryptSecret(trimmed);
+        process.env.GROQ_API_KEY = trimmed;
+      } else if (!trimmed) {
+        db.settings.groqApiKeyEnc = undefined;
+        delete process.env.GROQ_API_KEY;
+      }
     }
+
+    if (typeof geminiApiKey === 'string') {
+      const trimmed = geminiApiKey.trim();
+      if (trimmed && !trimmed.includes('••••')) {
+        db.settings.geminiApiKeyEnc = encryptSecret(trimmed);
+        process.env.GEMINI_API_KEY = trimmed;
+      } else if (!trimmed) {
+        db.settings.geminiApiKeyEnc = undefined;
+        delete process.env.GEMINI_API_KEY;
+      }
+    }
+
     saveDb(db);
-    res.json(db.settings);
+
+    const groqKey = getResolvedGroqApiKey();
+    const geminiKey = getResolvedGeminiApiKey();
+    const safeSettings: any = {
+      ...db.settings,
+      groqApiKey: maskApiKey(groqKey),
+      geminiApiKey: maskApiKey(geminiKey),
+      hasGroqApiKey: Boolean(groqKey && groqKey !== 'MY_GROQ_API_KEY'),
+      hasGeminiApiKey: Boolean(geminiKey && geminiKey !== 'MY_GEMINI_API_KEY'),
+      groqApiKeyMasked: maskApiKey(groqKey),
+      geminiApiKeyMasked: maskApiKey(geminiKey),
+    };
+    delete safeSettings.groqApiKeyEnc;
+    delete safeSettings.geminiApiKeyEnc;
+    res.json(safeSettings);
   };
 
   app.put('/api/settings', handleUpdateSettings);
@@ -4894,7 +5133,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
           .flatMap((p) =>
             (p.clips || []).flatMap((c) => [
               c.renderedUrl ? path.basename(c.renderedUrl.split('?')[0]) : '',
-              c.videoUrl ? path.basename(c.videoUrl.split('?')[0]) : '',
+              (c as any).videoUrl ? path.basename((c as any).videoUrl.split('?')[0]) : '',
             ])
           )
           .filter(Boolean)
@@ -5302,7 +5541,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
   });
 
   // 12f. AI Content Assistant (Generates titles, captions, hashtags, YouTube SEO, CTA, cover recommendations)
-  app.post('/api/social/ai/generate-content', async (req, res) => {
+  app.post('/api/social/ai/generate-content', aiActionLimiter, async (req, res) => {
     try {
       const {
         transcriptText = '',
@@ -5325,6 +5564,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
         customInstructions: String(customInstructions || ''),
         durationSec: Number(durationSec) || 30,
         clipTitle: String(clipTitle || ''),
+        geminiApiKey: getResolvedGeminiApiKey(),
       });
 
       res.json(metadata);

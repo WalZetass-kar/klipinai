@@ -610,6 +610,47 @@ async function runTests() {
       if (fs.existsSync(f)) fs.unlinkSync(f);
     }
     console.log('[PASS] 9. Project deletion & file cleanup verified');
+
+    // 12. Security Hardening Audit: Headers, SSRF guard on settings, and Key Masking
+    const secHeadersRes = await fetch(`${baseUrl}/api/backend-health`);
+    assert.equal(secHeadersRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(secHeadersRes.headers.get('x-frame-options'), 'SAMEORIGIN');
+    assert.equal(secHeadersRes.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+
+    // Bad pythonBackendUrl rejection (SSRF guard)
+    const badPyRes = await fetch(`${baseUrl}/api/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pythonBackendUrl: 'http://169.254.169.254/latest/meta-data/' }),
+    });
+    assert.equal(badPyRes.status, 400);
+
+    // Safe pythonBackendUrl acceptance
+    const goodPyRes = await fetch(`${baseUrl}/api/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pythonBackendUrl: 'http://127.0.0.1:8085' }),
+    });
+    assert.equal(goodPyRes.status, 200);
+
+    // Save and mask API keys
+    const testSecretKey = 'gsk_test_api_key_secret_for_hardening_audit';
+    const putKeyRes = await fetch(`${baseUrl}/api/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ groqApiKey: testSecretKey }),
+    });
+    assert.equal(putKeyRes.status, 200);
+    const keyData: any = await putKeyRes.json();
+    assert.equal(keyData.hasGroqApiKey, true);
+    assert.notEqual(keyData.groqApiKey, testSecretKey);
+    assert.equal(keyData.groqApiKey.includes('••••'), true);
+
+    // Strict clip download extension check
+    const badDownloadRes = await fetch(`${baseUrl}/api/clips/download/malicious.sh`);
+    assert.equal(badDownloadRes.status, 400);
+
+    console.log('[PASS] 10. Security Hardening verified (Headers, SSRF settings guard, Key Masking, Strict Download)');
   } finally {
     server.close();
   }

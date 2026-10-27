@@ -13,7 +13,7 @@ import {
   Clock,
   Check,
 } from 'lucide-react';
-import { AspectRatio, HookConfig, HookStyleType, SubtitlePresetId } from '../types';
+import { AspectRatio, CropMode, HookConfig, HookStyleType, SubtitlePresetId } from '../types';
 import { SUBTITLE_PRESETS } from '../data/demoData';
 
 interface DetailVideoViewProps {
@@ -24,8 +24,8 @@ interface DetailVideoViewProps {
   onTitleChange: (newTitle: string) => void;
   hookConfig: HookConfig;
   onHookConfigChange: (newConfig: HookConfig) => void;
-  cropMode: 'blur_background' | 'center_crop' | 'smart_speaker_track' | 'fit_bars' | 'none';
-  onCropModeChange: (mode: 'blur_background' | 'center_crop' | 'smart_speaker_track' | 'fit_bars' | 'none') => void;
+  cropMode: CropMode;
+  onCropModeChange: (mode: CropMode) => void;
   targetAspectRatio: AspectRatio;
   onAspectRatioChange: (ratio: AspectRatio) => void;
   subtitlePreset: SubtitlePresetId;
@@ -50,6 +50,8 @@ const PRESET_HOOK_COLORS = [
 ];
 
 const PRESET_SUBTITLE_LABELS: Record<SubtitlePresetId, { label: string; desc: string }> = {
+  hormozi_bold: { label: 'Hormozi Bold', desc: 'Font tebal sans, highlight kuning/hijau punchy' },
+  mrbeast_pop: { label: 'MrBeast Pop', desc: 'Gaya animasi pop-in cerah energetik' },
   yellow_bold: { label: 'TikTok Yellow', desc: 'Teks putih, highlight kuning tebal' },
   high_impact_red: { label: 'High Impact', desc: 'Font tebal, aksen merah tajam' },
   electric_lime: { label: 'Neon Green', desc: 'Aksen hijau terang bergaya podcast' },
