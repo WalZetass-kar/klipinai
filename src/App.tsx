@@ -19,18 +19,31 @@ import { DEMO_PROJECTS } from './data/demoData';
 import { api } from './services/api';
 import { Navbar } from './components/Navbar';
 import { HelpGuide } from './components/HelpGuide';
-import { DashboardPage } from './pages/DashboardPage';
-import { NewProjectPage } from './pages/NewProjectPage';
-import { ProcessingPage } from './pages/ProcessingPage';
-import { WorkspacePage } from './pages/WorkspacePage';
-import { ExportPage } from './pages/ExportPage';
-import { PublishingPage } from './pages/PublishingPage';
-import { SettingsPage } from './pages/SettingsPage';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt';
 import { Film } from 'lucide-react';
 import { Modal } from './components/Modal';
 import { useConfirm } from './components/ConfirmModal';
 import { NavigationGuardContext } from './hooks/useNavigationGuard';
+
+// Route-level code splitting with React.lazy
+const DashboardPage = React.lazy(() => import('./pages/DashboardPage').then(m => ({ default: m.DashboardPage })));
+const NewProjectPage = React.lazy(() => import('./pages/NewProjectPage').then(m => ({ default: m.NewProjectPage })));
+const ProcessingPage = React.lazy(() => import('./pages/ProcessingPage').then(m => ({ default: m.ProcessingPage })));
+const WorkspacePage = React.lazy(() => import('./pages/WorkspacePage').then(m => ({ default: m.WorkspacePage })));
+const ExportPage = React.lazy(() => import('./pages/ExportPage').then(m => ({ default: m.ExportPage })));
+const PublishingPage = React.lazy(() => import('./pages/PublishingPage').then(m => ({ default: m.PublishingPage })));
+const SettingsPage = React.lazy(() => import('./pages/SettingsPage').then(m => ({ default: m.SettingsPage })));
+
+function PageLoadingFallback() {
+  return (
+    <div role="status" aria-live="polite" className="flex items-center justify-center min-h-[50vh] text-slate-400">
+      <div className="flex flex-col items-center gap-3">
+        <div className="w-8 h-8 border-2 border-lime-400/30 border-t-lime-400 rounded-full animate-spin" />
+        <span className="text-sm font-medium text-slate-300">Memuat modul...</span>
+      </div>
+    </div>
+  );
+}
 
 const ROUTES: PageRoute[] = ['dashboard', 'new-project', 'processing', 'workspace', 'export', 'publishing', 'settings'];
 const routeFromHash = (): PageRoute => ROUTES.find((route) => `#${route}` === window.location.hash) || 'dashboard';
@@ -235,12 +248,23 @@ export default function App() {
     }
 
     const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        return;
+      }
       void fetchAllProjects(true);
     }, 1500);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchAllProjects(true);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       if (es) es.close();
       clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [processingProject?.id, fetchAllProjects]);
 
@@ -516,101 +540,103 @@ export default function App() {
             className="w-full"
             onAnimationComplete={() => document.getElementById('main-content')?.focus({ preventScroll: true })}
           >
-            {currentRoute === 'dashboard' && (
-              <DashboardPage
-                projects={projects}
-                isLoading={projectsLoading}
-                loadError={projectsError}
-                health={health}
-                onSelectProject={handleSelectProject}
-                onDeleteProject={handleDeleteProject}
-                onDeleteSourceVideo={handleDeleteSourceVideo}
-                onRetryJob={handleRetryJob}
-                onNavigate={navigate}
-                onLoadDemoProject={handleLoadDemoProject}
-                onRefreshHealth={refreshHealth}
-              />
-            )}
-
-            {currentRoute === 'new-project' && (
-              settingsLoading || settingsError ? (
-                <div role={settingsError ? 'alert' : 'status'} className="p-6 text-sm">
-                  {settingsError || 'Memuat pengaturan proyek...'}
-                  {settingsError && <button type="button" onClick={fetchSettings} className="ml-3 underline">Coba lagi</button>}
-                </div>
-              ) : <NewProjectPage
-                defaultAspectRatio={settings.defaultAspectRatio}
-                defaultPreset={settings.defaultSubtitlePreset}
-                defaultChunkSizeMb={settings.chunkSizeMb}
-                storageConfig={health?.storageConfig}
-                groqConfigured={health?.groqConfigured}
-                onUploadSubmit={handleUploadSubmit}
-                onUrlSubmit={handleUrlSubmit}
-                onNavigate={navigate}
-              />
-            )}
-
-            {currentRoute === 'processing' &&
-              (activeProject ? (
-                <ProcessingPage
-                  key={activeProject.id}
-                  project={activeProject}
-                  onCancelJob={handleCancelJob}
+            <React.Suspense fallback={<PageLoadingFallback />}>
+              {currentRoute === 'dashboard' && (
+                <DashboardPage
+                  projects={projects}
+                  isLoading={projectsLoading}
+                  loadError={projectsError}
+                  health={health}
+                  onSelectProject={handleSelectProject}
+                  onDeleteProject={handleDeleteProject}
+                  onDeleteSourceVideo={handleDeleteSourceVideo}
                   onRetryJob={handleRetryJob}
                   onNavigate={navigate}
+                  onLoadDemoProject={handleLoadDemoProject}
+                  onRefreshHealth={refreshHealth}
                 />
-              ) : (
-                renderEmptyProjectFallback()
-              ))}
+              )}
 
-            {currentRoute === 'workspace' &&
-              (activeProject ? (
-                <WorkspacePage
-                  key={activeProject.id}
-                  project={activeProject}
-                  onUpdateClip={handleUpdateClip}
-                  onRerenderClip={handleRerenderClip}
-                  onRenderAllClips={handleRenderAllClips}
-                  onGenerateTitles={(text) => api.generateIndonesianTitles(text)}
+              {currentRoute === 'new-project' && (
+                settingsLoading || settingsError ? (
+                  <div role={settingsError ? 'alert' : 'status'} className="p-6 text-sm">
+                    {settingsError || 'Memuat pengaturan proyek...'}
+                    {settingsError && <button type="button" onClick={fetchSettings} className="ml-3 underline">Coba lagi</button>}
+                  </div>
+                ) : <NewProjectPage
+                  defaultAspectRatio={settings.defaultAspectRatio}
+                  defaultPreset={settings.defaultSubtitlePreset}
+                  defaultChunkSizeMb={settings.chunkSizeMb}
+                  storageConfig={health?.storageConfig}
+                  groqConfigured={health?.groqConfigured}
+                  onUploadSubmit={handleUploadSubmit}
+                  onUrlSubmit={handleUrlSubmit}
                   onNavigate={navigate}
                 />
-              ) : (
-                renderEmptyProjectFallback()
-              ))}
+              )}
 
-            {currentRoute === 'export' &&
-              (activeProject ? (
-                <ExportPage
-                  key={activeProject.id}
-                  project={activeProject}
-                  onRerenderClip={handleRerenderClip}
-                  onRetrySegment={handleRetrySegment}
-                  onRenderAllClips={handleRenderAllClips}
-                  onDownloadZip={handleDownloadZip}
-                  onDeleteSourceVideo={handleDeleteSourceVideo}
-                  onDeleteClipFile={handleDeleteClipFile}
-                  onNavigate={navigate}
+              {currentRoute === 'processing' &&
+                (activeProject ? (
+                  <ProcessingPage
+                    key={activeProject.id}
+                    project={activeProject}
+                    onCancelJob={handleCancelJob}
+                    onRetryJob={handleRetryJob}
+                    onNavigate={navigate}
+                  />
+                ) : (
+                  renderEmptyProjectFallback()
+                ))}
+
+              {currentRoute === 'workspace' &&
+                (activeProject ? (
+                  <WorkspacePage
+                    key={activeProject.id}
+                    project={activeProject}
+                    onUpdateClip={handleUpdateClip}
+                    onRerenderClip={handleRerenderClip}
+                    onRenderAllClips={handleRenderAllClips}
+                    onGenerateTitles={(text) => api.generateIndonesianTitles(text)}
+                    onNavigate={navigate}
+                  />
+                ) : (
+                  renderEmptyProjectFallback()
+                ))}
+
+              {currentRoute === 'export' &&
+                (activeProject ? (
+                  <ExportPage
+                    key={activeProject.id}
+                    project={activeProject}
+                    onRerenderClip={handleRerenderClip}
+                    onRetrySegment={handleRetrySegment}
+                    onRenderAllClips={handleRenderAllClips}
+                    onDownloadZip={handleDownloadZip}
+                    onDeleteSourceVideo={handleDeleteSourceVideo}
+                    onDeleteClipFile={handleDeleteClipFile}
+                    onNavigate={navigate}
+                  />
+                ) : (
+                  renderEmptyProjectFallback()
+                ))}
+
+              {currentRoute === 'publishing' && (
+                <PublishingPage onNavigate={navigate} />
+              )}
+
+              {currentRoute === 'settings' && (
+                <SettingsPage
+                  isLoading={settingsLoading}
+                  loadError={settingsError}
+                  onRetryLoad={fetchSettings}
+                  settings={settings}
+                  health={health}
+                  onSaveSettings={handleSaveSettings}
+                  onCleanupTemp={(clearCache, cleanOrphaned) => api.cleanupTempFiles(0, clearCache, cleanOrphaned)}
+                  onRefreshHealth={refreshHealth}
                 />
-              ) : (
-                renderEmptyProjectFallback()
-              ))}
-
-            {currentRoute === 'publishing' && (
-              <PublishingPage onNavigate={navigate} />
-            )}
-
-            {currentRoute === 'settings' && (
-              <SettingsPage
-                isLoading={settingsLoading}
-                loadError={settingsError}
-                onRetryLoad={fetchSettings}
-                settings={settings}
-                health={health}
-                onSaveSettings={handleSaveSettings}
-                onCleanupTemp={(clearCache, cleanOrphaned) => api.cleanupTempFiles(0, clearCache, cleanOrphaned)}
-                onRefreshHealth={refreshHealth}
-              />
-            )}
+              )}
+            </React.Suspense>
           </motion.div>
         </AnimatePresence>
       </main>

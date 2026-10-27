@@ -1476,38 +1476,57 @@ export function computeFileSha256(filepath: string): string {
   return hash.digest('hex');
 }
 
-function getCachedTranscript(sha256: string): TranscriptSegment[] | null {
+const transcriptMemoryCache = new Map<string, TranscriptSegment[]>();
+let transcriptCacheLoaded = false;
+
+function loadTranscriptCacheIntoMemory(): void {
+  if (transcriptCacheLoaded) return;
   try {
-    if (!fs.existsSync(CACHE_FILE)) return null;
-    const store = JSON.parse(fs.readFileSync(CACHE_FILE, 'utf-8'));
-    return store[sha256] || null;
+    if (fs.existsSync(CACHE_FILE)) {
+      const store = JSON.parse(fs.readFileSync(CACHE_FILE, 'utf-8'));
+      if (store && typeof store === 'object') {
+        for (const [k, v] of Object.entries(store)) {
+          if (Array.isArray(v)) {
+            transcriptMemoryCache.set(k, v as TranscriptSegment[]);
+          }
+        }
+      }
+    }
   } catch {
-    return null;
+    // ignore parse error, start fresh
   }
+  transcriptCacheLoaded = true;
+}
+
+function getCachedTranscript(sha256: string): TranscriptSegment[] | null {
+  loadTranscriptCacheIntoMemory();
+  return transcriptMemoryCache.get(sha256) || null;
 }
 
 function saveCachedTranscript(sha256: string, segments: TranscriptSegment[]) {
+  loadTranscriptCacheIntoMemory();
+  transcriptMemoryCache.set(sha256, segments);
   try {
-    const store = fs.existsSync(CACHE_FILE)
-      ? JSON.parse(fs.readFileSync(CACHE_FILE, 'utf-8'))
-      : {};
-    store[sha256] = segments;
-    fs.writeFileSync(CACHE_FILE, JSON.stringify(store, null, 2), 'utf-8');
+    const store: Record<string, TranscriptSegment[]> = {};
+    for (const [k, v] of transcriptMemoryCache.entries()) {
+      store[k] = v;
+    }
+    fs.promises.writeFile(CACHE_FILE, JSON.stringify(store, null, 2), 'utf-8').catch((e) => {
+      console.warn('Failed to write transcript cache:', e);
+    });
   } catch (e) {
-    console.warn('Failed to write transcript cache:', e);
+    console.warn('Failed to persist transcript cache:', e);
   }
 }
 
 function clearNodeTranscriptCache(): number {
+  loadTranscriptCacheIntoMemory();
+  const count = transcriptMemoryCache.size;
+  transcriptMemoryCache.clear();
   try {
-    if (!fs.existsSync(CACHE_FILE)) return 0;
-    const store = JSON.parse(fs.readFileSync(CACHE_FILE, 'utf-8'));
-    const count = Object.keys(store).length;
     fs.writeFileSync(CACHE_FILE, '{}', 'utf-8');
-    return count;
-  } catch {
-    return 0;
-  }
+  } catch {}
+  return count;
 }
 
 function getGeminiClient(): GoogleGenAI | null {
@@ -1596,6 +1615,10 @@ function uploadChunkMiddleware(req: Request, res: Response, next: NextFunction) 
   if (contentType.includes('application/octet-stream')) {
     const rawParser = express.raw({ type: 'application/octet-stream', limit: '36mb' });
     return rawParser(req, res, next);
+  }
+  if (contentType.includes('application/json')) {
+    const jsonParser = express.json({ limit: '36mb' });
+    return jsonParser(req, res, next);
   }
   next();
 }
@@ -3365,8 +3388,8 @@ export async function createAppServer(attachVite = true) {
     next();
   });
 
-  app.use(express.json({ limit: '50mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+  app.use(express.json({ limit: '2mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
   // HTTP Security Headers & Cache-Control Policies
   app.use((req, res, next) => {
