@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Play, Pause, RotateCcw, Volume2, VolumeX, Film, Layers, AlertCircle, Copy, Check } from 'lucide-react';
-import { AspectRatio, HookConfig, SubtitleStyle, TranscriptSegment, WatermarkConfig } from '../types';
+import { AspectRatio, CropMode, Hook3Lines, HookConfig, SubtitleStyle, TranscriptSegment, WatermarkConfig } from '../types';
 import { resolveMediaUrl } from '../services/api';
+import { resolveHookOverlay } from '../utils/hook';
 
 interface VideoPreviewPlayerProps {
   sourceVideoUrl?: string;
@@ -20,6 +21,10 @@ interface VideoPreviewPlayerProps {
   isRendering?: boolean;
   watermark?: WatermarkConfig;
   hookConfig?: HookConfig;
+  /** Auto-generated hook lines used only where the user's hookConfig leaves a line unset (same rule as the renderer). */
+  hookFallback?: { hook3Lines?: Hook3Lines; hookDefault?: string };
+  /** Layout the renderer will apply; the live preview frames the source the same way. */
+  cropMode?: CropMode;
 }
 
 export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
@@ -39,7 +44,23 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
   isRendering,
   watermark,
   hookConfig,
+  hookFallback,
+  cropMode,
 }) => {
+  const hook = resolveHookOverlay(hookConfig, {
+    hook3Lines: hookFallback?.hook3Lines,
+    hookDefault: hookFallback?.hookDefault,
+    title: clipTitle,
+  });
+  const liveLayout =
+    cropMode === 'center_crop' || cropMode === 'smart_speaker_track' || cropMode === 'auto_speaker'
+      ? 'crop'
+      : cropMode === 'fit_bars' || cropMode === 'none'
+      ? 'fit'
+      : cropMode === 'split_screen'
+      ? 'split'
+      : 'blur';
+  const blurCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -447,19 +468,41 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
 
   const chunkWords = getActiveChunkWords();
 
+  // Live "blur background" layout: paint a tiny downscaled copy of the frame behind the fitted video.
+  useEffect(() => {
+    if (liveLayout !== 'blur' || isPlayingRenderedFile || isDemo) return;
+    let raf = 0;
+    const paint = () => {
+      const v = videoRef.current;
+      const c = blurCanvasRef.current;
+      if (v && c && v.readyState >= 2) {
+        try {
+          c.getContext('2d')?.drawImage(v, 0, 0, c.width, c.height);
+        } catch {}
+      }
+      raf = requestAnimationFrame(paint);
+    };
+    raf = requestAnimationFrame(paint);
+    return () => cancelAnimationFrame(raf);
+  }, [liveLayout, isPlayingRenderedFile, isDemo, activeVideoUrl]);
+
   const aspectContainerClasses =
     aspectRatio === '9:16'
       ? 'w-[280px] sm:w-[320px] aspect-[9/16]'
       : aspectRatio === '1:1'
       ? 'w-[290px] sm:w-[360px] aspect-square'
+      : aspectRatio === '4:5'
+      ? 'w-[280px] sm:w-[340px] aspect-[4/5]'
       : 'w-full max-w-[520px] aspect-video';
 
   const positionClass =
     subtitleStyle.position === 'top'
-      ? 'top-12'
+      ? 'top-14'
       : subtitleStyle.position === 'middle'
       ? 'top-1/2 -translate-y-1/2'
-      : 'bottom-14';
+      : aspectRatio === '9:16' || aspectRatio === '4:5'
+      ? 'bottom-16'
+      : 'bottom-12';
 
   const clipProgress = Math.min(
     100,
@@ -528,6 +571,15 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
         onClick={togglePlay}
         className={`relative bg-neutral-950 border border-neutral-800 rounded-xl overflow-hidden select-none flex items-center justify-center cursor-pointer group ${aspectContainerClasses}`}
       >
+        {activeVideoUrl && !isDemo && !isPlayingRenderedFile && liveLayout === 'blur' && (
+          <canvas
+            ref={blurCanvasRef}
+            width={36}
+            height={64}
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full scale-110 blur-xl opacity-70 pointer-events-none"
+          />
+        )}
         {activeVideoUrl && !isDemo ? (
           <video
             key={`${activeVideoUrl}-${previewMode}`}
@@ -567,7 +619,9 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
                 setHasVideoError(true);
               }
             }}
-            className="w-full h-full object-contain"
+            className={`relative z-[1] w-full h-full ${
+              !isPlayingRenderedFile && liveLayout === 'crop' ? 'object-cover' : 'object-contain'
+            }`}
           >
             {activeVideoUrl && <source src={activeVideoUrl} type="video/mp4" />}
             {activeWebmUrl && <source src={activeWebmUrl} type="video/webm" />}
@@ -670,88 +724,63 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
           </span>
         </div>
 
-        {/* CapCut Viral Hook Overlay */}
+        {/* Hook overlay: same resolved text/style the FFmpeg renderer burns in */}
         {!isPlayingRenderedFile &&
-          hookConfig &&
-          hookConfig.enabled !== false &&
+          hook.enabled &&
           (currentTime - startTime <= 4.5 || !isPlaying) && (
             <div
               style={{
-                top: `${(hookConfig.positionOffsetY ?? 0.32) * 100}%`,
+                top: `${hook.positionOffsetY * 100}%`,
                 transform: 'translate(-50%, -50%)',
               }}
               className="absolute left-1/2 z-25 w-[90%] pointer-events-none transition-all duration-75 flex flex-col items-center justify-center text-center select-none"
             >
-              {hookConfig.style === 'default' ? (
-                /* CapCut / TikTok Quotation Badge Card */
+              {hook.style === 'default' ? (
                 <div className="flex flex-col items-center gap-1.5 max-w-[280px]">
                   <div className="bg-neutral-950/90 border border-white/20 rounded-2xl p-3 shadow-2xl backdrop-blur-md flex flex-col items-center text-center ring-1 ring-white/10">
                     <span className="text-lg leading-none mb-1 text-lime-400 font-serif">“</span>
                     <span
-                      style={{
-                        fontSize: `${Math.round(15 * (hookConfig.scale || 1.0))}px`,
-                        color: hookConfig.primaryColorHex || '#FFFFFF',
-                      }}
+                      style={{ fontSize: `${Math.round(15 * hook.scale)}px`, color: hook.primaryColorHex }}
                       className="font-black tracking-tight leading-snug uppercase text-center"
                     >
-                      {hookConfig.customText?.default || clipTitle || 'Ternyata Ini Alasan Sebenarnya'}
+                      {hook.defaultText}
                     </span>
                   </div>
                 </div>
-              ) : hookConfig.style === 'capcut_box' ? (
-                /* CapCut Contrast Box Style */
-                <div className="flex flex-col items-center gap-1">
-                  {hookConfig.customText?.line1 && (
-                    <span
-                      style={{ fontSize: `${Math.round(13 * (hookConfig.scale || 1.0))}px` }}
-                      className="bg-black text-white font-black px-3 py-1 rounded-md uppercase tracking-wider shadow-lg border border-neutral-700"
-                    >
-                      {hookConfig.customText.line1}
-                    </span>
-                  )}
-                  <span
-                    style={{
-                      fontSize: `${Math.round(20 * (hookConfig.scale || 1.0))}px`,
-                      color: hookConfig.primaryColorHex || '#A3E635',
-                    }}
-                    className="bg-black font-black px-4 py-1.5 rounded-lg uppercase tracking-tight shadow-xl border-2 border-neutral-800 scale-105 my-0.5"
-                  >
-                    {hookConfig.customText?.line2 || clipTitle}
-                  </span>
-                  {hookConfig.customText?.line3 && (
-                    <span
-                      style={{ fontSize: `${Math.round(12 * (hookConfig.scale || 1.0))}px` }}
-                      className="bg-black text-neutral-200 font-extrabold px-3 py-0.5 rounded-md uppercase tracking-wide shadow-md border border-neutral-800"
-                    >
-                      {hookConfig.customText.line3}
-                    </span>
-                  )}
-                </div>
               ) : (
-                /* CapCut Viral Pill (Top Trend) */
                 <div className="flex flex-col items-center gap-0.5">
-                  <span
-                    style={{ fontSize: `${Math.round(12 * (hookConfig.scale || 1.0))}px` }}
-                    className="bg-neutral-950/90 backdrop-blur-md px-3.5 py-1 rounded-full text-white font-black tracking-wider uppercase border border-white/20 shadow-lg"
-                  >
-                    {hookConfig.customText?.line1 || 'BONGKAR RAHASIA'}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: `${Math.round(21 * (hookConfig.scale || 1.0))}px`,
-                      backgroundColor: hookConfig.primaryColorHex || '#A3E635',
-                      color: '#090A0F',
-                    }}
-                    className="font-black px-4 py-1.5 rounded-xl uppercase tracking-tight shadow-2xl scale-105 my-1 inline-block transform -rotate-1 ring-2 ring-black/40"
-                  >
-                    {hookConfig.customText?.line2 || clipTitle}
-                  </span>
-                  <span
-                    style={{ fontSize: `${Math.round(11 * (hookConfig.scale || 1.0))}px` }}
-                    className="bg-neutral-950/90 backdrop-blur-md text-neutral-100 font-extrabold px-3 py-0.5 rounded-lg text-center shadow-md border border-white/10"
-                  >
-                    {hookConfig.customText?.line3 || 'wajib simak sampai habis!'}
-                  </span>
+                  {hook.line1 && (
+                    <span
+                      style={{ fontSize: `${Math.round(12 * hook.scale)}px` }}
+                      className="bg-neutral-950/90 backdrop-blur-md px-3.5 py-1 rounded-full text-white font-black tracking-wider uppercase border border-white/20 shadow-lg"
+                    >
+                      {hook.line1}
+                    </span>
+                  )}
+                  {hook.line2 && (
+                    <span
+                      style={
+                        hook.style === 'capcut_box'
+                          ? { fontSize: `${Math.round(20 * hook.scale)}px`, color: hook.primaryColorHex }
+                          : { fontSize: `${Math.round(21 * hook.scale)}px`, backgroundColor: hook.primaryColorHex, color: '#090A0F' }
+                      }
+                      className={
+                        hook.style === 'capcut_box'
+                          ? 'bg-black font-black px-4 py-1.5 rounded-lg uppercase tracking-tight shadow-xl border-2 border-neutral-800 my-0.5'
+                          : 'font-black px-4 py-1.5 rounded-xl uppercase tracking-tight shadow-2xl my-1 inline-block ring-2 ring-black/40'
+                      }
+                    >
+                      {hook.line2}
+                    </span>
+                  )}
+                  {hook.line3 && (
+                    <span
+                      style={{ fontSize: `${Math.round(11 * hook.scale)}px` }}
+                      className="bg-neutral-950/90 backdrop-blur-md text-neutral-100 font-extrabold px-3 py-0.5 rounded-lg text-center shadow-md border border-white/10"
+                    >
+                      {hook.line3}
+                    </span>
+                  )}
                 </div>
               )}
             </div>

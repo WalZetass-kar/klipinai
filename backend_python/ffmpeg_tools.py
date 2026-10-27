@@ -279,6 +279,8 @@ def create_ass_subtitles(
     watermark_text: Optional[str] = None,
     watermark_position: str = "bottom-right",
     watermark_opacity: float = 0.8,
+    play_res_x: int = 1080,
+    play_res_y: int = 1920,
 ) -> str:
     """
     Generate an Advanced SubStation Alpha (.ass) file synchronized to a clip's
@@ -292,26 +294,40 @@ def create_ass_subtitles(
     highlight_bgr = hex_to_ass_bgr(highlight_color_hex)
     hook_color_bgr = hex_to_ass_bgr(hook_color_hex)
 
+    # The script is authored in the exact output pixel space so libass never stretches
+    # glyphs on non-9:16 outputs. Sizes were designed for a 1080-wide vertical canvas, so
+    # they scale with the short side; vertical offsets scale with the frame height.
+    res_x = max(2, int(play_res_x or 1080))
+    res_y = max(2, int(play_res_y or 1920))
+    fscale = min(res_x, res_y) / 1080.0
+    vscale = res_y / 1920.0
+    font_size = max(8, int(round(font_size * fscale)))
+
     # Alignment: 2 = bottom center, 5 = middle center, 8 = top center
+    # Bottom margin keeps captions above platform UI (safe area ~14% of height).
     if position == "top":
         alignment = 8
-        margin_v = 180
+        margin_v = int(round(180 * vscale))
     elif position == "middle":
         alignment = 5
         margin_v = 0
     else:
         alignment = 2
-        margin_v = 280
+        margin_v = int(round(280 * vscale))
+    margin_h = int(round(50 * fscale))
 
     style_primary = highlight_bgr if karaoke_enabled else primary_bgr
     style_secondary = primary_bgr
 
-    # Calculate vertical coordinate for hook overlay (1920 px vertical canvas)
+    # Vertical coordinate of the hook overlay inside the output canvas
     hook_scale = max(0.5, min(2.5, float(hook_scale or 1.0)))
-    pos_v = max(100, min(1800, int(1920 * (1.0 - float(hook_position_y or 0.35)))))
-    l1_margin = pos_v + int(64 * hook_scale)
+    hs = hook_scale * fscale
+    pos_v = max(int(res_y * 0.05), min(int(res_y * 0.94), int(res_y * (1.0 - float(hook_position_y if hook_position_y is not None else 0.35)))))
+    l1_margin = pos_v + int(64 * hs)
     l2_margin = pos_v
-    l3_margin = max(40, pos_v - int(60 * hook_scale))
+    l3_margin = max(int(40 * vscale), pos_v - int(60 * hs))
+    hook_margin_h = int(round(40 * fscale))
+    wm_margin = int(round(48 * fscale))
 
     wm_align = 3
     if watermark_position == "bottom-left":
@@ -328,17 +344,17 @@ Title: Klipin AI Synchronized Subtitles with Hook Overlay
 ScriptType: v4.00+
 WrapStyle: 0
 ScaledBorderAndShadow: yes
-PlayResX: 1080
-PlayResY: 1920
+PlayResX: {res_x}
+PlayResY: {res_y}
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,{font_name},{font_size},{style_primary},{style_secondary},&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,3,2,{alignment},50,50,{margin_v},1
-Style: HookL1,{font_name},{int(40 * hook_scale)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H000A0A0A,-1,0,0,0,100,100,1,0,3,8,0,2,40,40,{l1_margin},1
-Style: HookL2,{font_name},{int(68 * hook_scale)},{hook_color_bgr},{hook_color_bgr},&H00000000,&H000A0A0A,-1,0,0,0,100,100,2,0,3,12,0,2,40,40,{l2_margin},1
-Style: HookL3,{font_name},{int(38 * hook_scale)},&H00E0E0E0,&H00E0E0E0,&H00000000,&H000A0A0A,-1,0,0,0,100,100,1,0,3,8,0,2,40,40,{l3_margin},1
-Style: HookDefault,{font_name},{int(48 * hook_scale)},&H00000000,&H00000000,&H00FFFFFF,{hook_color_bgr},-1,0,0,0,100,100,1,0,3,10,0,2,40,40,{pos_v},1
-Style: Watermark,{font_name},32,&H{alpha_hex}FFFFFF,&H{alpha_hex}FFFFFF,&H80000000,&H90000000,1,0,0,0,100,100,0,0,1,2,2,{wm_align},48,48,48,1
+Style: Default,{font_name},{font_size},{style_primary},{style_secondary},&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,{max(1, round(3 * fscale))},{max(1, round(2 * fscale))},{alignment},{margin_h},{margin_h},{margin_v},1
+Style: HookL1,{font_name},{int(40 * hs)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H000A0A0A,-1,0,0,0,100,100,1,0,3,{max(1, int(8 * fscale))},0,2,{hook_margin_h},{hook_margin_h},{l1_margin},1
+Style: HookL2,{font_name},{int(68 * hs)},{hook_color_bgr},{hook_color_bgr},&H00000000,&H000A0A0A,-1,0,0,0,100,100,2,0,3,{max(1, int(12 * fscale))},0,2,{hook_margin_h},{hook_margin_h},{l2_margin},1
+Style: HookL3,{font_name},{int(38 * hs)},&H00E0E0E0,&H00E0E0E0,&H00000000,&H000A0A0A,-1,0,0,0,100,100,1,0,3,{max(1, int(8 * fscale))},0,2,{hook_margin_h},{hook_margin_h},{l3_margin},1
+Style: HookDefault,{font_name},{int(48 * hs)},&H00000000,&H00000000,&H00FFFFFF,{hook_color_bgr},-1,0,0,0,100,100,1,0,3,{max(1, int(10 * fscale))},0,2,{hook_margin_h},{hook_margin_h},{pos_v},1
+Style: Watermark,{font_name},{max(8, int(32 * fscale))},&H{alpha_hex}FFFFFF,&H{alpha_hex}FFFFFF,&H80000000,&H90000000,1,0,0,0,100,100,0,0,1,2,2,{wm_align},{wm_margin},{wm_margin},{wm_margin},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -513,22 +529,35 @@ def render_reframe_clip(
 
     if aspect_ratio == "9:16":
         out_w, out_h = 1080, 1920
+    elif aspect_ratio == "4:5":
+        out_w, out_h = 1080, 1350
     elif aspect_ratio == "1:1":
         out_w, out_h = 1080, 1080
     else:
         out_w, out_h = 1920, 1080
 
-    if aspect_ratio == "9:16" and crop_mode == "blur_background":
+    if crop_mode == "blur_background":
         filter_str = (
             f"[0:v]scale={out_w}:{out_h}:force_original_aspect_ratio=increase,"
             f"crop={out_w}:{out_h},boxblur=24:6[bg];"
-            f"[0:v]scale={out_w}:-2:force_original_aspect_ratio=decrease[fg];"
+            f"[0:v]scale={out_w}:{out_h}:force_original_aspect_ratio=decrease[fg];"
             f"[bg][fg]overlay=(W-w)/2:(H-h)/2[vbase]"
         )
         last_v = "vbase"
-    elif aspect_ratio == "9:16" and crop_mode in ("center_crop", "smart_speaker_track"):
+    elif crop_mode in ("center_crop", "smart_speaker_track", "auto_speaker"):
         filter_str = (
-            f"[0:v]crop=ih*9/16:ih:(iw-ih*9/16)/2:0,scale={out_w}:{out_h}[vbase]"
+            f"[0:v]scale={out_w}:{out_h}:force_original_aspect_ratio=increase,"
+            f"crop={out_w}:{out_h}:(iw-{out_w})/2:(ih-{out_h})/2[vbase]"
+        )
+        last_v = "vbase"
+    elif crop_mode == "split_screen" and out_h > out_w:
+        top_h = (out_h // 4) * 2
+        bot_h = out_h - top_h
+        filter_str = (
+            f"[0:v]split=2[ssl][ssr];"
+            f"[ssl]crop=iw/2:ih:0:0,scale={out_w}:{top_h}:force_original_aspect_ratio=increase,crop={out_w}:{top_h}[sstop];"
+            f"[ssr]crop=iw/2:ih:iw/2:0,scale={out_w}:{bot_h}:force_original_aspect_ratio=increase,crop={out_w}:{bot_h}[ssbot];"
+            f"[sstop][ssbot]vstack=inputs=2[vbase]"
         )
         last_v = "vbase"
     else:

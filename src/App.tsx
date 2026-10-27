@@ -61,10 +61,29 @@ const DEFAULT_SETTINGS: AppSettings = {
   demoModeEnabled: false,
 };
 
+const ACTIVE_PROJECT_KEY = 'klipin.activeProjectId';
+
 export default function App() {
   const [currentRoute, setCurrentRoute] = useState<PageRoute>(routeFromHash);
   const [projects, setProjects] = useState<Project[]>([]);
-  const [activeProjectId, setActiveProjectId] = useState<string>('');
+  // Persisted so a refresh on #workspace reopens the same project instead of projects[0].
+  const [activeProjectId, setActiveProjectIdState] = useState<string>(() => {
+    try {
+      return localStorage.getItem(ACTIVE_PROJECT_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const setActiveProjectId = useCallback((next: string | ((prev: string) => string)) => {
+    setActiveProjectIdState((prev) => {
+      const id = typeof next === 'function' ? next(prev) : next;
+      try {
+        if (id) localStorage.setItem(ACTIVE_PROJECT_KEY, id);
+        else localStorage.removeItem(ACTIVE_PROJECT_KEY);
+      } catch {}
+      return id;
+    });
+  }, []);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [health, setHealth] = useState<BackendHealth | null>(null);
   const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
@@ -178,7 +197,11 @@ export default function App() {
         }
         return merged;
       });
-      setActiveProjectId((id) => id || serverProjects[0]?.id || '');
+      setActiveProjectId((id) =>
+        id && (serverProjects.some((p) => p.id === id) || DEMO_PROJECTS.some((p) => p.id === id))
+          ? id
+          : serverProjects[0]?.id || ''
+      );
     } catch (error) {
       // Graceful fallback for Vercel / standalone frontend mode:
       // If server is not reachable, load DEMO_PROJECTS so dashboard displays rich sample projects
@@ -379,6 +402,12 @@ export default function App() {
 
     const updated = await mutateProject(() => api.updateClip(projectId, clipId, updates));
     setProjects((prev) => prev.map((p) => (p.id === projectId ? updated : p)));
+  };
+
+  const handleProjectMutation = async (work: () => Promise<Project>) => {
+    const updated = await mutateProject(work);
+    setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    return updated;
   };
 
   const handleRerenderClip = async (projectId: string, clipId: string) => {
@@ -598,6 +627,7 @@ export default function App() {
                     onRerenderClip={handleRerenderClip}
                     onRenderAllClips={handleRenderAllClips}
                     onGenerateTitles={(text) => api.generateIndonesianTitles(text)}
+                    onProjectMutation={handleProjectMutation}
                     onNavigate={navigate}
                   />
                 ) : (

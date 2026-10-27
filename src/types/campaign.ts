@@ -63,6 +63,8 @@ export interface CampaignBrief {
   mentionPosition?: 'start' | 'end' | 'inline' | 'any';
   requiredHashtags: string[];
   suggestedHashtags: string[];
+  /** Hashtags the brief prohibits; stripped from generated captions and flagged by the checker. */
+  forbiddenHashtags?: string[];
   requiredCTA?: string;
   forbiddenCTA?: string[];
 

@@ -30,6 +30,7 @@ import {
   AiHookOption,
   CampaignBrief,
   ClipComplianceReport,
+  ComplianceCheckResult,
 } from '../types';
 
 export interface ProjectCreationOptions {
@@ -749,9 +750,11 @@ export class ApiClient {
     return data;
   }
 
-  async retryProjectJob(projectId: string): Promise<Project> {
+  async retryProjectJob(projectId: string, mode: 'resume' | 'full' = 'resume'): Promise<Project> {
     const res = await this.authFetch(`${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/retry`, {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -915,14 +918,19 @@ export class ApiClient {
     return data;
   }
 
-  async generateAiHooks(transcriptText: string, title?: string, clipperNotes?: string): Promise<{
+  async generateAiHooks(
+    transcriptText: string,
+    title?: string,
+    clipperNotes?: string,
+    scope?: { projectId: string; clipId: string }
+  ): Promise<{
     hooks: AiHookOption[];
     source: 'gemini' | 'rule-based';
   }> {
     const res = await this.authFetch(`${this.baseUrl}/api/ai/generate-hooks`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ transcriptText, title, clipperNotes }),
+      body: JSON.stringify({ transcriptText, title, clipperNotes, ...scope }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -1295,8 +1303,15 @@ export class ApiClient {
       transcriptText: string;
       customInstructions?: string;
       platform?: string;
+      projectId?: string;
+      clipId?: string;
     }
-  ): Promise<any> {
+  ): Promise<{
+    captions: any;
+    compliance: Record<CampaignCaptionPlatform, CaptionComplianceResult>;
+    campaignBriefId: string;
+    campaignBriefVersion: number;
+  }> {
     const res = await this.authFetch(
       `${this.baseUrl}/api/campaign-briefs/${encodeURIComponent(briefId)}/generate-caption`,
       {
@@ -1307,8 +1322,80 @@ export class ApiClient {
     );
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Gagal menghasilkan caption kampanye');
-    return data.captions;
+    return data;
   }
+
+  async checkCampaignCaption(
+    briefId: string,
+    payload: {
+      caption: string;
+      platform: CampaignCaptionPlatform;
+      projectId?: string;
+      clipId?: string;
+      startTime?: number;
+      endTime?: number;
+    },
+    signal?: AbortSignal
+  ): Promise<CaptionComplianceResult> {
+    const res = await this.authFetch(
+      `${this.baseUrl}/api/campaign-briefs/${encodeURIComponent(briefId)}/check-caption`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal,
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal memeriksa kepatuhan caption');
+    return data;
+  }
+
+  async saveCampaignCaption(
+    projectId: string,
+    clipId: string,
+    payload: { campaignBriefId: string; platform: CampaignCaptionPlatform; text: string }
+  ): Promise<{ project: Project; compliance: CaptionComplianceResult }> {
+    const res = await this.authFetch(
+      `${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/clips/${encodeURIComponent(clipId)}/campaign-caption`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal menyimpan caption');
+    return data;
+  }
+
+  async linkCampaignBrief(projectId: string, campaignBriefId: string | null): Promise<Project> {
+    const res = await this.authFetch(
+      `${this.baseUrl}/api/projects/${encodeURIComponent(projectId)}/campaign-brief`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ campaignBriefId }),
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal menautkan campaign brief');
+    return data;
+  }
+}
+
+export type CampaignCaptionPlatform = 'tiktok' | 'instagram' | 'youtube' | 'threads';
+
+export interface CaptionComplianceResult {
+  overallStatus: 'PASS' | 'NEEDS_REVIEW' | 'FAIL';
+  overallScore: number;
+  passedCount: number;
+  reviewCount: number;
+  failedCount: number;
+  checks: ComplianceCheckResult[];
+  campaignBriefId: string;
+  campaignBriefVersion: number;
+  platform: string;
 }
 
 export const api = new ApiClient();

@@ -127,6 +127,8 @@ class MomentCandidate(BaseModel):
     hook_3lines: Optional[Hook3Lines] = None
     hook_default: Optional[str] = None
     hook_config: Optional[HookConfig] = None
+    hook_candidates: Optional[List[Dict[str, Any]]] = None
+    crop_mode: Optional[str] = None
     selection_reason: Optional[str] = None
     campaign_compliance_score: Optional[float] = None
 
@@ -137,7 +139,7 @@ class AnalyzeMomentsRequest(BaseModel):
     transcript_segments: List[SubtitleSegment] = Field(
         ..., validation_alias=AliasChoices("transcript_segments", "transcriptSegments")
     )
-    target_aspect_ratio: Literal["9:16", "1:1", "16:9"] = Field(
+    target_aspect_ratio: Literal["9:16", "1:1", "16:9", "4:5", "original"] = Field(
         default="9:16",
         validation_alias=AliasChoices("target_aspect_ratio", "targetAspectRatio"),
     )
@@ -248,7 +250,7 @@ class JobCreateRequest(BaseModel):
     source_video_path: str = Field(..., validation_alias=AliasChoices("source_video_path", "sourceVideoPath"))
     title: Optional[str] = None
     split_mode: SplitModeType = Field(default="ai_highlight", validation_alias=AliasChoices("split_mode", "splitMode"))
-    target_aspect_ratio: Literal["9:16", "1:1", "16:9", "original"] = Field(
+    target_aspect_ratio: Literal["9:16", "1:1", "16:9", "4:5", "original"] = Field(
         default="9:16", validation_alias=AliasChoices("target_aspect_ratio", "targetAspectRatio")
     )
     target_duration: Literal["15-30", "30-60", "60-90"] = Field(

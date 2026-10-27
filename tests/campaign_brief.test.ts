@@ -385,8 +385,26 @@ Wajib mention @diskon_asli
 
   assert(report.checks.length >= 4, 'Minimal 4 checks harus dievaluasi');
   assert(report.passedCount > 0, 'Passed count harus > 0');
-  assert.equal(report.overallStatus, 'PASS', 'Semua aturan terpenuhi sehingga overall status PASS');
-  assert(report.overallScore >= 80, 'Skor kepatuhan harus tinggi (>= 80%)');
+  // Offline (no Gemini): don't-rules cannot be verified by keywords, so they must stay
+  // NEEDS_REVIEW instead of silently passing; nothing may FAIL for a compliant caption.
+  assert.equal(report.failedCount, 0, 'Caption patuh tidak boleh memiliki check FAIL');
+  assert.equal(report.overallStatus, 'NEEDS_REVIEW', "Aturan don'ts yang belum terverifikasi tidak boleh dianggap PASS");
+  assert(
+    report.checks
+      .filter((c) => c.status === 'NEEDS_REVIEW')
+      .every((c) => c.category === 'safety_dos_donts'),
+    "Hanya aturan don'ts yang boleh menunggu tinjauan"
+  );
+
+  const reportNoDonts = await evaluateClipCompliance({
+    brief: { ...parsedBrief, dontRules: [] },
+    clip: clipWithin,
+    transcriptText: 'Wajib menjelaskan manfaat serat oat untuk kesehatan pencernaan dan produk ini bebas gula tambahan.',
+    captionText: compliantCaption,
+    targetPlatform: 'instagram',
+  });
+  assert.equal(reportNoDonts.overallStatus, 'PASS', 'Semua aturan terverifikasi & terpenuhi sehingga overall status PASS');
+  assert(reportNoDonts.overallScore >= 80, 'Skor kepatuhan harus tinggi (>= 80%)');
 
   // Now create a violation (forbidden CTA)
   const forbiddenBrief: CampaignBrief = {

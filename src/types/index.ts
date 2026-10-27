@@ -4,7 +4,7 @@
 
 export * from './campaign';
 
-export type AspectRatio = '9:16' | '1:1' | '16:9' | 'original';
+export type AspectRatio = '9:16' | '1:1' | '16:9' | '4:5' | 'original';
 
 export type SplitMode = 'auto_split' | 'ai_highlight';
 
@@ -195,9 +195,18 @@ export interface HookConfig {
     line3?: string;
     default?: string;
   };
+  /** Stable ID of the AI hook option the user picked (never an array index). */
+  selectedHookId?: string;
 }
 
 export interface AiHookOption {
+  /** Stable content-derived ID, unique per clip. */
+  id: string;
+  clipId?: string;
+  startTime?: number;
+  endTime?: number;
+  sourceRef?: string;
+  transcript?: string;
   line1: string;
   line2: string;
   line3: string;
@@ -288,6 +297,47 @@ export interface BRollConfig {
   frequency?: 'low' | 'medium' | 'high';
 }
 
+export type ClipRenderStatus = 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled';
+
+/** Facts about the last render attempt, measured from the output file with ffprobe. */
+export interface ClipRenderInfo {
+  jobId: string;
+  status: ClipRenderStatus;
+  stage?: string;
+  attempts: number;
+  startedAt: string;
+  finishedAt?: string;
+  error?: string;
+  requestedAspectRatio: AspectRatio;
+  layout?: string;
+  expectedWidth?: number;
+  expectedHeight?: number;
+  width?: number;
+  height?: number;
+  durationSeconds?: number;
+  expectedDurationSeconds?: number;
+  hasAudio?: boolean;
+  videoCodec?: string;
+  audioCodec?: string;
+  fileSizeBytes?: number;
+  sourceStartTime: number;
+  sourceEndTime: number;
+  hookEnabled: boolean;
+  hookText?: { line1: string; line2: string; line3: string; default: string };
+  selectedHookId?: string;
+  campaignBriefId?: string;
+  subjectTracking?: 'opencv_haar' | 'rule_based_fallback' | 'not_applicable';
+}
+
+export interface ClipCampaignCaption {
+  campaignBriefId: string;
+  campaignBriefVersion: number;
+  platform: 'tiktok' | 'instagram' | 'youtube' | 'threads';
+  text: string;
+  generatedBy: 'gemini' | 'rule-based' | 'user-edited';
+  updatedAt: string;
+}
+
 export interface ClipCandidate {
   id: string;
   segmentIndex?: number;
@@ -302,6 +352,7 @@ export interface ClipCandidate {
   summaryId: string;
   keyQuote: string;
   aspectRatio: AspectRatio;
+  cropMode?: CropMode;
   preserveOriginalFormat?: boolean;
   burnSubtitles?: boolean;
   subtitleStyle: SubtitleStyle;
@@ -309,14 +360,17 @@ export interface ClipCandidate {
   hook3Lines?: Hook3Lines;
   hookDefault?: string;
   hookConfig?: HookConfig;
+  hookCandidates?: AiHookOption[];
   watermark?: WatermarkConfig;
   audioMix?: AudioMixConfig;
   brollConfig?: BRollConfig;
   renderedUrl?: string;
   downloadUrl?: string;
   isRendered: boolean;
-  segmentStatus?: 'pending' | 'rendering' | 'completed' | 'failed';
+  segmentStatus?: 'pending' | 'queued' | 'rendering' | 'completed' | 'failed';
   segmentError?: string;
+  renderInfo?: ClipRenderInfo;
+  campaignCaptions?: ClipCampaignCaption[];
   retryCount?: number;
   filesizeBytes?: number;
   campaignBriefId?: string;
@@ -362,6 +416,8 @@ export interface Project {
   retryCount?: number;
   transcriptCached?: boolean;
   rankingSource?: 'deterministic' | 'gemini';
+  /** Set once transcription + AI candidate analysis succeeded; retries then only re-render. */
+  analysisCompletedAt?: string;
   logs: string[];
   errorMessage?: string;
   createdAt: string;

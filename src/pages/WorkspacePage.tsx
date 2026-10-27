@@ -33,6 +33,7 @@ import {
   BRollConfig,
   ClipCandidate,
   CreativeAngle,
+  CropMode,
   HookConfig,
   HookStyleType,
   PageRoute,
@@ -65,7 +66,33 @@ interface WorkspacePageProps {
     titles: string[];
     source: 'gemini' | 'rule-based';
   }>;
+  /** Runs a server mutation that returns the updated project and stores it in app state. */
+  onProjectMutation: (work: () => Promise<Project>) => Promise<Project>;
   onNavigate: (route: PageRoute) => void;
+}
+
+const selectedClipStorageKey = (projectId: string) => `klipin.selectedClip.${projectId}`;
+
+/**
+ * The hook a clip renders with. Mirrors the server: clip.hookConfig, else (AI highlight only)
+ * project.hookConfig. With neither, the hook is OFF, which is also what the renderer does.
+ */
+function initialHookConfigFor(clip: ClipCandidate | undefined, project: Project): HookConfig {
+  const configured = clip?.hookConfig || (project.splitMode !== 'auto_split' ? project.hookConfig : undefined);
+  if (configured) return configured;
+  return {
+    enabled: false,
+    style: 'capcut_pill',
+    scale: 1.0,
+    primaryColorHex: '#A3E635',
+    positionOffsetY: 0.32,
+    customText: {
+      line1: clip?.hook3Lines?.line1 ?? '',
+      line2: clip?.hook3Lines?.line2 ?? clip?.titleId ?? '',
+      line3: clip?.hook3Lines?.line3 ?? '',
+      default: clip?.hookDefault ?? clip?.titleId ?? '',
+    },
+  };
 }
 
 export const WorkspacePage: React.FC<WorkspacePageProps> = ({
@@ -74,12 +101,31 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
   onRerenderClip,
   onRenderAllClips,
   onGenerateTitles,
+  onProjectMutation,
   onNavigate,
 }) => {
   const [isBatchRendering, setIsBatchRendering] = useState(false);
-  const [selectedClipId, setSelectedClipId] = useState<string>(
-    project.activeClipId || project.clips[0]?.id || ''
-  );
+  const [selectedClipId, setSelectedClipIdState] = useState<string>(() => {
+    try {
+      const stored = localStorage.getItem(selectedClipStorageKey(project.id));
+      if (stored && project.clips.some((c) => c.id === stored)) return stored;
+    } catch {}
+    return project.activeClipId || project.clips[0]?.id || '';
+  });
+  const setSelectedClipId = (id: string) => {
+    setSelectedClipIdState(id);
+    try {
+      localStorage.setItem(selectedClipStorageKey(project.id), id);
+    } catch {}
+  };
+  // Candidates were regenerated (IDs are content-derived): never keep pointing at a vanished clip.
+  useEffect(() => {
+    if (project.clips.length > 0 && !project.clips.some((c) => c.id === selectedClipId)) {
+      setSelectedClipId(
+        project.clips.some((c) => c.id === project.activeClipId) ? project.activeClipId! : project.clips[0].id
+      );
+    }
+  }, [project.clips, project.activeClipId, selectedClipId]);
   const [activeTab, setActiveTab] = useState<
     'moments' | 'trim' | 'subtitles' | 'audio_broll' | 'social_copy' | 'campaign_compliance' | 'transcript'
   >('moments');
@@ -116,27 +162,14 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
   const [startTimeInput, setStartTimeInput] = useState<number>(activeClip?.startTime || 0);
   const [endTimeInput, setEndTimeInput] = useState<number>(activeClip?.endTime || 30);
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>(activeClip?.aspectRatio || '9:16');
+  const [cropMode, setCropMode] = useState<CropMode>(activeClip?.cropMode || project.cropMode || 'blur_background');
   const [subtitleStyle, setSubtitleStyle] = useState<SubtitleStyle>(
     activeClip?.subtitleStyle || SUBTITLE_PRESETS.electric_lime
   );
   const [watermark, setWatermark] = useState<WatermarkConfig>(
     activeClip?.watermark || project.watermark || { enabled: false, text: '', position: 'bottom-right', opacity: 0.8 }
   );
-  const [hookConfig, setHookConfig] = useState<HookConfig>(
-    activeClip?.hookConfig || project.hookConfig || {
-      enabled: true,
-      style: 'capcut_pill',
-      scale: 1.0,
-      primaryColorHex: '#A3E635',
-      positionOffsetY: 0.32,
-      customText: {
-        line1: 'BONGKAR RAHASIA',
-        line2: 'POTENSI BESAR INI',
-        line3: 'wajib simak sampai habis!',
-        default: 'Ternyata Ini Alasan Sebenarnya',
-      },
-    }
-  );
+  const [hookConfig, setHookConfig] = useState<HookConfig>(() => initialHookConfigFor(activeClip, project));
   const [audioMix, setAudioMix] = useState<AudioMixConfig>(
     activeClip?.audioMix || project.audioMix || { bgMusic: 'none', bgMusicVolume: 0.25, audioDucking: true, soundFx: false }
   );
@@ -156,9 +189,18 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
   const [suggestedTitles, setSuggestedTitles] = useState<string[]>([]);
   const [titleSource, setTitleSource] = useState<string | null>(null);
   const [isGeneratingTitles, setIsGeneratingTitles] = useState(false);
-  const [aiHookSuggestions, setAiHookSuggestions] = useState<AiHookOption[]>([]);
+  // Suggestions belong to the clip they were generated for; switching clips discards them.
+  const [aiHookSuggestions, setAiHookSuggestions] = useState<{ clipId: string; hooks: AiHookOption[] } | null>(null);
+  const visibleHookSuggestions =
+    (aiHookSuggestions && aiHookSuggestions.clipId === activeClip?.id ? aiHookSuggestions.hooks : null) ||
+    activeClip?.hookCandidates ||
+    [];
   const [hookSource, setHookSource] = useState<string | null>(null);
   const [isGeneratingHooks, setIsGeneratingHooks] = useState<boolean>(false);
+  const [customCaptions, setCustomCaptions] = useState<Record<string, string>>({});
+  const [captionCompliance, setCaptionCompliance] = useState<Record<string, any>>({});
+  const [isCheckingCaption, setIsCheckingCaption] = useState(false);
+  const [isSavingCaption, setIsSavingCaption] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isRerendering, setIsRerendering] = useState(false);
   const [statusToast, setStatusToast] = useState<string | null>(null);
@@ -204,27 +246,22 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
       setStartTimeInput(activeClip.startTime);
       setEndTimeInput(activeClip.endTime);
       setAspectRatio(activeClip.aspectRatio);
+      setCropMode(activeClip.cropMode || project.cropMode || 'blur_background');
       setSubtitleStyle(activeClip.subtitleStyle);
       setWatermark(activeClip.watermark || project.watermark || { enabled: false, text: '', position: 'bottom-right', opacity: 0.8 });
-      setHookConfig(
-        activeClip.hookConfig || project.hookConfig || {
-          enabled: true,
-          style: 'capcut_pill',
-          scale: 1.0,
-          primaryColorHex: '#A3E635',
-          positionOffsetY: 0.32,
-          customText: {
-            line1: 'BONGKAR RAHASIA',
-            line2: 'POTENSI BESAR INI',
-            line3: 'wajib simak sampai habis!',
-            default: 'Ternyata Ini Alasan Sebenarnya',
-          },
-        }
-      );
+      setHookConfig(initialHookConfigFor(activeClip, project));
+      setAiHookSuggestions(null);
       setAudioMix(activeClip.audioMix || project.audioMix || { bgMusic: 'none', bgMusicVolume: 0.25, audioDucking: true, soundFx: false });
       setBrollConfig(activeClip.brollConfig || project.brollConfig || { enabled: false, frequency: 'medium' });
       setCurrentTime(activeClip.startTime);
       setBoundaryError(null);
+      if (Array.isArray(activeClip.campaignCaptions)) {
+        const caps: Record<string, string> = {};
+        for (const c of activeClip.campaignCaptions) {
+          caps[c.platform] = c.text;
+        }
+        setCustomCaptions(caps);
+      }
     }
   }, [selectedClipId, activeClip?.id]);
 
@@ -237,9 +274,10 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
     Math.abs(startTimeInput - activeClip.startTime) > 0.05 ||
     Math.abs(endTimeInput - activeClip.endTime) > 0.05 ||
     aspectRatio !== activeClip.aspectRatio ||
+    cropMode !== (activeClip.cropMode || project.cropMode || 'blur_background') ||
     JSON.stringify(subtitleStyle) !== JSON.stringify(activeClip.subtitleStyle) ||
     JSON.stringify(watermark) !== JSON.stringify(activeClip.watermark || project.watermark || { enabled: false, text: '', position: 'bottom-right', opacity: 0.8 }) ||
-    JSON.stringify(hookConfig) !== JSON.stringify(activeClip.hookConfig || project.hookConfig || { enabled: true, style: 'capcut_pill', scale: 1.0, primaryColorHex: '#A3E635', positionOffsetY: 0.32, customText: { line1: 'BONGKAR RAHASIA', line2: 'POTENSI BESAR INI', line3: 'wajib simak sampai habis!', default: 'Ternyata Ini Alasan Sebenarnya' } }) ||
+    JSON.stringify(hookConfig) !== JSON.stringify(initialHookConfigFor(activeClip, project)) ||
     JSON.stringify(audioMix) !== JSON.stringify(activeClip.audioMix || project.audioMix || { bgMusic: 'none', bgMusicVolume: 0.25, audioDucking: true, soundFx: false }) ||
     JSON.stringify(brollConfig) !== JSON.stringify(activeClip.brollConfig || project.brollConfig || { enabled: false, frequency: 'medium' })
   ));
@@ -299,9 +337,11 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         endTime: Number(endTimeInput.toFixed(2)),
         duration: Number(Math.max(1, endTimeInput - startTimeInput).toFixed(2)),
         aspectRatio,
+        cropMode,
         subtitleStyle,
         watermark,
         hookConfig,
+        hookCandidates: activeClip.hookCandidates || (aiHookSuggestions?.clipId === activeClip.id ? aiHookSuggestions.hooks : undefined),
         audioMix,
         brollConfig,
         transcript: localTranscript,
@@ -333,9 +373,11 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         endTime: Number(endTimeInput.toFixed(2)),
         duration: Number(Math.max(1, endTimeInput - startTimeInput).toFixed(2)),
         aspectRatio,
+        cropMode,
         subtitleStyle,
         watermark,
         hookConfig,
+        hookCandidates: activeClip.hookCandidates || (aiHookSuggestions?.clipId === activeClip.id ? aiHookSuggestions.hooks : undefined),
         audioMix,
         brollConfig,
         transcript: localTranscript,
@@ -393,13 +435,15 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         activeClip?.summaryId ||
         activeClip?.keyQuote ||
         titleInput;
+      const requestedFor = activeClip.id;
       const res = await api.generateAiHooks(
         text,
         titleInput || activeClip?.titleId,
-        project.clipperNotes
+        project.clipperNotes,
+        project.isDemo ? undefined : { projectId: project.id, clipId: requestedFor }
       );
       if (res?.hooks && res.hooks.length > 0) {
-        setAiHookSuggestions(res.hooks);
+        setAiHookSuggestions({ clipId: requestedFor, hooks: res.hooks });
         setHookSource(res.source === 'gemini' ? 'Gemini AI' : 'Analisis Kalimat Transkrip');
       }
     } catch (err: any) {
@@ -413,6 +457,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
     setHookConfig((prev) => ({
       ...prev,
       enabled: true,
+      selectedHookId: hookOpt.id,
       customText: {
         ...prev.customText,
         line1: hookOpt.line1,
@@ -421,6 +466,9 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         default: hookOpt.default,
       },
     }));
+    if (typeof hookOpt.startTime === 'number' && Number.isFinite(hookOpt.startTime)) {
+      setCurrentTime(hookOpt.startTime);
+    }
   };
 
   const handleGenerateCreativeCopy = async (targetAngle?: CreativeAngle) => {
@@ -513,13 +561,74 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
         clipTitle: titleInput || activeClip.titleId,
         transcriptText: text,
         platform: campaignCaptionPlatform,
+        ...(project.isDemo ? {} : { projectId: project.id, clipId: activeClip.id }),
       });
-      setCampaignCaptions(res);
+      setCampaignCaptions({ ...res.captions, compliance: res.compliance });
+      if (res.captions) {
+        setCustomCaptions({
+          tiktok: res.captions.tiktok?.fullCaption || '',
+          instagram: res.captions.instagram?.fullCaption || '',
+          youtube: res.captions.youtube?.fullCaption || '',
+          threads: res.captions.threads?.fullCaption || '',
+        });
+      }
+      if (res.compliance) {
+        setCaptionCompliance(res.compliance);
+      }
       showToast('Caption kampanye patuh brief berhasil dibuat!');
     } catch (err: any) {
       showToast(`Gagal membuat caption: ${err.message || 'Kesalahan'}`);
     } finally {
       setIsGeneratingCampaignCaption(false);
+    }
+  };
+
+  const handleCheckCaption = async () => {
+    if (!activeBrief) return;
+    setIsCheckingCaption(true);
+    try {
+      const currentText =
+        customCaptions[campaignCaptionPlatform] ||
+        campaignCaptions?.[campaignCaptionPlatform]?.fullCaption ||
+        '';
+      const res = await api.checkCampaignCaption(activeBrief.id, {
+        caption: currentText,
+        platform: campaignCaptionPlatform,
+        projectId: project.id,
+        clipId: activeClip.id,
+        startTime: startTimeInput,
+        endTime: endTimeInput,
+      });
+      setCaptionCompliance((prev) => ({ ...prev, [campaignCaptionPlatform]: res }));
+      showToast(
+        `Audit caption: Status ${res.overallStatus} (${res.passedCount}/${res.passedCount + res.failedCount} aturan patuh)`
+      );
+    } catch (err: any) {
+      showToast(`Gagal memeriksa caption: ${err.message || 'Kesalahan'}`);
+    } finally {
+      setIsCheckingCaption(false);
+    }
+  };
+
+  const handleSaveEditedCaption = async () => {
+    if (!activeBrief) return;
+    setIsSavingCaption(true);
+    try {
+      const currentText =
+        customCaptions[campaignCaptionPlatform] ||
+        campaignCaptions?.[campaignCaptionPlatform]?.fullCaption ||
+        '';
+      const res = await api.saveCampaignCaption(project.id, activeClip.id, {
+        campaignBriefId: activeBrief.id,
+        platform: campaignCaptionPlatform,
+        text: currentText,
+      });
+      setCaptionCompliance((prev) => ({ ...prev, [campaignCaptionPlatform]: res.compliance }));
+      showToast(`Caption ${campaignCaptionPlatform} berhasil disimpan ke proyek.`);
+    } catch (err: any) {
+      showToast(`Gagal menyimpan caption: ${err.message || 'Kesalahan'}`);
+    } finally {
+      setIsSavingCaption(false);
     }
   };
 
@@ -642,23 +751,52 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Column: Vertical Video Preview & Aspect Ratio Selector */}
         <div className="lg:col-span-5 bg-neutral-900/40 border border-neutral-800/80 rounded-2xl p-6 sm:p-7 flex flex-col items-center space-y-5 shadow-sm backdrop-blur-sm">
-          <div className="w-full flex items-center justify-between border-b border-neutral-800/80 pb-4">
-            <span className="text-xs font-semibold text-neutral-200 tracking-wide">Pratinjau Video</span>
-            <div className="flex items-center gap-1.5 bg-neutral-950 p-1.5 rounded-xl border border-neutral-800">
-              {(['9:16', '1:1', '16:9'] as AspectRatio[]).map((ratio) => (
-                <button
-                  key={ratio}
-                  type="button"
-                  onClick={() => setAspectRatio(ratio)}
-                  className={`px-3 py-1.5 text-xs font-mono rounded-lg transition-all cursor-pointer ${
-                    aspectRatio === ratio
-                      ? 'bg-lime-400 text-neutral-950 font-bold shadow-sm'
-                      : 'text-neutral-400 hover:text-white'
-                  }`}
-                >
-                  {ratio}
-                </button>
-              ))}
+          <div className="w-full flex flex-col gap-2.5 border-b border-neutral-800/80 pb-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-neutral-200 tracking-wide">Rasio Aspek</span>
+              <div className="flex items-center gap-1.5 bg-neutral-950 p-1 rounded-xl border border-neutral-800">
+                {(['9:16', '4:5', '1:1', '16:9'] as AspectRatio[]).map((ratio) => (
+                  <button
+                    key={ratio}
+                    type="button"
+                    onClick={() => setAspectRatio(ratio)}
+                    className={`px-2.5 py-1 text-xs font-mono rounded-lg transition-all cursor-pointer ${
+                      aspectRatio === ratio
+                        ? 'bg-lime-400 text-neutral-950 font-bold shadow-sm'
+                        : 'text-neutral-400 hover:text-white'
+                    }`}
+                  >
+                    {ratio}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-neutral-200 tracking-wide">Layout Video</span>
+              <div className="flex items-center gap-1 bg-neutral-950 p-1 rounded-xl border border-neutral-800 overflow-x-auto no-scrollbar">
+                {[
+                  { id: 'blur_background', label: 'Blur Latar' },
+                  { id: 'center_crop', label: 'Crop Tengah' },
+                  { id: 'fit_bars', label: 'Fit Bar' },
+                  { id: 'smart_speaker_track', label: 'Smart Track' },
+                  { id: 'split_screen', label: 'Split Screen', disabled: aspectRatio === '16:9' || aspectRatio === '1:1' },
+                ].map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    disabled={m.disabled}
+                    onClick={() => setCropMode(m.id as CropMode)}
+                    className={`px-2 py-1 text-[11px] font-medium rounded-lg transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+                      cropMode === m.id
+                        ? 'bg-neutral-800 text-lime-400 border border-neutral-700 shadow-xs'
+                        : 'text-neutral-400 hover:text-white'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -673,6 +811,8 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
             subtitleStyle={subtitleStyle}
             watermark={watermark}
             hookConfig={hookConfig}
+            hookFallback={{ hook3Lines: activeClip.hook3Lines, hookDefault: activeClip.hookDefault }}
+            cropMode={cropMode}
             transcript={localTranscript}
             clipTitle={titleInput}
             currentTime={currentTime}
@@ -1075,7 +1215,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                             </button>
                           </div>
 
-                          {aiHookSuggestions.length > 0 && (
+                          {visibleHookSuggestions.length > 0 && (
                             <div className="bg-neutral-950/90 border border-neutral-800 rounded-xl p-3 space-y-2.5">
                               <div className="flex items-center justify-between">
                                 <span className="text-[11px] font-mono text-neutral-400">
@@ -1084,15 +1224,13 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                                 <span className="text-[10px] text-lime-400 font-mono">1-Klik Terapkan</span>
                               </div>
                               <div className="space-y-2">
-                                {aiHookSuggestions.map((h, idx) => {
-                                  const isApplied =
-                                    hookConfig.customText?.line1 === h.line1 &&
-                                    hookConfig.customText?.line2 === h.line2 &&
-                                    hookConfig.customText?.line3 === h.line3;
+                                {visibleHookSuggestions.map((h) => {
+                                  const isApplied = Boolean(h.id) && hookConfig.selectedHookId === h.id;
                                   return (
                                     <button
-                                      key={idx}
+                                      key={h.id}
                                       type="button"
+                                      aria-pressed={isApplied}
                                       onClick={() => handleApplyAiHook(h)}
                                       className={`w-full text-left p-2.5 rounded-lg border transition-all cursor-pointer ${
                                         isApplied
@@ -1137,6 +1275,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                                 onChange={(e) =>
                                   setHookConfig({
                                     ...hookConfig,
+                                    selectedHookId: undefined,
                                     customText: {
                                       ...hookConfig.customText,
                                       line1: e.target.value,
@@ -1157,6 +1296,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                                 onChange={(e) =>
                                   setHookConfig({
                                     ...hookConfig,
+                                    selectedHookId: undefined,
                                     customText: {
                                       ...hookConfig.customText,
                                       line2: e.target.value,
@@ -1177,6 +1317,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                                 onChange={(e) =>
                                   setHookConfig({
                                     ...hookConfig,
+                                    selectedHookId: undefined,
                                     customText: {
                                       ...hookConfig.customText,
                                       line3: e.target.value,
@@ -1212,18 +1353,23 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                             </button>
                           </div>
 
-                          {aiHookSuggestions.length > 0 && (
+                          {visibleHookSuggestions.length > 0 && (
                             <div className="bg-neutral-950/90 border border-neutral-800 rounded-xl p-3 space-y-2">
                               <span className="text-[11px] font-mono text-neutral-400 block">
                                 Pilihan Formula Hook Viral ({hookSource}) — Klik untuk terapkan:
                               </span>
                               <div className="space-y-1.5">
-                                {aiHookSuggestions.map((h, idx) => (
+                                {visibleHookSuggestions.map((h) => (
                                   <button
-                                    key={idx}
+                                    key={h.id}
                                     type="button"
+                                    aria-pressed={hookConfig.selectedHookId === h.id}
                                     onClick={() => handleApplyAiHook(h)}
-                                    className="w-full text-left p-2 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-xs text-neutral-200 transition-colors border border-neutral-800 cursor-pointer"
+                                    className={`w-full text-left p-2 rounded-lg text-xs text-neutral-200 transition-colors border cursor-pointer ${
+                                      hookConfig.selectedHookId === h.id
+                                        ? 'bg-lime-400/10 border-lime-400/60'
+                                        : 'bg-neutral-900 hover:bg-neutral-800 border-neutral-800'
+                                    }`}
                                   >
                                     <span className="text-[10px] text-lime-400 font-mono block mb-0.5">
                                       {h.angle}
@@ -1241,6 +1387,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                             onChange={(e) =>
                               setHookConfig({
                                 ...hookConfig,
+                                selectedHookId: undefined,
                                 customText: {
                                   ...hookConfig.customText,
                                   default: e.target.value,
@@ -2116,7 +2263,13 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                         const bId = e.target.value;
                         const found = availableBriefs.find((b) => b.id === bId) || null;
                         setActiveBrief(found);
-                        if (found) handleEvaluateCompliance(found);
+                        setCampaignCaptions(null);
+                        if (!project.isDemo) {
+                          // Persist the link so it survives refresh and drives later AI runs.
+                          onProjectMutation(() => api.linkCampaignBrief(project.id, found ? found.id : null)).catch(
+                            (err) => showToast(`Gagal menautkan brief: ${err?.message || 'Kesalahan'}`)
+                          );
+                        }
                       }}
                       className="flex-1 bg-neutral-900 border border-neutral-800 text-xs text-slate-200 px-3 py-1.5 rounded-lg focus:outline-none focus:border-lime-400/50"
                     >
@@ -2150,7 +2303,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                 ) : (
                   <>
                     {/* Compliance Overview Cards */}
-                    {activeClip.complianceReport ? (
+                    {activeClip.complianceReport && activeClip.complianceReport.campaignBriefId === activeBrief.id ? (
                       <div className="space-y-4">
                         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                           <div className="p-3.5 bg-neutral-950 border border-neutral-800 rounded-xl">
@@ -2340,61 +2493,142 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                         ))}
                       </div>
 
-                      {/* Caption Preview Box */}
-                      {campaignCaptions && (
-                        <div className="space-y-2">
+                      {/* Caption Editor & Compliance Box */}
+                      {(campaignCaptions || customCaptions[campaignCaptionPlatform]) && (
+                        <div className="space-y-3">
                           {(() => {
-                            const currentCap = campaignCaptions[campaignCaptionPlatform];
-                            if (!currentCap) return null;
+                            const currentText =
+                              customCaptions[campaignCaptionPlatform] ??
+                              campaignCaptions?.[campaignCaptionPlatform]?.fullCaption ??
+                              '';
+                            const currentComp = captionCompliance[campaignCaptionPlatform];
                             return (
                               <div className="p-3.5 bg-neutral-950 border border-neutral-800 rounded-xl space-y-3">
                                 <div className="flex items-center justify-between text-[11px] text-neutral-400">
                                   <span className="font-semibold text-lime-400 capitalize">
-                                    Format: {campaignCaptionPlatform} ({currentCap.characterCount} Karakter)
+                                    Editor Caption {campaignCaptionPlatform} ({currentText.length} Karakter)
                                   </span>
-                                  <span className="text-neutral-500 font-mono">
-                                    Sumber: {campaignCaptions.generatedBy === 'gemini' ? 'Gemini AI' : 'Rule-Based Fallback'}
-                                  </span>
+                                  {currentComp && (
+                                    <span
+                                      className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
+                                        currentComp.overallStatus === 'PASS'
+                                          ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+                                          : 'bg-rose-500/20 text-rose-400 border border-rose-500/40'
+                                      }`}
+                                    >
+                                      {currentComp.overallStatus === 'PASS' ? '✓ 100% Patuh Brief' : '✕ Melanggar Aturan Brief'}
+                                    </span>
+                                  )}
                                 </div>
 
                                 <textarea
                                   rows={5}
-                                  readOnly
-                                  value={currentCap.fullCaption}
-                                  className="w-full bg-neutral-900 border border-neutral-800/80 rounded-lg p-2.5 text-xs text-neutral-200 font-sans leading-relaxed resize-none focus:outline-none"
+                                  value={currentText}
+                                  onChange={(e) =>
+                                    setCustomCaptions((prev) => ({
+                                      ...prev,
+                                      [campaignCaptionPlatform]: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="Tulis atau edit caption kampanye di sini..."
+                                  className="w-full bg-neutral-900 border border-neutral-800 rounded-lg p-2.5 text-xs text-neutral-200 font-sans leading-relaxed focus:outline-none focus:border-lime-400/80 resize-y"
                                 />
 
-                                <div className="flex items-center justify-between pt-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      navigator.clipboard.writeText(currentCap.fullCaption);
-                                      setCopiedCampaignCaption(true);
-                                      setTimeout(() => setCopiedCampaignCaption(false), 2000);
-                                    }}
-                                    className="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-neutral-200 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
-                                  >
-                                    {copiedCampaignCaption ? (
-                                      <>
-                                        <CheckCheck className="w-3.5 h-3.5 text-lime-400" />
-                                        <span>Tersalin!</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Copy className="w-3.5 h-3.5 text-neutral-400" />
-                                        <span>Salin Caption</span>
-                                      </>
+                                {currentComp && Array.isArray(currentComp.checks) && currentComp.checks.length > 0 && (
+                                  <div className="space-y-1.5 pt-1">
+                                    <span className="text-[10px] font-mono text-neutral-500 uppercase block">
+                                      Hasil Validasi Aturan Wajib:
+                                    </span>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                      {currentComp.checks.map((ck: any, idx: number) => (
+                                        <div
+                                          key={idx}
+                                          className={`text-[11px] px-2.5 py-1.5 rounded-lg border flex items-center justify-between ${
+                                            ck.status === 'PASS'
+                                              ? 'bg-emerald-950/30 border-emerald-800/40 text-emerald-300'
+                                              : 'bg-rose-950/30 border-rose-800/40 text-rose-300'
+                                          }`}
+                                        >
+                                          <span className="font-medium truncate mr-2">{ck.ruleName}</span>
+                                          <span className="text-[10px] font-mono shrink-0">
+                                            {ck.status === 'PASS' ? '✓ Lulus' : '✕ Kurang'}
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                    {currentComp.problems && currentComp.problems.length > 0 && (
+                                      <div className="mt-1 text-[11px] text-rose-400 bg-rose-950/40 border border-rose-900/50 p-2 rounded-lg space-y-0.5">
+                                        {currentComp.problems.map((p: string, i: number) => (
+                                          <div key={i}>• {p}</div>
+                                        ))}
+                                      </div>
                                     )}
-                                  </button>
+                                  </div>
+                                )}
 
-                                  <button
-                                    type="button"
-                                    onClick={() => onNavigate('publishing')}
-                                    className="px-3 py-1.5 bg-lime-400/15 hover:bg-lime-400/25 text-lime-400 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
-                                  >
-                                    <Share2 className="w-3.5 h-3.5" />
-                                    <span>Jadwalkan di Publishing Studio</span>
-                                  </button>
+                                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-neutral-900">
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={handleCheckCaption}
+                                      disabled={isCheckingCaption}
+                                      className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-200 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
+                                    >
+                                      {isCheckingCaption ? (
+                                        <RefreshCw className="w-3.5 h-3.5 animate-spin text-lime-400" />
+                                      ) : (
+                                        <ShieldCheck className="w-3.5 h-3.5 text-lime-400" />
+                                      )}
+                                      <span>Audit Kepatuhan Teks</span>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={handleSaveEditedCaption}
+                                      disabled={isSavingCaption}
+                                      className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-200 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
+                                    >
+                                      {isSavingCaption ? (
+                                        <RefreshCw className="w-3.5 h-3.5 animate-spin text-lime-400" />
+                                      ) : (
+                                        <Check className="w-3.5 h-3.5 text-lime-400" />
+                                      )}
+                                      <span>Simpan Caption</span>
+                                    </button>
+                                  </div>
+
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        navigator.clipboard.writeText(currentText);
+                                        setCopiedCampaignCaption(true);
+                                        setTimeout(() => setCopiedCampaignCaption(false), 2000);
+                                      }}
+                                      className="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-neutral-200 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
+                                    >
+                                      {copiedCampaignCaption ? (
+                                        <>
+                                          <CheckCheck className="w-3.5 h-3.5 text-lime-400" />
+                                          <span>Tersalin!</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Copy className="w-3.5 h-3.5 text-neutral-400" />
+                                          <span>Salin Teks</span>
+                                        </>
+                                      )}
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => onNavigate('publishing')}
+                                      className="px-3 py-1.5 bg-lime-400/15 hover:bg-lime-400/25 text-lime-400 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
+                                    >
+                                      <Share2 className="w-3.5 h-3.5" />
+                                      <span>Jadwalkan di Publishing Studio</span>
+                                    </button>
+                                  </div>
                                 </div>
                               </div>
                             );

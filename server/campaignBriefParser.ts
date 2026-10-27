@@ -126,24 +126,31 @@ export function parseBriefDeterministic(
     targetPlatforms.push('tiktok', 'instagram', 'youtube');
   }
 
-  // 5. Mentions
-  const mentionsFound = Array.from(new Set(text.match(/@[a-zA-Z0-9._]{2,30}/g) || []));
+  // 5. Mentions (accounts on prohibition lines, e.g. "Jangan mention @kompetitor", are never required)
+  const PROHIBITION_RE = /\b(dilarang|terlarang|larangan|jangan|forbidden|banned|tidak boleh)\b/i;
   const requiredMentions: string[] = [];
-  for (const m of mentionsFound) {
-    // Check if context says required / wajib tag
-    requiredMentions.push(m);
+  for (const line of lines) {
+    if (PROHIBITION_RE.test(line)) continue;
+    for (const m of line.match(/@[a-zA-Z0-9._]{2,30}/g) || []) {
+      if (!requiredMentions.includes(m)) requiredMentions.push(m);
+    }
   }
 
   // 6. Hashtags (Required vs Suggested)
   const requiredHashtags: string[] = [];
   const suggestedHashtags: string[] = [];
+  const forbiddenHashtags: string[] = [];
 
   for (const line of lines) {
     const lineTags = Array.from(new Set(line.match(/#[a-zA-Z0-9_]{2,35}/g) || []));
     if (lineTags.length === 0) continue;
 
     const lineLower = line.toLowerCase();
-    if (lineLower.includes('saran') || lineLower.includes('suggested') || lineLower.includes('opsional')) {
+    if (PROHIBITION_RE.test(line)) {
+      for (const t of lineTags) {
+        if (!forbiddenHashtags.includes(t)) forbiddenHashtags.push(t);
+      }
+    } else if (lineLower.includes('saran') || lineLower.includes('suggested') || lineLower.includes('opsional')) {
       for (const t of lineTags) {
         if (!suggestedHashtags.includes(t)) suggestedHashtags.push(t);
       }
@@ -337,6 +344,7 @@ export function parseBriefDeterministic(
     mentionPosition: 'any',
     requiredHashtags,
     suggestedHashtags,
+    forbiddenHashtags,
     requiredCTA: requiredCTA || undefined,
     doRules,
     dontRules,
@@ -440,6 +448,7 @@ STRUKTUR TARGET YANG DIHARAPKAN (JSON):
 - mentionPosition: Posisi mention yang disyaratkan: "start" | "end" | "inline" | "any".
 - requiredHashtags: Tagar yang secara eksplisit dinyatakan WAJIB (contoh: ["#BrandSeru"]).
 - suggestedHashtags: Tagar tambahan / rekomendasi (contoh: ["#fyp", "#viral"]).
+- forbiddenHashtags: Tagar yang DILARANG dipakai (contoh: ["#judi"]). Jangan pernah memasukkan tagar terlarang ke daftar lain.
 - requiredCTA: Kalimat Call To Action wajib (contoh: "Klik link di bio").
 - forbiddenCTA: Daftar ajakan aksi yang dilarang (contoh: ["dilarang menyuruh follow"]).
 - doRules: Aturan hal-hal yang dianjurkan (array of { id, rule, importance: "required"|"optional" }).
@@ -515,6 +524,7 @@ ${cleanText}
         mentionPosition: parsed.mentionPosition || 'any',
         requiredHashtags: Array.isArray(parsed.requiredHashtags) ? parsed.requiredHashtags : [],
         suggestedHashtags: Array.isArray(parsed.suggestedHashtags) ? parsed.suggestedHashtags : [],
+        forbiddenHashtags: Array.isArray(parsed.forbiddenHashtags) ? parsed.forbiddenHashtags : [],
         requiredCTA: parsed.requiredCTA ? String(parsed.requiredCTA).trim() : undefined,
         forbiddenCTA: Array.isArray(parsed.forbiddenCTA) ? parsed.forbiddenCTA : undefined,
         doRules: Array.isArray(parsed.doRules) ? parsed.doRules : [],
