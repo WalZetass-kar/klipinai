@@ -24,6 +24,9 @@ interface DetailVideoViewProps {
   onTitleChange: (newTitle: string) => void;
   clipperNotes?: string;
   onClipperNotesChange?: (notes: string) => void;
+  campaignBriefId?: string;
+  onCampaignBriefIdChange?: (id: string) => void;
+  availableBriefs?: import('../types').CampaignBrief[];
   hookConfig: HookConfig;
   onHookConfigChange: (newConfig: HookConfig) => void;
   cropMode: CropMode;
@@ -80,6 +83,9 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
   onTitleChange,
   clipperNotes = '',
   onClipperNotesChange,
+  campaignBriefId = '',
+  onCampaignBriefIdChange,
+  availableBriefs = [],
   hookConfig,
   onHookConfigChange,
   cropMode,
@@ -379,6 +385,30 @@ export const DetailVideoView: React.FC<DetailVideoViewProps> = ({
               className="bg-[#0E1013] border border-neutral-700/70 focus:border-orange-500 rounded-lg px-3 py-2 text-sm text-white placeholder-neutral-500 outline-none transition-colors"
             />
             <span className="text-[11px] text-neutral-500 truncate">Berkas: {filename}</span>
+          </div>
+
+          {/* Campaign Brief Selector */}
+          <div className="bg-[#14161A] border border-neutral-800/80 rounded-xl p-4 flex flex-col gap-2 shadow-sm">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-neutral-300 uppercase tracking-wider flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-lime-400" />
+                <span>Campaign Creator Brief (Opsional)</span>
+              </label>
+              <span className="text-[10px] font-mono text-lime-400/90">Compliance</span>
+            </div>
+            <select
+              disabled={isSubmitting}
+              value={campaignBriefId}
+              onChange={(e) => onCampaignBriefIdChange?.(e.target.value)}
+              className="bg-[#0E1013] border border-neutral-700/70 focus:border-lime-400 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none"
+            >
+              <option value="">-- Tanpa Campaign Brief (Mode Reguler) --</option>
+              {availableBriefs.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.campaignName} {b.brandName ? `(${b.brandName})` : ''} - {b.requiredNarratives?.length || 0} narasi
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Materi & Brief Clipper untuk AI */}

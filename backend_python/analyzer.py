@@ -304,6 +304,7 @@ def rank_candidates_with_gemini(
     api_key: Optional[str] = None,
     http_post_fn: Optional[Callable[[str, bytes, Dict[str, str]], bytes]] = None,
     clipper_notes: Optional[str] = None,
+    campaign_brief: Optional[Dict[str, Any]] = None,
 ) -> List[MomentCandidate]:
     """
     Optionally uses server-side Gemini API (`gemini-3.8-flash`) to refine candidate
@@ -330,6 +331,18 @@ def rank_candidates_with_gemini(
             f"\nPanduan Materi / Brief Khusus dari Clipper:\n\"{clipper_notes.strip()}\"\n"
             "Wajib prioritaskan momen yang selaras dengan panduan materi di atas dan sesuaikan title_id/summary_id agar sesuai fokus materi.\n"
         )
+    if campaign_brief and isinstance(campaign_brief, dict):
+        b_name = campaign_brief.get("campaignName") or campaign_brief.get("campaign_name") or ""
+        req_narr = campaign_brief.get("requiredNarratives") or campaign_brief.get("required_narratives") or []
+        narr_texts = [n.get("rule", "") if isinstance(n, dict) else str(n) for n in req_narr if n]
+        proh = campaign_brief.get("prohibitedTopics") or campaign_brief.get("prohibited_topics") or []
+        proh_texts = [str(p) for p in proh if p]
+        clipper_guidance += f"\nPANDUAN CAMPAIGN BRIEF: '{b_name}'\n"
+        if narr_texts:
+            clipper_guidance += "Narasi Wajib Campaign yang harus dibahas:\n" + "\n".join(f"- {t}" for t in narr_texts) + "\n"
+        if proh_texts:
+            clipper_guidance += "Topik Terlarang (DILARANG):\n" + "\n".join(f"- {t}" for t in proh_texts) + "\n"
+        clipper_guidance += "Wajib beri skor tinggi pada klip yang memenuhi narasi wajib dan beri penalti pada klip yang melanggar larangan.\n"
 
     prompt = (
         "Anda adalah editor video pendek profesional Indonesia. "
@@ -556,13 +569,23 @@ def identify_candidate_moments(
     groq_api_key: Optional[str] = None,
     groq_http_post_fn: Optional[Callable[[str, bytes, Dict[str, str]], bytes]] = None,
     clipper_notes: Optional[str] = None,
+    campaign_brief: Optional[Dict[str, Any]] = None,
 ) -> List[MomentCandidate]:
     """
     Deterministic highlight candidate generator that strictly preserves sentence
     boundaries, computes hook/completeness/relevance scores, and optionally refines
-    rankings & Indonesian titles with server-side Gemini.
+    rankings & Indonesian titles with server-side Gemini or campaign brief guidance.
     Preserves chronological order of selected interesting moments by default.
     """
+    # Overwrite duration bounds if campaign brief specifies them
+    if campaign_brief and isinstance(campaign_brief, dict):
+        b_min = campaign_brief.get("minimumDurationSeconds") or campaign_brief.get("minimum_duration_seconds")
+        b_max = campaign_brief.get("maximumDurationSeconds") or campaign_brief.get("maximum_duration_seconds")
+        if b_min and float(b_min) > 0:
+            min_duration = float(b_min)
+        if b_max and float(b_max) > 0:
+            max_duration = float(b_max)
+
     if min_duration <= 0 or max_duration <= 0 or min_duration > max_duration:
         raise ValueError("Rentang durasi (min_duration / max_duration) tidak valid.")
 
@@ -625,6 +648,9 @@ def identify_candidate_moments(
             comp = score_completeness(first_s, last_s)
             rel = score_relevance(combined_text, clip_dur)
 
+            selection_reason = None
+            compliance_score = None
+
             # Boost relevance & standalone score if moment matches clipper brief/material notes
             if clipper_notes and clipper_notes.strip():
                 clean_notes_words = [w.lower() for w in re.findall(r'\b[a-zA-Z0-9]{4,}\b', clipper_notes)]
@@ -633,6 +659,34 @@ def identify_candidate_moments(
                     if matches > 0:
                         match_boost = min(30.0, (matches / len(set(clean_notes_words))) * 40.0 + 10.0)
                         rel = min(100.0, rel + match_boost)
+                        selection_reason = "Sesuai dengan materi acuan clipper."
+
+            # Boost relevance & align with campaign brief requirements
+            if campaign_brief and isinstance(campaign_brief, dict):
+                req_narr = campaign_brief.get("requiredNarratives") or campaign_brief.get("required_narratives") or []
+                narr_texts = [n.get("rule", "").lower() if isinstance(n, dict) else str(n).lower() for n in req_narr if n]
+                narr_matches = 0
+                for n_text in narr_texts:
+                    n_words = [w for w in re.findall(r'\b[a-zA-Z0-9]{4,}\b', n_text)]
+                    if n_words and sum(1 for w in n_words if w in combined_text.lower()) >= max(1, len(n_words) // 3):
+                        narr_matches += 1
+
+                if narr_matches > 0:
+                    rel = min(100.0, rel + min(35.0, narr_matches * 18.0))
+                    selection_reason = f"Memenuhi {narr_matches} narasi wajib campaign brief."
+                    compliance_score = 90.0
+                elif len(narr_texts) > 0:
+                    compliance_score = 50.0
+
+                # Check prohibited topics penalty
+                proh = campaign_brief.get("prohibitedTopics") or campaign_brief.get("prohibited_topics") or []
+                for p in proh:
+                    p_clean = str(p).lower().strip()
+                    if p_clean and p_clean in combined_text.lower():
+                        rel = max(10.0, rel - 45.0)
+                        hook = max(10.0, hook - 35.0)
+                        selection_reason = f"Peringatan: Mengandung topik terlarang ({p_clean})"
+                        compliance_score = 20.0
 
             standalone = round(hook * 0.40 + comp * 0.35 + rel * 0.25, 1)
 
@@ -664,6 +718,8 @@ def identify_candidate_moments(
                 ranking_source="deterministic",
                 hook_3lines=hook_3,
                 hook_default=hook_default,
+                selection_reason=selection_reason,
+                campaign_compliance_score=compliance_score,
             )
             candidates.append(candidate)
             transcript_by_id[cid] = combined_text
@@ -696,6 +752,7 @@ def identify_candidate_moments(
             api_key=gemini_api_key,
             http_post_fn=gemini_http_post_fn,
             clipper_notes=clipper_notes,
+            campaign_brief=campaign_brief,
         )
 
     if preserve_chronological_order and len(candidates) > 1:

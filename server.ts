@@ -53,7 +53,13 @@ import {
   AudioMixConfig,
   BRollConfig,
   HookConfig,
+  CampaignBrief,
+  ClipComplianceReport,
 } from './src/types/index.ts';
+import { safeFetchExternalMaterial, validateSafeUrl } from './server/ssrfGuard.ts';
+import { parseCampaignBrief } from './server/campaignBriefParser.ts';
+import { generateCampaignCaptions } from './server/campaignCaptionGenerator.ts';
+import { evaluateClipCompliance } from './server/campaignCompliance.ts';
 import { SUBTITLE_PRESETS } from './src/data/demoData.ts';
 import {
   generateSocialContentWithGemini,
@@ -251,6 +257,7 @@ interface DatabaseSchema {
   publishingQueue: PublishingJob[];
   socialCredentials?: StoredSocialCredentials;
   users: UserRecord[];
+  campaignBriefs?: CampaignBrief[];
 }
 
 export const DEFAULT_ADMIN_USER: UserRecord = {
@@ -408,6 +415,7 @@ function loadDb(): DatabaseSchema {
         publishingQueue: Array.isArray(parsed.publishingQueue) ? parsed.publishingQueue : [],
         socialCredentials: parsed.socialCredentials || {},
         users: usersList,
+        campaignBriefs: Array.isArray(parsed.campaignBriefs) ? parsed.campaignBriefs : [],
       };
 
       if (needsSave || !parsed.users) {
@@ -428,6 +436,7 @@ function loadDb(): DatabaseSchema {
             publishingQueue: Array.isArray(parsed.publishingQueue) ? parsed.publishingQueue : [],
             socialCredentials: parsed.socialCredentials || {},
             users: Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : [DEFAULT_ADMIN_USER],
+            campaignBriefs: Array.isArray(parsed.campaignBriefs) ? parsed.campaignBriefs : [],
           };
           saveDb(initialDb);
           return initialDb;
@@ -444,6 +453,7 @@ function loadDb(): DatabaseSchema {
     publishingQueue: [],
     socialCredentials: {},
     users: [DEFAULT_ADMIN_USER],
+    campaignBriefs: [],
   };
   saveDb(initial);
   return initial;
@@ -2315,7 +2325,8 @@ async function analyzeMomentsWithSentenceBoundaries(
   presetStyle: SubtitleStyle,
   minDurationOverride?: number,
   maxDurationOverride?: number,
-  clipperNotes?: string
+  clipperNotes?: string,
+  campaignBrief?: CampaignBrief
 ): Promise<ClipCandidate[]> {
   const { minDur, maxDur } = parseDurationBounds(
     targetDurationRange,
@@ -2325,7 +2336,7 @@ async function analyzeMomentsWithSentenceBoundaries(
   const payloadPath = path.join(TEMP_DIR, `analyze_${projectId}_${Date.now()}.json`);
   fs.writeFileSync(
     payloadPath,
-    JSON.stringify({ segments, minDur, maxDur, clipperNotes }),
+    JSON.stringify({ segments, minDur, maxDur, clipperNotes, campaignBrief }),
     'utf-8'
   );
 
@@ -2347,6 +2358,7 @@ cands = identify_candidate_moments(
     groq_api_key=sys.argv[3] or None,
     preserve_chronological_order=True,
     clipper_notes=payload.get("clipperNotes") or None,
+    campaign_brief=payload.get("campaignBrief") or None,
 )
 print(json.dumps([c.model_dump() if hasattr(c, "model_dump") else c.dict() for c in cands]))
 `;
@@ -2391,6 +2403,7 @@ print(json.dumps([c.model_dump() if hasattr(c, "model_dump") else c.dict() for c
       hook3Lines: autoHook.hook3Lines,
       hookDefault: autoHook.hookDefault,
       hookConfig: autoHook.hookConfig,
+      campaignBriefId: campaignBrief?.id,
     };
   });
 }
@@ -3173,6 +3186,10 @@ async function executeVideoPipeline(projectId: string, sourceFilepath: string) {
     const presetStyle =
       SUBTITLE_PRESETS[proj.clips[0]?.subtitleStyle?.presetName || 'electric_lime'];
 
+    const linkedBrief = proj.campaignBriefId
+      ? db.campaignBriefs?.find((b) => b.id === proj.campaignBriefId)
+      : undefined;
+
     const candidates = await analyzeMomentsWithSentenceBoundaries(
       projectId,
       transcript,
@@ -3181,8 +3198,29 @@ async function executeVideoPipeline(projectId: string, sourceFilepath: string) {
       presetStyle,
       proj.minDurationSeconds,
       proj.maxDurationSeconds,
-      proj.clipperNotes
+      proj.clipperNotes,
+      linkedBrief
     );
+
+    // If campaign brief is linked, run initial compliance check on each candidate
+    if (linkedBrief && candidates.length > 0) {
+      for (const cand of candidates) {
+        try {
+          const candTranscript = transcript
+            .filter((t) => t.start >= cand.startTime && t.end <= cand.endTime)
+            .map((t) => t.text)
+            .join(' ');
+          cand.complianceReport = await evaluateClipCompliance({
+            brief: linkedBrief,
+            clip: cand,
+            transcriptText: candTranscript || cand.summaryId,
+            geminiApiKey: getResolvedGeminiApiKey(),
+          });
+        } catch (compErr: any) {
+          logger.warn(`Compliance check failed for candidate ${cand.id}: ${compErr?.message}`);
+        }
+      }
+    }
 
     if (candidates.length === 0) {
       throw new Error('Tidak ditemukan kandidat momen kalimat utuh dari transkrip audio.');
@@ -4187,6 +4225,7 @@ export async function createAppServer(attachVite = true) {
       body?.normalizeAudio === undefined;
 
     const clipperNotes = String(body?.clipperNotes || body?.materialPrompt || '').trim() || undefined;
+    const campaignBriefId = String(body?.campaignBriefId || '').trim() || undefined;
 
     return {
       splitMode,
@@ -4206,6 +4245,7 @@ export async function createAppServer(attachVite = true) {
       audioMix,
       brollConfig,
       clipperNotes,
+      campaignBriefId,
     };
   };
 
@@ -4493,6 +4533,7 @@ export async function createAppServer(attachVite = true) {
         audioMix: cfg.audioMix,
         brollConfig: cfg.brollConfig,
         clipperNotes: cfg.clipperNotes,
+        campaignBriefId: cfg.campaignBriefId,
         status: 'queued',
         progress: 5,
         currentStage: 'Dalam Antrean',
@@ -4844,6 +4885,7 @@ export async function createAppServer(attachVite = true) {
         audioMix: cfg.audioMix,
         brollConfig: cfg.brollConfig,
         clipperNotes: cfg.clipperNotes,
+        campaignBriefId: cfg.campaignBriefId,
         status: 'queued',
         progress: 5,
         currentStage: 'Dalam Antrean',
@@ -5040,6 +5082,7 @@ export async function createAppServer(attachVite = true) {
         audioMix: cfg.audioMix,
         brollConfig: cfg.brollConfig,
         clipperNotes: cfg.clipperNotes,
+        campaignBriefId: cfg.campaignBriefId,
         status: 'queued',
         progress: 10,
         currentStage: 'Mengunduh & Memvalidasi URL Video',
@@ -7167,6 +7210,353 @@ Setiap hook harus memuat:
 
     const stream = fs.createReadStream(clipPath);
     stream.pipe(res);
+  });
+
+  // ============================================================================
+  // 13. CAMPAIGN BRIEF & CONTENT COMPLIANCE STUDIO
+  // ============================================================================
+
+  const docUpload = multer({
+    dest: TEMP_DIR,
+    limits: { fileSize: 25 * 1024 * 1024 }, // 25 MB max document
+    fileFilter: (_req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase();
+      const allowed = new Set(['.pdf', '.docx', '.txt', '.md', '.json', '.png', '.jpg', '.jpeg', '.webp']);
+      if (!allowed.has(ext)) {
+        return cb(new Error('Format berkas tidak didukung. Harap unggah PDF, DOCX, TXT, MD, atau gambar (PNG/JPG).'));
+      }
+      cb(null, true);
+    },
+  });
+
+  // 13a. List Campaign Briefs (Scoped to user / admin)
+  app.get('/api/campaign-briefs', requireAuth, (req, res) => {
+    try {
+      const user = (req as any).user as AuthUser;
+      const briefs = (db.campaignBriefs || []).filter(
+        (b) => b.ownerId === user.id || user.role === 'admin'
+      );
+      res.json({ briefs });
+    } catch (err: any) {
+      res.status(500).json({ error: `Gagal memuat daftar campaign brief: ${err.message}` });
+    }
+  });
+
+  // 13b. Create Campaign Brief
+  app.post('/api/campaign-briefs', requireAuth, (req, res) => {
+    try {
+      const user = (req as any).user as AuthUser;
+      const body = req.body || {};
+      if (!body.campaignName || !String(body.campaignName).trim()) {
+        return res.status(400).json({ error: 'Nama kampanye wajib diisi.' });
+      }
+
+      const now = new Date().toISOString();
+      const newBrief: CampaignBrief = {
+        id: `brief_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        ownerId: user.id,
+        campaignName: String(body.campaignName).trim(),
+        brandName: body.brandName ? String(body.brandName).trim() : undefined,
+        description: String(body.description || '').trim(),
+        sourceMaterials: Array.isArray(body.sourceMaterials) ? body.sourceMaterials : [],
+        targetPlatforms: Array.isArray(body.targetPlatforms) && body.targetPlatforms.length > 0
+          ? body.targetPlatforms
+          : ['tiktok', 'instagram', 'youtube'],
+        requiredNarratives: Array.isArray(body.requiredNarratives) ? body.requiredNarratives : [],
+        optionalNarratives: Array.isArray(body.optionalNarratives) ? body.optionalNarratives : [],
+        minimumDurationSeconds: Number(body.minimumDurationSeconds) || undefined,
+        maximumDurationSeconds: Number(body.maximumDurationSeconds) || undefined,
+        requiredOpeningCaption: body.requiredOpeningCaption ? String(body.requiredOpeningCaption).trim() : undefined,
+        requiredVideoOverlay: body.requiredVideoOverlay ? String(body.requiredVideoOverlay).trim() : undefined,
+        assets: Array.isArray(body.assets) ? body.assets : [],
+        requiredMentions: Array.isArray(body.requiredMentions) ? body.requiredMentions : [],
+        mentionPosition: body.mentionPosition || 'any',
+        requiredHashtags: Array.isArray(body.requiredHashtags) ? body.requiredHashtags : [],
+        suggestedHashtags: Array.isArray(body.suggestedHashtags) ? body.suggestedHashtags : [],
+        requiredCTA: body.requiredCTA ? String(body.requiredCTA).trim() : undefined,
+        forbiddenCTA: Array.isArray(body.forbiddenCTA) ? body.forbiddenCTA : undefined,
+        doRules: Array.isArray(body.doRules) ? body.doRules : [],
+        dontRules: Array.isArray(body.dontRules) ? body.dontRules : [],
+        prohibitedTopics: Array.isArray(body.prohibitedTopics) ? body.prohibitedTopics : [],
+        contentSafetyRules: Array.isArray(body.contentSafetyRules) ? body.contentSafetyRules : [
+          'Tidak mengandung unsur SARA atau ujaran kebencian.',
+        ],
+        originalityRequirements: body.originalityRequirements ? String(body.originalityRequirements).trim() : undefined,
+        publicationRequirements: body.publicationRequirements ? String(body.publicationRequirements).trim() : undefined,
+        extractionConfidence: Number(body.extractionConfidence) || 1.0,
+        ambiguitiesOrConflicts: Array.isArray(body.ambiguitiesOrConflicts) ? body.ambiguitiesOrConflicts : [],
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      if (!db.campaignBriefs) db.campaignBriefs = [];
+      db.campaignBriefs.unshift(newBrief);
+      saveDb(db);
+
+      res.status(201).json({ brief: newBrief });
+    } catch (err: any) {
+      res.status(500).json({ error: `Gagal membuat campaign brief: ${err.message}` });
+    }
+  });
+
+  // 13c. Get Campaign Brief Details (Multi-tenant check)
+  app.get('/api/campaign-briefs/:id', requireAuth, (req, res) => {
+    try {
+      const user = (req as any).user as AuthUser;
+      const brief = (db.campaignBriefs || []).find((b) => b.id === req.params.id);
+      if (!brief) {
+        return res.status(404).json({ error: 'Campaign brief tidak ditemukan.' });
+      }
+      if (brief.ownerId !== user.id && user.role !== 'admin') {
+        return res.status(403).json({ error: 'Akses ditolak: Anda tidak memiliki izin untuk melihat brief ini.' });
+      }
+      res.json({ brief });
+    } catch (err: any) {
+      res.status(500).json({ error: `Gagal memuat campaign brief: ${err.message}` });
+    }
+  });
+
+  // 13d. Update Campaign Brief
+  app.put('/api/campaign-briefs/:id', requireAuth, (req, res) => {
+    try {
+      const user = (req as any).user as AuthUser;
+      const briefIndex = (db.campaignBriefs || []).findIndex((b) => b.id === req.params.id);
+      if (briefIndex === -1) {
+        return res.status(404).json({ error: 'Campaign brief tidak ditemukan.' });
+      }
+      const existing = db.campaignBriefs![briefIndex];
+      if (existing.ownerId !== user.id && user.role !== 'admin') {
+        return res.status(403).json({ error: 'Akses ditolak: Anda tidak memiliki izin untuk mengubah brief ini.' });
+      }
+
+      const body = req.body || {};
+      const updated: CampaignBrief = {
+        ...existing,
+        ...body,
+        id: existing.id,
+        ownerId: existing.ownerId,
+        version: (existing.version || 1) + 1,
+        updatedAt: new Date().toISOString(),
+      };
+
+      db.campaignBriefs![briefIndex] = updated;
+      saveDb(db);
+
+      res.json({ brief: updated });
+    } catch (err: any) {
+      res.status(500).json({ error: `Gagal memperbarui campaign brief: ${err.message}` });
+    }
+  });
+
+  // 13e. Delete Campaign Brief
+  app.delete('/api/campaign-briefs/:id', requireAuth, (req, res) => {
+    try {
+      const user = (req as any).user as AuthUser;
+      const brief = (db.campaignBriefs || []).find((b) => b.id === req.params.id);
+      if (!brief) {
+        return res.status(404).json({ error: 'Campaign brief tidak ditemukan.' });
+      }
+      if (brief.ownerId !== user.id && user.role !== 'admin') {
+        return res.status(403).json({ error: 'Akses ditolak: Anda tidak memiliki izin untuk menghapus brief ini.' });
+      }
+
+      db.campaignBriefs = db.campaignBriefs!.filter((b) => b.id !== req.params.id);
+      saveDb(db);
+
+      res.json({ success: true, message: 'Campaign brief berhasil dihapus.' });
+    } catch (err: any) {
+      res.status(500).json({ error: `Gagal menghapus campaign brief: ${err.message}` });
+    }
+  });
+
+  // 13f. Duplicate Campaign Brief
+  app.post('/api/campaign-briefs/duplicate/:id', requireAuth, (req, res) => {
+    try {
+      const user = (req as any).user as AuthUser;
+      const original = (db.campaignBriefs || []).find((b) => b.id === req.params.id);
+      if (!original) {
+        return res.status(404).json({ error: 'Campaign brief tidak ditemukan.' });
+      }
+      if (original.ownerId !== user.id && user.role !== 'admin') {
+        return res.status(403).json({ error: 'Akses ditolak untuk menduplikasi brief ini.' });
+      }
+
+      const now = new Date().toISOString();
+      const duplicate: CampaignBrief = {
+        ...original,
+        id: `brief_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        ownerId: user.id,
+        campaignName: `${original.campaignName} (Salinan)`,
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      if (!db.campaignBriefs) db.campaignBriefs = [];
+      db.campaignBriefs.unshift(duplicate);
+      saveDb(db);
+
+      res.status(201).json({ brief: duplicate });
+    } catch (err: any) {
+      res.status(500).json({ error: `Gagal menduplikasi brief: ${err.message}` });
+    }
+  });
+
+  // 13g. Parse Brief from Document / Text / SSRF-safe URL
+  app.post(
+    '/api/campaign-briefs/parse-document',
+    requireAuth,
+    aiActionLimiter,
+    docUpload.single('file'),
+    async (req, res) => {
+      let tempFilePath: string | null = null;
+      try {
+        const user = (req as any).user as AuthUser;
+        const rawText = String(req.body?.rawText || req.body?.text || '').trim();
+        const sourceUrl = String(req.body?.sourceUrl || req.body?.url || '').trim();
+
+        let extractedText = rawText;
+        let mimeType = req.file?.mimetype;
+
+        if (req.file) {
+          tempFilePath = req.file.path;
+        } else if (sourceUrl) {
+          // SSRF-safe external fetch
+          try {
+            const fetched = await safeFetchExternalMaterial(sourceUrl);
+            extractedText = fetched.text;
+            mimeType = fetched.contentType;
+            if (!extractedText && fetched.buffer.length > 0) {
+              // Write to temp file for parser inspection (e.g. PDF)
+              tempFilePath = path.join(TEMP_DIR, `fetched_${Date.now()}`);
+              fs.writeFileSync(tempFilePath, fetched.buffer);
+            }
+          } catch (fetchErr: any) {
+            return res.status(400).json({
+              error: `Gagal mengambil materi dari URL: ${fetchErr.message}`,
+            });
+          }
+        }
+
+        if (!extractedText && !tempFilePath) {
+          return res.status(400).json({
+            error: 'Mohon masukkan teks panduan brief, unggah dokumen (PDF/DOCX/TXT/Gambar), atau berikan URL materi.',
+          });
+        }
+
+        const brief = await parseCampaignBrief({
+          rawText: extractedText,
+          filePath: tempFilePath || undefined,
+          mimeType,
+          sourceUrl: sourceUrl || undefined,
+          geminiApiKey: getResolvedGeminiApiKey(),
+          userId: user.id,
+        });
+
+        res.json({ brief });
+      } catch (err: any) {
+        logger.error('Failed to parse campaign brief:', err);
+        res.status(500).json({ error: `Gagal memproses dokumen campaign brief: ${err.message}` });
+      } finally {
+        if (tempFilePath && fs.existsSync(tempFilePath)) {
+          try {
+            fs.unlinkSync(tempFilePath);
+          } catch {}
+        }
+      }
+    }
+  );
+
+  // 13h. Validate Clip Compliance Against Brief
+  app.post('/api/campaign-briefs/:id/validate-clip', requireAuth, aiActionLimiter, async (req, res) => {
+    try {
+      const user = (req as any).user as AuthUser;
+      const brief = (db.campaignBriefs || []).find((b) => b.id === req.params.id);
+      if (!brief) {
+        return res.status(404).json({ error: 'Campaign brief tidak ditemukan.' });
+      }
+      if (brief.ownerId !== user.id && user.role !== 'admin') {
+        return res.status(403).json({ error: 'Akses ditolak ke brief ini.' });
+      }
+
+      const { clip, transcriptText, captionText, targetPlatform, projectId, clipId } = req.body || {};
+
+      let targetClip: ClipCandidate | undefined = clip;
+      let fullTranscript = String(transcriptText || '').trim();
+
+      if (!targetClip && projectId && clipId) {
+        const proj = (db.projects || []).find((p) => p.id === projectId);
+        if (proj) {
+          targetClip = proj.clips.find((c) => c.id === clipId);
+          if (!fullTranscript && proj.transcript && targetClip) {
+            fullTranscript = proj.transcript
+              .filter((t) => t.start >= targetClip!.startTime && t.end <= targetClip!.endTime)
+              .map((t) => t.text)
+              .join(' ');
+          }
+        }
+      }
+
+      if (!targetClip) {
+        return res.status(400).json({ error: 'Data kandidat klip tidak disediakan.' });
+      }
+
+      const report = await evaluateClipCompliance({
+        brief,
+        clip: targetClip,
+        transcriptText: fullTranscript || targetClip.summaryId,
+        captionText: captionText || '',
+        targetPlatform: targetPlatform || 'tiktok',
+        geminiApiKey: getResolvedGeminiApiKey(),
+      });
+
+      // Update in-memory project clip if projectId provided
+      if (projectId && targetClip) {
+        const proj = (db.projects || []).find((p) => p.id === projectId);
+        if (proj) {
+          const cIndex = proj.clips.findIndex((c) => c.id === targetClip!.id);
+          if (cIndex !== -1) {
+            proj.clips[cIndex].complianceReport = report;
+            saveDb(db);
+          }
+        }
+      }
+
+      res.json({ report });
+    } catch (err: any) {
+      logger.error('Failed to evaluate clip compliance:', err);
+      res.status(500).json({ error: `Gagal memvalidasi kepatuhan klip: ${err.message}` });
+    }
+  });
+
+  // 13i. Generate Brief-Compliant Captions
+  app.post('/api/campaign-briefs/:id/generate-caption', requireAuth, aiActionLimiter, async (req, res) => {
+    try {
+      const user = (req as any).user as AuthUser;
+      const brief = (db.campaignBriefs || []).find((b) => b.id === req.params.id);
+      if (!brief) {
+        return res.status(404).json({ error: 'Campaign brief tidak ditemukan.' });
+      }
+      if (brief.ownerId !== user.id && user.role !== 'admin') {
+        return res.status(403).json({ error: 'Akses ditolak ke brief ini.' });
+      }
+
+      const { clipTitle, transcriptText, customInstructions, platform } = req.body || {};
+      const captions = await generateCampaignCaptions({
+        brief,
+        clipTitle: String(clipTitle || brief.campaignName).trim(),
+        transcriptText: String(transcriptText || '').trim(),
+        customInstructions: customInstructions ? String(customInstructions).trim() : undefined,
+        platform: platform || 'tiktok',
+        geminiApiKey: getResolvedGeminiApiKey(),
+      });
+
+      res.json({ captions });
+    } catch (err: any) {
+      logger.error('Failed to generate campaign captions:', err);
+      res.status(500).json({ error: `Gagal menghasilkan caption: ${err.message}` });
+    }
   });
 
   const currentFilePath = fileURLToPath(import.meta.url);

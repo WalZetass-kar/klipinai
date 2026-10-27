@@ -32,6 +32,7 @@ const ProcessingPage = React.lazy(() => import('./pages/ProcessingPage').then(m 
 const WorkspacePage = React.lazy(() => import('./pages/WorkspacePage').then(m => ({ default: m.WorkspacePage })));
 const ExportPage = React.lazy(() => import('./pages/ExportPage').then(m => ({ default: m.ExportPage })));
 const PublishingPage = React.lazy(() => import('./pages/PublishingPage').then(m => ({ default: m.PublishingPage })));
+const CampaignBriefPage = React.lazy(() => import('./pages/CampaignBriefPage').then(m => ({ default: m.CampaignBriefPage })));
 const SettingsPage = React.lazy(() => import('./pages/SettingsPage').then(m => ({ default: m.SettingsPage })));
 
 function PageLoadingFallback() {
@@ -45,7 +46,7 @@ function PageLoadingFallback() {
   );
 }
 
-const ROUTES: PageRoute[] = ['dashboard', 'new-project', 'processing', 'workspace', 'export', 'publishing', 'settings'];
+const ROUTES: PageRoute[] = ['dashboard', 'new-project', 'processing', 'workspace', 'export', 'publishing', 'campaigns', 'settings'];
 const routeFromHash = (): PageRoute => ROUTES.find((route) => `#${route}` === window.location.hash) || 'dashboard';
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -622,6 +623,15 @@ export default function App() {
 
               {currentRoute === 'publishing' && (
                 <PublishingPage onNavigate={navigate} />
+              )}
+
+              {currentRoute === 'campaigns' && (
+                <CampaignBriefPage
+                  onNavigate={navigate}
+                  onSelectBriefForProject={(brief) => {
+                    navigate('new-project');
+                  }}
+                />
               )}
 
               {currentRoute === 'settings' && (

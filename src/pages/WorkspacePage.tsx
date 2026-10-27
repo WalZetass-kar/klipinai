@@ -17,6 +17,13 @@ import {
   Video,
   Radio,
   Flame,
+  ShieldCheck,
+  ShieldAlert,
+  CheckCircle2,
+  XCircle,
+  AlertTriangle,
+  ExternalLink,
+  ArrowRight,
 } from 'lucide-react';
 import {
   AiHookOption,
@@ -36,6 +43,8 @@ import {
   SubtitleStyle,
   TranscriptSegment,
   WatermarkConfig,
+  CampaignBrief,
+  ClipComplianceReport,
 } from '../types';
 import { SUBTITLE_PRESETS } from '../data/demoData';
 import { VideoPreviewPlayer } from '../components/VideoPreviewPlayer';
@@ -72,8 +81,32 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
     project.activeClipId || project.clips[0]?.id || ''
   );
   const [activeTab, setActiveTab] = useState<
-    'moments' | 'trim' | 'subtitles' | 'audio_broll' | 'social_copy' | 'transcript'
+    'moments' | 'trim' | 'subtitles' | 'audio_broll' | 'social_copy' | 'campaign_compliance' | 'transcript'
   >('moments');
+
+  // Campaign Brief & Compliance State
+  const [availableBriefs, setAvailableBriefs] = useState<CampaignBrief[]>([]);
+  const [activeBrief, setActiveBrief] = useState<CampaignBrief | null>(null);
+  const [isEvaluatingCompliance, setIsEvaluatingCompliance] = useState(false);
+  const [campaignCaptions, setCampaignCaptions] = useState<any | null>(null);
+  const [isGeneratingCampaignCaption, setIsGeneratingCampaignCaption] = useState(false);
+  const [campaignCaptionPlatform, setCampaignCaptionPlatform] = useState<
+    'tiktok' | 'instagram' | 'youtube' | 'threads'
+  >('tiktok');
+  const [copiedCampaignCaption, setCopiedCampaignCaption] = useState(false);
+
+  useEffect(() => {
+    api
+      .getCampaignBriefs()
+      .then((list) => {
+        setAvailableBriefs(list);
+        if (project.campaignBriefId) {
+          const found = list.find((b) => b.id === project.campaignBriefId);
+          if (found) setActiveBrief(found);
+        }
+      })
+      .catch(() => {});
+  }, [project.campaignBriefId]);
 
   const activeClip =
     project.clips.find((c) => c.id === selectedClipId) || project.clips[0];
@@ -428,6 +461,68 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
     }
   };
 
+  const handleEvaluateCompliance = async (briefToUse?: CampaignBrief) => {
+    const brief = briefToUse || activeBrief;
+    if (!brief) {
+      showToast('Pilih atau tautkan campaign brief terlebih dahulu.');
+      return;
+    }
+    setIsEvaluatingCompliance(true);
+    try {
+      const clipSegments = localTranscript.filter(
+        (s) => s.end >= startTimeInput && s.start <= endTimeInput
+      );
+      const text = clipSegments.map((s) => s.text).join(' ') || activeClip.summaryId;
+      const report = await api.validateClipCompliance(brief.id, {
+        clip: {
+          ...activeClip,
+          startTime: startTimeInput,
+          endTime: endTimeInput,
+          duration: endTimeInput - startTimeInput,
+          titleId: titleInput,
+        },
+        projectId: project.id,
+        clipId: activeClip.id,
+        transcriptText: text,
+        targetPlatform: campaignCaptionPlatform,
+      });
+
+      await onUpdateClip(project.id, activeClip.id, {
+        complianceReport: report,
+      });
+      showToast(`Audit kepatuhan selesai: Status ${report.overallStatus} (${report.overallScore}%)`);
+    } catch (err: any) {
+      showToast(`Gagal mengevaluasi kepatuhan: ${err.message || 'Kesalahan'}`);
+    } finally {
+      setIsEvaluatingCompliance(false);
+    }
+  };
+
+  const handleGenerateCampaignCaption = async () => {
+    if (!activeBrief) {
+      showToast('Tautkan campaign brief terlebih dahulu untuk meracik caption kampanye.');
+      return;
+    }
+    setIsGeneratingCampaignCaption(true);
+    try {
+      const clipSegments = localTranscript.filter(
+        (s) => s.end >= startTimeInput && s.start <= endTimeInput
+      );
+      const text = clipSegments.map((s) => s.text).join(' ') || activeClip.summaryId;
+      const res = await api.generateCampaignCaption(activeBrief.id, {
+        clipTitle: titleInput || activeClip.titleId,
+        transcriptText: text,
+        platform: campaignCaptionPlatform,
+      });
+      setCampaignCaptions(res);
+      showToast('Caption kampanye patuh brief berhasil dibuat!');
+    } catch (err: any) {
+      showToast(`Gagal membuat caption: ${err.message || 'Kesalahan'}`);
+    } finally {
+      setIsGeneratingCampaignCaption(false);
+    }
+  };
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 min-w-0">
       {/* Top Workspace Header */}
@@ -597,6 +692,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
               { id: 'subtitles', label: 'Subtitle & Hook', icon: Type },
               { id: 'audio_broll', label: 'Audio & B-Roll', icon: Music },
               { id: 'social_copy', label: 'Caption AI', icon: Share2 },
+              { id: 'campaign_compliance', label: 'Brief & Compliance', icon: ShieldCheck },
               { id: 'transcript', label: 'Transkrip', icon: FileText },
             ].map((tab) => {
               const Icon = tab.icon;
@@ -694,9 +790,24 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                             <span className="text-sm font-semibold text-neutral-100">
                               0{index + 1}. {clip.titleId}
                             </span>
-                            <span className="text-xs font-mono tabular-nums text-lime-400 shrink-0 font-semibold px-2 py-0.5 rounded bg-lime-400/10">
-                              Skor Hook {clip.hookScore}/100
-                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {clip.complianceReport && (
+                                <span
+                                  className={`text-[10px] font-mono px-2 py-0.5 rounded font-bold uppercase ${
+                                    clip.complianceReport.overallStatus === 'PASS'
+                                      ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                                      : clip.complianceReport.overallStatus === 'NEEDS_REVIEW'
+                                      ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                                      : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+                                  }`}
+                                >
+                                  {clip.complianceReport.overallStatus} ({clip.complianceReport.overallScore}%)
+                                </span>
+                              )}
+                              <span className="text-xs font-mono tabular-nums text-lime-400 font-semibold px-2 py-0.5 rounded bg-lime-400/10">
+                                Skor Hook {clip.hookScore}/100
+                              </span>
+                            </div>
                           </div>
                           <p className="text-xs text-neutral-400 mt-2 line-clamp-2 leading-relaxed">
                             {clip.summaryId}
@@ -1953,6 +2064,346 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                     </div>
                   );
                 })()}
+              </div>
+            )}
+
+            {/* TAB: CAMPAIGN BRIEF & COMPLIANCE STUDIO */}
+            {activeTab === 'campaign_compliance' && (
+              <div className="space-y-6">
+                {/* Header & Brief Linker */}
+                <div className="bg-neutral-950/80 border border-neutral-800 p-4 rounded-xl space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck className="w-4 h-4 text-lime-400" />
+                        <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                          Campaign Brief &amp; Content Compliance
+                        </h4>
+                      </div>
+                      <p className="text-[11px] text-neutral-400 mt-0.5">
+                        Audit kepatuhan klip terhadap seluruh ketentuan campaign kreator (durasi, narasi, tagar, &amp; larangan).
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleEvaluateCompliance()}
+                        disabled={isEvaluatingCompliance || !activeBrief}
+                        className="px-3.5 py-1.5 bg-lime-400 hover:bg-lime-300 disabled:opacity-50 text-neutral-950 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
+                      >
+                        {isEvaluatingCompliance ? (
+                          <>
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            <span>Mengaudit...</span>
+                          </>
+                        ) : (
+                          <>
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            <span>Audit Kepatuhan Klip</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Brief Switcher */}
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2 border-t border-neutral-900">
+                    <span className="text-xs text-neutral-400 shrink-0">Brief Kampanye:</span>
+                    <select
+                      value={activeBrief?.id || ''}
+                      onChange={(e) => {
+                        const bId = e.target.value;
+                        const found = availableBriefs.find((b) => b.id === bId) || null;
+                        setActiveBrief(found);
+                        if (found) handleEvaluateCompliance(found);
+                      }}
+                      className="flex-1 bg-neutral-900 border border-neutral-800 text-xs text-slate-200 px-3 py-1.5 rounded-lg focus:outline-none focus:border-lime-400/50"
+                    >
+                      <option value="">-- Pilih Campaign Brief untuk Diaudit --</option>
+                      {availableBriefs.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.campaignName} {b.brandName ? `(${b.brandName})` : ''}
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('campaigns')}
+                      className="text-xs text-lime-400 hover:underline px-2 py-1 cursor-pointer shrink-0"
+                    >
+                      + Kelola Brief
+                    </button>
+                  </div>
+                </div>
+
+                {/* Compliance Report View */}
+                {!activeBrief ? (
+                  <div className="p-8 text-center bg-neutral-950/40 rounded-xl border border-neutral-800/60">
+                    <ShieldAlert className="w-8 h-8 text-neutral-500 mx-auto mb-2" />
+                    <p className="text-xs text-neutral-300 font-medium">Belum Ada Campaign Brief Tertaut</p>
+                    <p className="text-[11px] text-neutral-500 mt-1 max-w-sm mx-auto">
+                      Pilih salah satu brief di atas atau buat brief baru untuk menjalankan audit kepatuhan otomatis.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    {/* Compliance Overview Cards */}
+                    {activeClip.complianceReport ? (
+                      <div className="space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                          <div className="p-3.5 bg-neutral-950 border border-neutral-800 rounded-xl">
+                            <span className="text-[10px] text-neutral-500 uppercase font-mono font-semibold">
+                              Status Kepatuhan
+                            </span>
+                            <div className="mt-1 flex items-center gap-1.5">
+                              {activeClip.complianceReport.overallStatus === 'PASS' && (
+                                <>
+                                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                                  <span className="text-sm font-bold text-emerald-400">LOLOS (PASS)</span>
+                                </>
+                              )}
+                              {activeClip.complianceReport.overallStatus === 'NEEDS_REVIEW' && (
+                                <>
+                                  <AlertTriangle className="w-4 h-4 text-amber-400" />
+                                  <span className="text-sm font-bold text-amber-400">BUTUH TINJAUAN</span>
+                                </>
+                              )}
+                              {activeClip.complianceReport.overallStatus === 'FAIL' && (
+                                <>
+                                  <XCircle className="w-4 h-4 text-rose-400" />
+                                  <span className="text-sm font-bold text-rose-400">TIDAK LOLOS</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="p-3.5 bg-neutral-950 border border-neutral-800 rounded-xl">
+                            <span className="text-[10px] text-neutral-500 uppercase font-mono font-semibold">
+                              Skor Kepatuhan
+                            </span>
+                            <div className="mt-1 flex items-baseline gap-1">
+                              <span className="text-xl font-bold font-mono text-lime-400">
+                                {activeClip.complianceReport.overallScore}%
+                              </span>
+                              <span className="text-[10px] text-neutral-500">kesesuaian brief</span>
+                            </div>
+                          </div>
+
+                          <div className="p-3.5 bg-neutral-950 border border-neutral-800 rounded-xl">
+                            <span className="text-[10px] text-neutral-500 uppercase font-mono font-semibold">
+                              Aturan Terpenuhi
+                            </span>
+                            <div className="mt-1 flex items-baseline gap-1">
+                              <span className="text-xl font-bold font-mono text-emerald-400">
+                                {activeClip.complianceReport.passedCount}
+                              </span>
+                              <span className="text-[10px] text-neutral-500">
+                                dari {activeClip.complianceReport.checks.length} checks
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="p-3.5 bg-neutral-950 border border-neutral-800 rounded-xl">
+                            <span className="text-[10px] text-neutral-500 uppercase font-mono font-semibold">
+                              Catatan Revisi
+                            </span>
+                            <div className="mt-1 flex items-baseline gap-1">
+                              <span className="text-xl font-bold font-mono text-amber-400">
+                                {activeClip.complianceReport.reviewCount + activeClip.complianceReport.failedCount}
+                              </span>
+                              <span className="text-[10px] text-neutral-500">butuh perbaikan</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Checklist Details */}
+                        <div className="space-y-2">
+                          <h4 className="text-xs font-semibold text-neutral-300">
+                            Checklist Rincian Audit Kepatuhan:
+                          </h4>
+                          <div className="space-y-2">
+                            {activeClip.complianceReport.checks.map((check, idx) => (
+                              <div
+                                key={idx}
+                                className={`p-3 rounded-xl border text-xs space-y-1.5 transition-all ${
+                                  check.status === 'PASS'
+                                    ? 'bg-neutral-950/40 border-neutral-800/80'
+                                    : check.status === 'NEEDS_REVIEW'
+                                    ? 'bg-amber-500/5 border-amber-500/30'
+                                    : 'bg-rose-500/5 border-rose-500/30'
+                                }`}
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    {check.status === 'PASS' && (
+                                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                                    )}
+                                    {check.status === 'NEEDS_REVIEW' && (
+                                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                                    )}
+                                    {check.status === 'FAIL' && (
+                                      <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                                    )}
+                                    <span className="font-semibold text-neutral-100">{check.ruleName}</span>
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-neutral-900 border border-neutral-800 font-mono text-neutral-400 uppercase">
+                                      {check.verifiedBy === 'deterministic' ? 'Deterministik' : 'Analisis AI'}
+                                    </span>
+                                  </div>
+
+                                  {check.timestampRange && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setCurrentTime(check.timestampRange![0])}
+                                      className="text-[10px] font-mono text-lime-400 hover:underline bg-lime-400/10 px-2 py-0.5 rounded shrink-0 cursor-pointer"
+                                      title="Lompat ke detik ini pada video"
+                                    >
+                                      ⏱️ {check.timestampRange[0].toFixed(1)}s - {check.timestampRange[1].toFixed(1)}s
+                                    </button>
+                                  )}
+                                </div>
+
+                                <p className="text-neutral-400 pl-6 leading-relaxed text-[11px]">
+                                  {check.evidence}
+                                </p>
+
+                                {check.recommendation && (
+                                  <div className="ml-6 p-2 bg-neutral-900/80 border border-amber-500/20 rounded-lg text-amber-300/90 text-[11px]">
+                                    💡 <strong>Saran Perbaikan:</strong> {check.recommendation}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="p-6 text-center bg-neutral-950/60 rounded-xl border border-neutral-800">
+                        <p className="text-xs text-neutral-400">
+                          Klip ini belum diaudit terhadap brief "{activeBrief.campaignName}".
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => handleEvaluateCompliance()}
+                          disabled={isEvaluatingCompliance}
+                          className="mt-3 px-4 py-1.5 bg-lime-400 text-neutral-950 text-xs font-bold rounded-lg cursor-pointer"
+                        >
+                          Mulai Audit Sekarang
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Campaign Caption Generator Studio */}
+                    <div className="pt-4 border-t border-neutral-800 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-lime-400" />
+                            <span>Campaign Caption Generator (Patuh Brief)</span>
+                          </h4>
+                          <p className="text-[11px] text-neutral-400 mt-0.5">
+                            Menghasilkan caption dengan opening hook wajib, mention resmi, dan tagar wajib yang terpisah rapi.
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleGenerateCampaignCaption}
+                          disabled={isGeneratingCampaignCaption}
+                          className="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-lime-400 text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer transition-colors"
+                        >
+                          {isGeneratingCampaignCaption ? (
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Sparkles className="w-3.5 h-3.5" />
+                          )}
+                          <span>{campaignCaptions ? 'Regenerate Caption' : 'Buat Caption Kampanye'}</span>
+                        </button>
+                      </div>
+
+                      {/* Platform selector */}
+                      <div className="flex items-center gap-1.5 bg-neutral-950 p-1 rounded-xl border border-neutral-800 max-w-sm">
+                        {(['tiktok', 'instagram', 'youtube', 'threads'] as const).map((plat) => (
+                          <button
+                            key={plat}
+                            type="button"
+                            onClick={() => setCampaignCaptionPlatform(plat)}
+                            className={`flex-1 py-1 text-[11px] font-semibold rounded-lg capitalize transition-colors cursor-pointer ${
+                              campaignCaptionPlatform === plat
+                                ? 'bg-neutral-800 text-lime-400 border border-neutral-700/80 shadow-sm'
+                                : 'text-neutral-400 hover:text-white'
+                            }`}
+                          >
+                            {plat}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Caption Preview Box */}
+                      {campaignCaptions && (
+                        <div className="space-y-2">
+                          {(() => {
+                            const currentCap = campaignCaptions[campaignCaptionPlatform];
+                            if (!currentCap) return null;
+                            return (
+                              <div className="p-3.5 bg-neutral-950 border border-neutral-800 rounded-xl space-y-3">
+                                <div className="flex items-center justify-between text-[11px] text-neutral-400">
+                                  <span className="font-semibold text-lime-400 capitalize">
+                                    Format: {campaignCaptionPlatform} ({currentCap.characterCount} Karakter)
+                                  </span>
+                                  <span className="text-neutral-500 font-mono">
+                                    Sumber: {campaignCaptions.generatedBy === 'gemini' ? 'Gemini AI' : 'Rule-Based Fallback'}
+                                  </span>
+                                </div>
+
+                                <textarea
+                                  rows={5}
+                                  readOnly
+                                  value={currentCap.fullCaption}
+                                  className="w-full bg-neutral-900 border border-neutral-800/80 rounded-lg p-2.5 text-xs text-neutral-200 font-sans leading-relaxed resize-none focus:outline-none"
+                                />
+
+                                <div className="flex items-center justify-between pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      navigator.clipboard.writeText(currentCap.fullCaption);
+                                      setCopiedCampaignCaption(true);
+                                      setTimeout(() => setCopiedCampaignCaption(false), 2000);
+                                    }}
+                                    className="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-neutral-200 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
+                                  >
+                                    {copiedCampaignCaption ? (
+                                      <>
+                                        <CheckCheck className="w-3.5 h-3.5 text-lime-400" />
+                                        <span>Tersalin!</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="w-3.5 h-3.5 text-neutral-400" />
+                                        <span>Salin Caption</span>
+                                      </>
+                                    )}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => onNavigate('publishing')}
+                                    className="px-3 py-1.5 bg-lime-400/15 hover:bg-lime-400/25 text-lime-400 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
+                                  >
+                                    <Share2 className="w-3.5 h-3.5" />
+                                    <span>Jadwalkan di Publishing Studio</span>
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })()}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
             )}
 

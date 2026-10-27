@@ -85,6 +85,13 @@ export const Navbar: React.FC<NavbarProps> = ({
       badge: 'Sosial',
     },
     {
+      id: 'campaigns',
+      label: 'Campaign Brief',
+      sublabel: 'Brief kampanye, narasi wajib, & compliance AI',
+      icon: Sparkles,
+      badge: 'AI',
+    },
+    {
       id: 'settings',
       label: 'Pengaturan & Storage',
       sublabel: 'API Keys BYOK, Groq, & pembersih disk',

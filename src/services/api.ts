@@ -28,6 +28,8 @@ import {
   AudioMixConfig,
   BRollConfig,
   AiHookOption,
+  CampaignBrief,
+  ClipComplianceReport,
 } from '../types';
 
 export interface ProjectCreationOptions {
@@ -47,6 +49,7 @@ export interface ProjectCreationOptions {
   audioMix?: AudioMixConfig;
   brollConfig?: BRollConfig;
   clipperNotes?: string;
+  campaignBriefId?: string;
 }
 
 export interface UploadProgressInfo {
@@ -641,6 +644,7 @@ export class ApiClient {
         cropMode: params.cropMode ?? 'blur_background',
         hookConfig: params.hookConfig,
         clipperNotes: params.clipperNotes,
+        campaignBriefId: params.campaignBriefId,
         watermark: params.watermark,
         audioMix: params.audioMix,
         brollConfig: params.brollConfig,
@@ -1169,6 +1173,141 @@ export class ApiClient {
     });
     if (!res.ok) throw new Error('Gagal menjalankan aksi massal pada antrean.');
     return res.json();
+  }
+
+  // ============================================================================
+  // CAMPAIGN BRIEFS & COMPLIANCE
+  // ============================================================================
+
+  async getCampaignBriefs(): Promise<CampaignBrief[]> {
+    const res = await this.authFetch(`${this.baseUrl}/api/campaign-briefs`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal memuat campaign briefs');
+    return data.briefs || [];
+  }
+
+  async createCampaignBrief(briefData: Partial<CampaignBrief>): Promise<CampaignBrief> {
+    const res = await this.authFetch(`${this.baseUrl}/api/campaign-briefs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(briefData),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal menyimpan campaign brief');
+    return data.brief;
+  }
+
+  async getCampaignBrief(id: string): Promise<CampaignBrief> {
+    const res = await this.authFetch(`${this.baseUrl}/api/campaign-briefs/${encodeURIComponent(id)}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Campaign brief tidak ditemukan');
+    return data.brief;
+  }
+
+  async updateCampaignBrief(id: string, briefData: Partial<CampaignBrief>): Promise<CampaignBrief> {
+    const res = await this.authFetch(`${this.baseUrl}/api/campaign-briefs/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(briefData),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal memperbarui campaign brief');
+    return data.brief;
+  }
+
+  async deleteCampaignBrief(id: string): Promise<void> {
+    const res = await this.authFetch(`${this.baseUrl}/api/campaign-briefs/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal menghapus campaign brief');
+  }
+
+  async duplicateCampaignBrief(id: string): Promise<CampaignBrief> {
+    const res = await this.authFetch(`${this.baseUrl}/api/campaign-briefs/duplicate/${encodeURIComponent(id)}`, {
+      method: 'POST',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal menduplikasi campaign brief');
+    return data.brief;
+  }
+
+  async parseCampaignBriefDocument(payload: {
+    file?: File;
+    text?: string;
+    url?: string;
+  }): Promise<CampaignBrief> {
+    let body: any;
+    const headers: Record<string, string> = {};
+
+    if (payload.file) {
+      const formData = new FormData();
+      formData.append('file', payload.file);
+      if (payload.text) formData.append('rawText', payload.text);
+      if (payload.url) formData.append('sourceUrl', payload.url);
+      body = formData;
+    } else {
+      headers['Content-Type'] = 'application/json';
+      body = JSON.stringify({
+        rawText: payload.text,
+        sourceUrl: payload.url,
+      });
+    }
+
+    const res = await this.authFetch(`${this.baseUrl}/api/campaign-briefs/parse-document`, {
+      method: 'POST',
+      headers,
+      body,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal mengekstrak brief dari dokumen');
+    return data.brief;
+  }
+
+  async validateClipCompliance(
+    briefId: string,
+    payload: {
+      clip: ClipCandidate;
+      projectId?: string;
+      clipId?: string;
+      transcriptText?: string;
+      captionText?: string;
+      targetPlatform?: string;
+    }
+  ): Promise<ClipComplianceReport> {
+    const res = await this.authFetch(
+      `${this.baseUrl}/api/campaign-briefs/${encodeURIComponent(briefId)}/validate-clip`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal memvalidasi kepatuhan klip');
+    return data.report;
+  }
+
+  async generateCampaignCaption(
+    briefId: string,
+    payload: {
+      clipTitle: string;
+      transcriptText: string;
+      customInstructions?: string;
+      platform?: string;
+    }
+  ): Promise<any> {
+    const res = await this.authFetch(
+      `${this.baseUrl}/api/campaign-briefs/${encodeURIComponent(briefId)}/generate-caption`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal menghasilkan caption kampanye');
+    return data.captions;
   }
 }
 

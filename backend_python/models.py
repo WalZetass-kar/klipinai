@@ -127,6 +127,8 @@ class MomentCandidate(BaseModel):
     hook_3lines: Optional[Hook3Lines] = None
     hook_default: Optional[str] = None
     hook_config: Optional[HookConfig] = None
+    selection_reason: Optional[str] = None
+    campaign_compliance_score: Optional[float] = None
 
 
 class AnalyzeMomentsRequest(BaseModel):
@@ -152,6 +154,14 @@ class AnalyzeMomentsRequest(BaseModel):
     preserve_chronological_order: bool = Field(
         default=True,
         validation_alias=AliasChoices("preserve_chronological_order", "preserveChronologicalOrder"),
+    )
+    clipper_notes: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("clipper_notes", "clipperNotes"),
+    )
+    campaign_brief: Optional[Dict[str, Any]] = Field(
+        default=None,
+        validation_alias=AliasChoices("campaign_brief", "campaignBrief"),
     )
 
 

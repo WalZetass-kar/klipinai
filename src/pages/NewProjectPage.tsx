@@ -185,6 +185,12 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
   const [isUploadPaused, setIsUploadPaused] = useState(false);
   const [title, setTitle] = useState('');
   const [clipperNotes, setClipperNotes] = useState<string>('');
+  const [availableBriefs, setAvailableBriefs] = useState<import('../types').CampaignBrief[]>([]);
+  const [selectedBriefId, setSelectedBriefId] = useState<string>('');
+
+  useEffect(() => {
+    api.getCampaignBriefs().then(setAvailableBriefs).catch(() => {});
+  }, []);
 
   // Auto Split settings
   const [targetSegmentPreset, setTargetSegmentPreset] = useState<number | 'custom'>(30);
@@ -525,6 +531,7 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
       normalizeAudio,
       autoRenderAllClips,
       clipperNotes: clipperNotes.trim() || undefined,
+      campaignBriefId: selectedBriefId || undefined,
     };
 
     const effectiveAspectRatio: AspectRatio =
@@ -638,6 +645,9 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
         onTitleChange={setTitle}
         clipperNotes={clipperNotes}
         onClipperNotesChange={setClipperNotes}
+        campaignBriefId={selectedBriefId}
+        onCampaignBriefIdChange={setSelectedBriefId}
+        availableBriefs={availableBriefs}
         hookConfig={hookConfig}
         onHookConfigChange={setHookConfig}
         cropMode={cropMode}
@@ -1221,6 +1231,63 @@ export const NewProjectPage: React.FC<NewProjectPageProps> = ({
               placeholder="Misal: Podcast Bisnis Episode 12 - Full Partisi / Highlight"
               className="w-full px-4 py-2.5 text-xs bg-neutral-950 border border-neutral-800/80 rounded-xl text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-lime-400 leading-relaxed"
             />
+          </div>
+
+          {/* CAMPAIGN BRIEF INTEGRATION SELECTOR */}
+          <div className="pt-4 border-t border-neutral-800/80 space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-neutral-200 flex items-center gap-2">
+                <Sparkles className="w-3.5 h-3.5 text-lime-400" />
+                <span>Tautkan Campaign Brief Kreator (Opsional)</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => onNavigate('campaigns')}
+                className="text-[11px] text-lime-400 hover:text-lime-300 font-medium underline"
+              >
+                + Kelola / Buat Brief
+              </button>
+            </div>
+            <select
+              value={selectedBriefId}
+              onChange={(e) => {
+                const bId = e.target.value;
+                setSelectedBriefId(bId);
+                const found = availableBriefs.find((b) => b.id === bId);
+                if (found) {
+                  if (found.minimumDurationSeconds) setMinDurationSeconds(found.minimumDurationSeconds);
+                  if (found.maximumDurationSeconds) setMaxDurationSeconds(found.maximumDurationSeconds);
+                  if (!clipperNotes.trim() && found.requiredNarratives?.length) {
+                    setClipperNotes(
+                      `Panduan Campaign: ${found.campaignName}\n` +
+                        found.requiredNarratives.map((n) => `• Wajib bahas: ${n.rule}`).join('\n')
+                    );
+                  }
+                }
+              }}
+              className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-800 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
+            >
+              <option value="">-- Tanpa Campaign Brief (Mode Reguler) --</option>
+              {availableBriefs.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.campaignName} {b.brandName ? `(${b.brandName})` : ''} - {b.requiredNarratives?.length || 0} narasi wajib
+                </option>
+              ))}
+            </select>
+            {selectedBriefId && (() => {
+              const b = availableBriefs.find((item) => item.id === selectedBriefId);
+              if (!b) return null;
+              return (
+                <div className="p-2.5 bg-lime-400/10 border border-lime-400/20 rounded-xl text-xs text-lime-300 flex items-center justify-between">
+                  <span>
+                    Brief Aktif: <strong>{b.campaignName}</strong> ({b.minimumDurationSeconds || 0}s - {b.maximumDurationSeconds || 'unlimited'}s)
+                  </span>
+                  <span className="text-[10px] bg-lime-400/20 px-2 py-0.5 rounded font-mono font-bold">
+                    {b.targetPlatforms?.join(', ') || 'Semua Platform'}
+                  </span>
+                </div>
+              );
+            })()}
           </div>
 
           {/* MATERI & BRIEF CLIPPER UNTUK AI (CLIPPERS KNOWLEDGE CONTEXT) */}

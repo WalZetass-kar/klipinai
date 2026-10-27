@@ -12,9 +12,10 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "bun run tests/integration.test.ts && bun run tests/social_publishing.test.ts",
+    "test": "bun run tests/integration.test.ts && bun run tests/social_publishing.test.ts && bun run tests/campaign_brief.test.ts",
     "test:integration": "bun run tests/integration.test.ts",
     "test:social": "bun run tests/social_publishing.test.ts",
+    "test:campaign": "bun run tests/campaign_brief.test.ts",
     "test:python": "cd backend_python && python3 -m pytest test_pipeline.py",
     "test:all": "npm run test && npm run test:python"
   },

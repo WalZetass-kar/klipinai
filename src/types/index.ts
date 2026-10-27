@@ -2,6 +2,8 @@
  * Klipin AI - Core TypeScript Definitions & API Contracts
  */
 
+export * from './campaign';
+
 export type AspectRatio = '9:16' | '1:1' | '16:9' | 'original';
 
 export type SplitMode = 'auto_split' | 'ai_highlight';
@@ -22,6 +24,7 @@ export type PageRoute =
   | 'workspace'
   | 'export'
   | 'publishing'
+  | 'campaigns'
   | 'settings';
 
 export type SocialPlatform = 'instagram' | 'tiktok' | 'youtube';
@@ -316,6 +319,8 @@ export interface ClipCandidate {
   segmentError?: string;
   retryCount?: number;
   filesizeBytes?: number;
+  campaignBriefId?: string;
+  complianceReport?: import('./campaign').ClipComplianceReport;
 }
 
 export interface Project {
@@ -345,6 +350,7 @@ export interface Project {
   audioMix?: AudioMixConfig;
   brollConfig?: BRollConfig;
   clipperNotes?: string;
+  campaignBriefId?: string;
   estimatedSegmentCount?: number;
   manifest?: SplitManifest;
   status: JobStage;
