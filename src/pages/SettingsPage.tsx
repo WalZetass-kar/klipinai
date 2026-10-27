@@ -47,6 +47,33 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [isCleaning, setIsCleaning] = useState(false);
   const [statusIsError, setStatusIsError] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [testLoading, setTestLoading] = useState<Record<string, boolean>>({});
+  const [testResult, setTestResult] = useState<Record<string, { success: boolean; latencyMs: number; message: string; modelUsed: string } | null>>({});
+
+  const handleTestProvider = async (provider: string) => {
+    setTestLoading((prev) => ({ ...prev, [provider]: true }));
+    setTestResult((prev) => ({ ...prev, [provider]: null }));
+    try {
+      const apiKey = (formState as any)[`${provider}ApiKey`];
+      const res = await api.testAIConnection({
+        provider,
+        apiKey,
+      });
+      setTestResult((prev) => ({ ...prev, [provider]: res }));
+    } catch (err: any) {
+      setTestResult((prev) => ({
+        ...prev,
+        [provider]: {
+          success: false,
+          latencyMs: 0,
+          message: err.message || 'Koneksi gagal atau timed out',
+          modelUsed: 'unknown',
+        },
+      }));
+    } finally {
+      setTestLoading((prev) => ({ ...prev, [provider]: false }));
+    }
+  };
   const isDirty = JSON.stringify(formState) !== JSON.stringify(settings);
   useNavigationGuard(isDirty || isSaving, 'Pengaturan belum tersimpan. Tinggalkan halaman dan buang perubahan?');
 
@@ -519,20 +546,111 @@ python3 -m uvicorn backend_python.main:app --host 0.0.0.0 --port 8085`}
           </p>
 
           <div className="space-y-4 pt-1">
+            {/* Free-Only Mode Guard */}
+            <div className="bg-neutral-950/80 border border-lime-500/30 rounded-xl p-5 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-lime-400"></span>
+                    <label className="text-xs font-bold text-neutral-100 uppercase tracking-wide">
+                      Mode FREE-ONLY (Hemat Biaya - Prioritas Model Gratis)
+                    </label>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-lime-500/10 text-lime-400 border border-lime-500/30">
+                      100% BEBAS BIAYA
+                    </span>
+                  </div>
+                  <p className="text-xs text-neutral-400 leading-relaxed">
+                    Saat mode ini aktif, Klipin AI secara ketat HANYA memanggil model AI gratis (seperti Groq Developer Tier, model OpenRouter berakhiran <code className="text-lime-300">:free</code>, atau Google AI Studio free quota). Sistem menolak penggunaan model berbayar secara sembunyi-sembunyi agar saldo Anda 100% aman.
+                  </p>
+                </div>
+                <label className="relative inline-flex items-center cursor-pointer flex-shrink-0 self-start sm:self-center">
+                  <input
+                    type="checkbox"
+                    checked={formState.freeOnlyAiMode ?? true}
+                    onChange={(e) => setFormState({ ...formState, freeOnlyAiMode: e.target.checked })}
+                    className="sr-only peer"
+                  />
+                  <div className="w-11 h-6 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-neutral-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-lime-500"></div>
+                </label>
+              </div>
+            </div>
+
+            {/* Preferred AI Provider */}
+            <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-xl p-5 space-y-3">
+              <label className="text-xs font-semibold text-neutral-200 block">
+                Provider AI Utama (AI Orchestrator &amp; Assistant)
+              </label>
+              <select
+                value={formState.preferredAiProvider || 'groq'}
+                onChange={(e) => setFormState({ ...formState, preferredAiProvider: e.target.value as any })}
+                className="w-full px-4 py-2.5 text-xs bg-neutral-900 border border-neutral-700/80 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
+              >
+                <option value="groq">Groq Cloud (Default - Super Cepat &amp; LLaMA 3.3 70B Versatile)</option>
+                <option value="openrouter">OpenRouter API (Koleksi Model Gratis :free &amp; Variatif)</option>
+                <option value="gemini">Google Gemini AI (Multimodal &amp; Gemini 2.5 Flash)</option>
+                <option value="custom">Custom / Local LLM (Ollama / vLLM OpenAI-Compatible)</option>
+              </select>
+            </div>
+
+            {/* Custom Local Endpoint */}
+            {formState.preferredAiProvider === 'custom' && (
+              <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-xl p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-neutral-200">
+                    Endpoint LLM Lokal / Mandiri
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => handleTestProvider('custom')}
+                    disabled={testLoading['custom']}
+                    className="text-xs text-lime-400 hover:text-lime-300 font-medium flex items-center gap-1.5"
+                  >
+                    {testLoading['custom'] && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+                    Uji Koneksi Local
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={formState.customAiEndpoint || ''}
+                  onChange={(e) => setFormState({ ...formState, customAiEndpoint: e.target.value })}
+                  placeholder="http://127.0.0.1:11434/v1/chat/completions"
+                  className="w-full px-4 py-2.5 text-xs font-mono bg-neutral-900 border border-neutral-700/80 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
+                />
+                {testResult['custom'] && (
+                  <div className={`p-2.5 rounded-lg text-xs font-mono flex items-center justify-between ${testResult['custom'].success ? 'bg-lime-950/40 border border-lime-800/40 text-lime-300' : 'bg-red-950/40 border border-red-800/40 text-red-300'}`}>
+                    <span>{testResult['custom'].message}</span>
+                    {testResult['custom'].success && <span>{testResult['custom'].latencyMs}ms</span>}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Groq Cloud */}
             <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-xl p-5 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
                 <label className="text-xs font-semibold text-neutral-200 flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-lime-400 animate-pulse"></span>
                   Groq Cloud API Key (Whisper-large-v3 ~300x Real-time &amp; LLaMA 3.3 70B)
                 </label>
-                <a
-                  href="https://console.groq.com/keys"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-xs text-lime-400 hover:underline flex items-center gap-1 font-medium"
-                >
-                  Dapatkan Kunci Gratis di console.groq.com ↗
-                </a>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => handleTestProvider('groq')}
+                    disabled={testLoading['groq']}
+                    className="text-xs text-lime-400 hover:text-lime-300 font-medium flex items-center gap-1"
+                  >
+                    {testLoading['groq'] && <RefreshCw className="w-3 h-3 animate-spin" />}
+                    Uji Koneksi
+                  </button>
+                  <a
+                    href="https://console.groq.com/keys"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs text-lime-400 hover:underline flex items-center gap-1 font-medium"
+                  >
+                    Dapatkan Kunci Gratis ↗
+                  </a>
+                </div>
               </div>
               <input
                 aria-label="Groq Cloud API Key"
@@ -545,24 +663,92 @@ python3 -m uvicorn backend_python.main:app --host 0.0.0.0 --port 8085`}
                 placeholder="gsk_..."
                 className="w-full px-4 py-2.5 text-xs font-mono bg-neutral-900 border border-neutral-700/80 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
               />
+              {testResult['groq'] && (
+                <div className={`p-2.5 rounded-lg text-xs font-mono flex items-center justify-between ${testResult['groq'].success ? 'bg-lime-950/40 border border-lime-800/40 text-lime-300' : 'bg-red-950/40 border border-red-800/40 text-red-300'}`}>
+                  <span>{testResult['groq'].message} ({testResult['groq'].modelUsed})</span>
+                  {testResult['groq'].success && <span>{testResult['groq'].latencyMs}ms</span>}
+                </div>
+              )}
               <p className="text-xs text-neutral-400 leading-relaxed">
-                ⭐ Rekomendasi Utama: Free tier Groq memberikan kuota transkripsi audio Whisper-large-v3 berkecepatan tinggi (~300x realtime) dengan timestamp kata presisi.
+                ⭐ Rekomendasi Utama: Free tier Groq memberikan kuota transkripsi audio Whisper-large-v3 berkecepatan tinggi (~300x realtime) dan inferensi cepat LLaMA 3.3 70B.
               </p>
             </div>
 
+            {/* OpenRouter API */}
             <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-xl p-5 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-                <label className="text-xs font-semibold text-neutral-200">
-                  Google Gemini API Key (Gemini 2.5 Flash / Pro)
+                <label className="text-xs font-semibold text-neutral-200 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-cyan-400"></span>
+                  OpenRouter API Key (Akses Model Gratis :free LLaMA, Gemini, DeepSeek, Qwen)
                 </label>
-                <a
-                  href="https://aistudio.google.com/app/apikey"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-xs text-lime-400 hover:underline flex items-center gap-1 font-medium"
-                >
-                  Dapatkan Kunci di aistudio.google.com ↗
-                </a>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => handleTestProvider('openrouter')}
+                    disabled={testLoading['openrouter']}
+                    className="text-xs text-lime-400 hover:text-lime-300 font-medium flex items-center gap-1"
+                  >
+                    {testLoading['openrouter'] && <RefreshCw className="w-3 h-3 animate-spin" />}
+                    Uji Koneksi
+                  </button>
+                  <a
+                    href="https://openrouter.ai/keys"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs text-lime-400 hover:underline flex items-center gap-1 font-medium"
+                  >
+                    Dapatkan Kunci di openrouter.ai ↗
+                  </a>
+                </div>
+              </div>
+              <input
+                aria-label="OpenRouter API Key"
+                autoComplete="off"
+                type="password"
+                value={formState.openrouterApiKey || ''}
+                onChange={(e) =>
+                  setFormState({ ...formState, openrouterApiKey: e.target.value })
+                }
+                placeholder="sk-or-v1-..."
+                className="w-full px-4 py-2.5 text-xs font-mono bg-neutral-900 border border-neutral-700/80 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
+              />
+              {testResult['openrouter'] && (
+                <div className={`p-2.5 rounded-lg text-xs font-mono flex items-center justify-between ${testResult['openrouter'].success ? 'bg-lime-950/40 border border-lime-800/40 text-lime-300' : 'bg-red-950/40 border border-red-800/40 text-red-300'}`}>
+                  <span>{testResult['openrouter'].message} ({testResult['openrouter'].modelUsed})</span>
+                  {testResult['openrouter'].success && <span>{testResult['openrouter'].latencyMs}ms</span>}
+                </div>
+              )}
+              <p className="text-xs text-neutral-400 leading-relaxed">
+                Membuka akses ke beragam variasi model AI open-source tier :free untuk orchestrator intent reasoning dan pembuatan caption tanpa dipungut biaya.
+              </p>
+            </div>
+
+            {/* Google Gemini */}
+            <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-xl p-5 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                <label className="text-xs font-semibold text-neutral-200 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-blue-400"></span>
+                  Google Gemini API Key (Gemini 2.5 Flash / Multimodal Video)
+                </label>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => handleTestProvider('gemini')}
+                    disabled={testLoading['gemini']}
+                    className="text-xs text-lime-400 hover:text-lime-300 font-medium flex items-center gap-1"
+                  >
+                    {testLoading['gemini'] && <RefreshCw className="w-3 h-3 animate-spin" />}
+                    Uji Koneksi
+                  </button>
+                  <a
+                    href="https://aistudio.google.com/app/apikey"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs text-lime-400 hover:underline flex items-center gap-1 font-medium"
+                  >
+                    Dapatkan Kunci di aistudio.google.com ↗
+                  </a>
+                </div>
               </div>
               <input
                 aria-label="Google Gemini API Key"
@@ -575,6 +761,12 @@ python3 -m uvicorn backend_python.main:app --host 0.0.0.0 --port 8085`}
                 placeholder="AIzaSy..."
                 className="w-full px-4 py-2.5 text-xs font-mono bg-neutral-900 border border-neutral-700/80 rounded-xl text-neutral-100 focus:outline-none focus:border-lime-400"
               />
+              {testResult['gemini'] && (
+                <div className={`p-2.5 rounded-lg text-xs font-mono flex items-center justify-between ${testResult['gemini'].success ? 'bg-lime-950/40 border border-lime-800/40 text-lime-300' : 'bg-red-950/40 border border-red-800/40 text-red-300'}`}>
+                  <span>{testResult['gemini'].message} ({testResult['gemini'].modelUsed})</span>
+                  {testResult['gemini'].success && <span>{testResult['gemini'].latencyMs}ms</span>}
+                </div>
+              )}
               <p className="text-xs text-neutral-400 leading-relaxed">
                 Digunakan untuk fallback transkripsi multimodal langsung dan generator judul/caption media sosial otomatis di halaman Workspace.
               </p>

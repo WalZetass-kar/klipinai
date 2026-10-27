@@ -30,6 +30,8 @@ tests/tmp/
 storage/clips/*
 storage/uploads/*
 storage/temp/*
+temp/*
+temp/
 storage/transcript_cache.json
 storage/*.key
 storage/secret.key

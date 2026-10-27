@@ -47,6 +47,7 @@ export function scrubSensitiveLogText(text: string): string {
   return text
     .replace(/AIza[0-9A-Za-z-_]{20,}/g, '[REDACTED_GEMINI_KEY]')
     .replace(/gsk_[0-9A-Za-z]{20,}/g, '[REDACTED_GROQ_KEY]')
+    .replace(/sk-or-v1-[0-9a-zA-Z]{20,}/g, '[REDACTED_OPENROUTER_KEY]')
     .replace(/(client_secret|client_id|access_token|refresh_token)=[^\s&]+/gi, '$1=[REDACTED]')
     .replace(/Bearer\s+[A-Za-z0-9-_.]+/gi, 'Bearer [REDACTED_TOKEN]')
     .replace(/https?:\/\/[^\s]+/g, (url) => {

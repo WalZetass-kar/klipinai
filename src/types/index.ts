@@ -450,12 +450,19 @@ export interface AppSettings {
   chunkSizeMb?: number;
   groqApiKey?: string;
   geminiApiKey?: string;
+  openrouterApiKey?: string;
   hasGroqApiKey?: boolean;
   hasGeminiApiKey?: boolean;
+  hasOpenrouterApiKey?: boolean;
   groqApiKeyMasked?: string;
   geminiApiKeyMasked?: string;
+  openrouterApiKeyMasked?: string;
   groqApiKeyEnc?: string;
   geminiApiKeyEnc?: string;
+  openrouterApiKeyEnc?: string;
+  freeOnlyAiMode?: boolean;
+  preferredAiProvider?: AIProviderId;
+  customAiEndpoint?: string;
 }
 
 export interface StorageConfigInfo {
@@ -527,4 +534,44 @@ export interface AuthSessionResponse {
   token: string;
   user: AuthUser;
   expiresAt: number;
+}
+
+export type AIProviderId = 'groq' | 'openrouter' | 'gemini' | 'custom';
+
+export interface AIModelInfo {
+  id: string;
+  name: string;
+  provider: AIProviderId;
+  isFree: boolean;
+  contextWindow: number;
+  supportsStructuredOutput: boolean;
+  supportsVision: boolean;
+  supportsToolCalling: boolean;
+  recommendedFor: string[];
+}
+
+export interface OrchestratorAction {
+  id: string;
+  type: string;
+  title: string;
+  reasoning: string;
+  payload: Record<string, any>;
+  isRiskyOrDestructive: boolean;
+  requiresConfirmation: boolean;
+}
+
+export interface OrchestratorPlan {
+  id: string;
+  projectId: string;
+  clipId?: string;
+  userPrompt: string;
+  intentSummary: string;
+  confidenceScore: number;
+  actions: OrchestratorAction[];
+  clarificationsOrConflicts: string[];
+  requiresUserConfirmation: boolean;
+  estimatedCost: 'FREE' | 'PAID';
+  providerUsed: string;
+  modelUsed: string;
+  createdAt: string;
 }

@@ -24,6 +24,7 @@ import {
   AlertTriangle,
   ExternalLink,
   ArrowRight,
+  Bot,
 } from 'lucide-react';
 import {
   AiHookOption,
@@ -46,6 +47,8 @@ import {
   WatermarkConfig,
   CampaignBrief,
   ClipComplianceReport,
+  OrchestratorPlan,
+  OrchestratorAction,
 } from '../types';
 import { SUBTITLE_PRESETS } from '../data/demoData';
 import { VideoPreviewPlayer } from '../components/VideoPreviewPlayer';
@@ -127,8 +130,17 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
     }
   }, [project.clips, project.activeClipId, selectedClipId]);
   const [activeTab, setActiveTab] = useState<
-    'moments' | 'trim' | 'subtitles' | 'audio_broll' | 'social_copy' | 'campaign_compliance' | 'transcript'
-  >('moments');
+    'ai_orchestrator' | 'moments' | 'trim' | 'subtitles' | 'audio_broll' | 'social_copy' | 'campaign_compliance' | 'transcript'
+  >('ai_orchestrator');
+
+  // AI Orchestrator State
+  const [orchestratorPrompt, setOrchestratorPrompt] = useState('');
+  const [isPlanning, setIsPlanning] = useState(false);
+  const [isExecutingPlan, setIsExecutingPlan] = useState(false);
+  const [orchestratorPlan, setOrchestratorPlan] = useState<OrchestratorPlan | null>(null);
+  const [selectedActionIds, setSelectedActionIds] = useState<string[]>([]);
+  const [orchestratorError, setOrchestratorError] = useState<string | null>(null);
+  const [orchestratorSuccessMsg, setOrchestratorSuccessMsg] = useState<string | null>(null);
 
   // Campaign Brief & Compliance State
   const [availableBriefs, setAvailableBriefs] = useState<CampaignBrief[]>([]);
@@ -237,6 +249,57 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
       setActionError(err.message || 'Gagal menambahkan ke antrean.');
       showToast(`Gagal menambahkan ke antrean: ${err.message || 'Kesalahan'}`);
       throw err;
+    }
+  };
+
+  const handleGenerateOrchestratorPlan = async (customPrompt?: string) => {
+    const promptToUse = (customPrompt || orchestratorPrompt).trim();
+    if (!promptToUse) return;
+    setIsPlanning(true);
+    setOrchestratorError(null);
+    setOrchestratorSuccessMsg(null);
+    try {
+      const plan = await api.createOrchestratorPlan({
+        projectId: project.id,
+        clipId: activeClip?.id,
+        prompt: promptToUse,
+        freeOnly: true,
+      });
+      setOrchestratorPlan(plan);
+      setSelectedActionIds(
+        plan.actions.filter((a: OrchestratorAction) => !a.isRiskyOrDestructive).map((a: OrchestratorAction) => a.id)
+      );
+    } catch (err: any) {
+      setOrchestratorError(err.message || 'Gagal menyusun rencana AI Orchestrator.');
+    } finally {
+      setIsPlanning(false);
+    }
+  };
+
+  const handleExecuteOrchestratorPlan = async () => {
+    if (!orchestratorPlan) return;
+    setIsExecutingPlan(true);
+    setOrchestratorError(null);
+    setOrchestratorSuccessMsg(null);
+    try {
+      await onProjectMutation(async () => {
+        const res = await api.executeOrchestratorPlan({
+          projectId: project.id,
+          plan: orchestratorPlan,
+          approvedActionIds: selectedActionIds,
+        });
+        const successCount = res.appliedActions?.filter((a: any) => a.status === 'SUCCESS').length || 0;
+        setOrchestratorSuccessMsg(`Berhasil menerapkan ${successCount} tindakan ke proyek secara otomatis!`);
+        showToast(`Berhasil menerapkan ${successCount} konfigurasi video!`);
+        return res.project;
+      });
+      setOrchestratorPlan(null);
+      setOrchestratorPrompt('');
+    } catch (err: any) {
+      setOrchestratorError(err.message || 'Gagal mengeksekusi rencana AI Orchestrator.');
+      showToast(`Gagal eksekusi: ${err.message}`);
+    } finally {
+      setIsExecutingPlan(false);
     }
   };
 
@@ -827,6 +890,7 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
           {/* Inspector Navigation Tabs */}
           <div className="flex items-center overflow-x-auto no-scrollbar border-b border-neutral-800/80 bg-neutral-950/80 p-1.5 sm:p-2 gap-1 sm:gap-1.5">
             {[
+              { id: 'ai_orchestrator', label: 'AI Orchestrator', icon: Bot, isHighlight: true },
               { id: 'moments', label: 'Kandidat', icon: Sparkles },
               { id: 'trim', label: 'Potong', icon: Scissors },
               { id: 'subtitles', label: 'Subtitle & Hook', icon: Type },
@@ -845,6 +909,8 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
                   className={`shrink-0 flex items-center justify-center gap-1.5 py-2 px-3 sm:px-3.5 text-xs font-semibold rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                     isActive
                       ? 'bg-neutral-800 text-lime-400 border border-neutral-700/80 shadow-sm'
+                      : tab.isHighlight
+                      ? 'text-lime-400/90 hover:text-lime-300 hover:bg-lime-950/30'
                       : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900/60'
                   }`}
                 >
@@ -856,6 +922,258 @@ export const WorkspacePage: React.FC<WorkspacePageProps> = ({
           </div>
 
           <div className="p-6 sm:p-7 space-y-6">
+            {/* TAB: AI ORCHESTRATOR */}
+            {activeTab === 'ai_orchestrator' && (
+              <div className="space-y-6">
+                {/* Header Card */}
+                <div className="bg-neutral-950/80 border border-neutral-800 p-5 rounded-2xl space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-xl bg-lime-400/10 border border-lime-400/20 flex items-center justify-center text-lime-400">
+                        <Bot className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-bold text-white tracking-wide uppercase flex items-center gap-2">
+                          <span>AI Video Orchestrator</span>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-lime-400/10 text-lime-400 border border-lime-400/20">
+                            TERHUBUNG LANGSUNG
+                          </span>
+                        </h3>
+                        <p className="text-xs text-neutral-400 mt-0.5">
+                          Kendalikan seluruh pipeline video melalui bahasa natural. AI akan menyusun Action Plan terstruktur yang langsung memodifikasi rasio, layout, subtitle, hook, caption, hingga render.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 self-start sm:self-center">
+                      <span className="text-[11px] font-mono px-2.5 py-1 rounded-md bg-emerald-950/60 text-emerald-400 border border-emerald-800/40 font-semibold flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                        FREE-ONLY GUARD
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Context State Indicator */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-neutral-800/80 text-[11px] font-mono">
+                    <div className="bg-neutral-900/60 p-2 rounded-lg border border-neutral-800/60">
+                      <span className="text-neutral-500 block text-[10px]">Rasio Aktif</span>
+                      <span className="text-neutral-200 font-semibold">{aspectRatio}</span>
+                    </div>
+                    <div className="bg-neutral-900/60 p-2 rounded-lg border border-neutral-800/60">
+                      <span className="text-neutral-500 block text-[10px]">Layout Mode</span>
+                      <span className="text-neutral-200 font-semibold">{cropMode}</span>
+                    </div>
+                    <div className="bg-neutral-900/60 p-2 rounded-lg border border-neutral-800/60">
+                      <span className="text-neutral-500 block text-[10px]">Subtitle Preset</span>
+                      <span className="text-lime-400 font-semibold">{subtitleStyle.presetName || 'Custom'}</span>
+                    </div>
+                    <div className="bg-neutral-900/60 p-2 rounded-lg border border-neutral-800/60">
+                      <span className="text-neutral-500 block text-[10px]">Brief Campaign</span>
+                      <span className="text-neutral-200 truncate block font-semibold">
+                        {activeBrief ? activeBrief.campaignName : 'Tidak Terhubung'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Instruction Input Area */}
+                <div className="space-y-3">
+                  <label className="text-xs font-semibold text-neutral-200 flex items-center justify-between">
+                    <span>Instruksi Alur Video (Bahasa Indonesia Natural)</span>
+                    <span className="text-[11px] text-neutral-500">Ketik instruksi atau pilih pintasan di bawah</span>
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={orchestratorPrompt}
+                    onChange={(e) => setOrchestratorPrompt(e.target.value)}
+                    placeholder="Contoh: Ubah rasio ke 9:16 portrait, buat layout blur background, pakai subtitle cyber yellow, dan pilih hook cand 99..."
+                    className="w-full bg-neutral-900 border border-neutral-800 rounded-xl p-3.5 text-xs text-neutral-100 placeholder:text-neutral-600 focus:outline-none focus:border-lime-400 transition-all font-sans"
+                  />
+
+                  {/* Quick Action Chips */}
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      {
+                        label: '📱 Format TikTok 9:16',
+                        prompt: 'Ubah rasio aspek ke 9:16, layout blur background, dan gunakan subtitle electric lime',
+                      },
+                      {
+                        label: '🔥 Hook & Subtitle Cyber Yellow',
+                        prompt: 'Pilih hook kandidat terbaik dan gunakan subtitle preset cyber yellow',
+                      },
+                      {
+                        label: '📋 Patuhi Brief Campaign & Caption',
+                        prompt: 'Sesuaikan klip dengan brief campaign, buat caption TikTok patuh, dan jalankan audit kepatuhan',
+                      },
+                      {
+                        label: '🎬 Render Klip Final',
+                        prompt: 'Render klip ini menjadi video final 1080p sekarang',
+                      },
+                    ].map((chip, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => {
+                          setOrchestratorPrompt(chip.prompt);
+                          handleGenerateOrchestratorPlan(chip.prompt);
+                        }}
+                        className="text-[11px] px-3 py-1.5 rounded-lg bg-neutral-950 border border-neutral-800 text-neutral-300 hover:text-lime-300 hover:border-lime-500/40 transition-all cursor-pointer font-medium"
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex justify-end pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleGenerateOrchestratorPlan()}
+                      disabled={isPlanning || !orchestratorPrompt.trim()}
+                      className="px-5 py-2.5 rounded-xl bg-lime-400 text-neutral-950 font-bold text-xs hover:bg-lime-300 transition-all shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {isPlanning ? (
+                        <>
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          <span>Menyusun Action Plan...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>Susun Action Plan AI</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Notifications */}
+                {orchestratorError && (
+                  <div className="p-3.5 rounded-xl bg-red-950/40 border border-red-800/60 text-xs text-red-300 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+                    <span>{orchestratorError}</span>
+                  </div>
+                )}
+                {orchestratorSuccessMsg && (
+                  <div className="p-3.5 rounded-xl bg-lime-950/40 border border-lime-800/60 text-xs text-lime-300 flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 text-lime-400" />
+                    <span>{orchestratorSuccessMsg}</span>
+                  </div>
+                )}
+
+                {/* Generated Action Plan View */}
+                {orchestratorPlan && (
+                  <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-5 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-neutral-800/80 pb-3">
+                      <div>
+                        <span className="text-[10px] font-mono uppercase text-neutral-500">Ringkasan Maksud Pengguna</span>
+                        <h4 className="text-xs font-bold text-white mt-0.5">
+                          {orchestratorPlan.intentSummary}
+                        </h4>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-lime-950/60 text-lime-400 border border-lime-800/40">
+                          {orchestratorPlan.providerUsed} · {orchestratorPlan.modelUsed}
+                        </span>
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-neutral-900 text-neutral-300 border border-neutral-800">
+                          {Math.round(orchestratorPlan.confidenceScore * 100)}% Confidence
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Actions List with Checkboxes */}
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between text-xs text-neutral-400">
+                        <span>Tindakan Terencana ({selectedActionIds.length}/{orchestratorPlan.actions.length} Terpilih):</span>
+                        <span className="text-[11px] text-neutral-500">Centang tindakan yang ingin diterapkan</span>
+                      </div>
+
+                      {orchestratorPlan.actions.map((act) => {
+                        const isChecked = selectedActionIds.includes(act.id);
+                        return (
+                          <div
+                            key={act.id}
+                            onClick={() => {
+                              setSelectedActionIds((prev) =>
+                                isChecked ? prev.filter((id) => id !== act.id) : [...prev, act.id]
+                              );
+                            }}
+                            className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-start gap-3 ${
+                              isChecked
+                                ? 'bg-neutral-900/90 border-lime-500/50'
+                                : 'bg-neutral-900/30 border-neutral-800/60 opacity-60'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => {}}
+                              className="mt-0.5 accent-lime-400 rounded cursor-pointer"
+                            />
+                            <div className="space-y-1 flex-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-neutral-800 text-neutral-300 font-semibold">
+                                  {act.type}
+                                </span>
+                                <h5 className="text-xs font-semibold text-neutral-100">{act.title}</h5>
+                                {act.isRiskyOrDestructive && (
+                                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-950/60 text-amber-400 border border-amber-800/40">
+                                    ⚠️ Butuh Konfirmasi
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-neutral-400 leading-relaxed">{act.reasoning}</p>
+                              {act.payload && Object.keys(act.payload).length > 0 && (
+                                <div className="pt-1 flex flex-wrap gap-1.5 font-mono text-[10px] text-neutral-400">
+                                  {Object.entries(act.payload).map(([k, v]) => (
+                                    <span key={k} className="px-1.5 py-0.5 rounded bg-neutral-950 border border-neutral-800">
+                                      {k}: {String(v)}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Bottom Action Controls */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-neutral-800/80">
+                      <div className="text-[11px] text-neutral-400 font-mono">
+                        Estimasi Biaya: <span className="text-lime-400 font-bold">{orchestratorPlan.estimatedCost || 'FREE (Rp 0)'}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setOrchestratorPlan(null)}
+                          className="px-4 py-2 rounded-xl bg-neutral-900 border border-neutral-700 text-neutral-300 text-xs font-medium hover:bg-neutral-800 transition-all cursor-pointer"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleExecuteOrchestratorPlan}
+                          disabled={isExecutingPlan || selectedActionIds.length === 0}
+                          className="px-5 py-2 rounded-xl bg-lime-400 text-neutral-950 font-bold text-xs hover:bg-lime-300 transition-all shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {isExecutingPlan ? (
+                            <>
+                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                              <span>Menerapkan Tindakan...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Terapkan {selectedActionIds.length} Tindakan Terpilih</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* TAB 1: MOMENTS & INDONESIAN TITLE */}
             {activeTab === 'moments' && (
               <div className="space-y-6">

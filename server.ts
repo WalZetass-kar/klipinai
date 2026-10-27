@@ -80,7 +80,13 @@ import {
   CampaignCaptionsBundle,
 } from './server/campaignCaptionGenerator.ts';
 import { evaluateClipCompliance, validateDeterministicRules, summarizeChecks } from './server/campaignCompliance.ts';
-import { SUBTITLE_PRESETS } from './src/data/demoData.ts';
+import { aiRegistry } from './server/aiProviderRegistry.ts';
+import {
+  createOrchestratorPlan,
+  executeOrchestratorPlan,
+  OrchestratorPlan,
+} from './server/aiOrchestrator.ts';
+import { SUBTITLE_PRESETS, DEMO_PROJECTS } from './src/data/demoData.ts';
 import {
   generateSocialContentWithGemini,
   generateRuleBasedSocialContent,
@@ -366,6 +372,44 @@ export function getResolvedGeminiApiKey(): string {
   return process.env.GEMINI_API_KEY || '';
 }
 
+export function getResolvedOpenRouterApiKey(): string {
+  if (db?.settings?.openrouterApiKeyEnc) {
+    try {
+      const dec = decryptSecret(db.settings.openrouterApiKeyEnc);
+      if (dec) return dec;
+    } catch {}
+  }
+  if (db?.settings?.openrouterApiKey && !db.settings.openrouterApiKey.includes('••••')) {
+    return db.settings.openrouterApiKey;
+  }
+  return process.env.OPENROUTER_API_KEY || '';
+}
+
+export function syncAIProviders() {
+  const groqKey = getResolvedGroqApiKey();
+  const geminiKey = getResolvedGeminiApiKey();
+  const openrouterKey = getResolvedOpenRouterApiKey();
+
+  aiRegistry.updateProviderConfig('groq', {
+    apiKey: groqKey,
+    enabled: Boolean(groqKey && groqKey !== 'MY_GROQ_API_KEY'),
+  });
+  aiRegistry.updateProviderConfig('gemini', {
+    apiKey: geminiKey,
+    enabled: Boolean(geminiKey && geminiKey !== 'MY_GEMINI_API_KEY'),
+  });
+  aiRegistry.updateProviderConfig('openrouter', {
+    apiKey: openrouterKey,
+    enabled: Boolean(openrouterKey),
+  });
+  if (db?.settings?.customAiEndpoint) {
+    aiRegistry.updateProviderConfig('custom', {
+      baseUrl: db.settings.customAiEndpoint,
+      enabled: true,
+    });
+  }
+}
+
 function saveDb(data: DatabaseSchema) {
   // Ensure plaintext API keys are never written to disk in plaintext
   const safeData: DatabaseSchema = {
@@ -374,6 +418,7 @@ function saveDb(data: DatabaseSchema) {
       ...data.settings,
       groqApiKey: '',
       geminiApiKey: '',
+      openrouterApiKey: '',
     },
   };
   const uniqueSuffix = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
@@ -492,6 +537,7 @@ if (db.socialCredentials) {
     tiktokClientSecret: db.socialCredentials.encryptedTiktokClientSecret ? decryptSecret(db.socialCredentials.encryptedTiktokClientSecret) : undefined,
   });
 }
+syncAIProviders();
 const projectEvents = new EventEmitter();
 projectEvents.setMaxListeners(200);
 
@@ -560,6 +606,13 @@ export function getAuthorizedProject(
         project = diskProj;
       }
     } catch {}
+  }
+  if (!project && (projectId.startsWith('demo-') || projectId === 'demo-project-001')) {
+    const foundDemo = DEMO_PROJECTS.find((p) => p.id === projectId) || DEMO_PROJECTS[0];
+    if (foundDemo) {
+      project = JSON.parse(JSON.stringify(foundDemo));
+      return { project, status: 200 };
+    }
   }
   if (!project) {
     return { status: 404, error: 'Proyek tidak ditemukan.' };
@@ -6779,6 +6832,7 @@ Setiap hook harus memuat:
   const ALLOWED_SETTINGS_KEYS = new Set([
     'groqApiKey',
     'geminiApiKey',
+    'openrouterApiKey',
     'defaultAspectRatio',
     'defaultSubtitlePreset',
     'preferredTranscriptionEngine',
@@ -6790,24 +6844,38 @@ Setiap hook harus memuat:
     'youtubeProxyUrl',
     'hasGroqApiKey',
     'hasGeminiApiKey',
+    'hasOpenrouterApiKey',
     'groqApiKeyMasked',
     'geminiApiKeyMasked',
+    'openrouterApiKeyMasked',
+    'freeOnlyAiMode',
+    'preferredAiProvider',
+    'customAiEndpoint',
   ]);
 
   app.get('/api/settings', requireAuth, (_req, res) => {
+    syncAIProviders();
     const groqKey = getResolvedGroqApiKey();
     const geminiKey = getResolvedGeminiApiKey();
+    const openrouterKey = getResolvedOpenRouterApiKey();
     const safeSettings: any = {
       ...db.settings,
       groqApiKey: maskApiKey(groqKey),
       geminiApiKey: maskApiKey(geminiKey),
+      openrouterApiKey: maskApiKey(openrouterKey),
       hasGroqApiKey: Boolean(groqKey && groqKey !== 'MY_GROQ_API_KEY'),
       hasGeminiApiKey: Boolean(geminiKey && geminiKey !== 'MY_GEMINI_API_KEY'),
+      hasOpenrouterApiKey: Boolean(openrouterKey),
       groqApiKeyMasked: maskApiKey(groqKey),
       geminiApiKeyMasked: maskApiKey(geminiKey),
+      openrouterApiKeyMasked: maskApiKey(openrouterKey),
+      freeOnlyAiMode: db.settings.freeOnlyAiMode ?? true,
+      preferredAiProvider: db.settings.preferredAiProvider || 'groq',
+      customAiEndpoint: db.settings.customAiEndpoint || '',
     };
     delete safeSettings.groqApiKeyEnc;
     delete safeSettings.geminiApiKeyEnc;
+    delete safeSettings.openrouterApiKeyEnc;
     res.json(safeSettings);
   });
 
@@ -6841,6 +6909,9 @@ Setiap hook harus memuat:
     if (body.defaultSubtitlePreset !== undefined && !SUBTITLE_PRESETS[body.defaultSubtitlePreset as SubtitlePresetId]) {
       return res.status(400).json({ error: 'Preset subtitle tidak ditemukan.' });
     }
+    if (body.preferredAiProvider !== undefined && !['groq', 'openrouter', 'gemini', 'custom'].includes(body.preferredAiProvider)) {
+      return res.status(400).json({ error: 'preferredAiProvider tidak valid. Pilihan: groq, openrouter, gemini, custom.' });
+    }
 
     if (body.pythonBackendUrl !== undefined) {
       const targetPyUrl = String(body.pythonBackendUrl || '').trim();
@@ -6852,7 +6923,18 @@ Setiap hook harus memuat:
       }
     }
 
-    const { groqApiKey, geminiApiKey, hasGroqApiKey, hasGeminiApiKey, groqApiKeyMasked, geminiApiKeyMasked, ...otherSettings } = body;
+    const {
+      groqApiKey,
+      geminiApiKey,
+      openrouterApiKey,
+      hasGroqApiKey,
+      hasGeminiApiKey,
+      hasOpenrouterApiKey,
+      groqApiKeyMasked,
+      geminiApiKeyMasked,
+      openrouterApiKeyMasked,
+      ...otherSettings
+    } = body;
     db.settings = { ...db.settings, ...otherSettings };
 
     if (typeof groqApiKey === 'string') {
@@ -6877,26 +6959,169 @@ Setiap hook harus memuat:
       }
     }
 
+    if (typeof openrouterApiKey === 'string') {
+      const trimmed = openrouterApiKey.trim();
+      if (trimmed && !trimmed.includes('••••')) {
+        db.settings.openrouterApiKeyEnc = encryptSecret(trimmed);
+        process.env.OPENROUTER_API_KEY = trimmed;
+      } else if (!trimmed) {
+        db.settings.openrouterApiKeyEnc = undefined;
+        delete process.env.OPENROUTER_API_KEY;
+      }
+    }
+
     saveDb(db);
+    syncAIProviders();
 
     const groqKey = getResolvedGroqApiKey();
     const geminiKey = getResolvedGeminiApiKey();
+    const openrouterKey = getResolvedOpenRouterApiKey();
     const safeSettings: any = {
       ...db.settings,
       groqApiKey: maskApiKey(groqKey),
       geminiApiKey: maskApiKey(geminiKey),
+      openrouterApiKey: maskApiKey(openrouterKey),
       hasGroqApiKey: Boolean(groqKey && groqKey !== 'MY_GROQ_API_KEY'),
       hasGeminiApiKey: Boolean(geminiKey && geminiKey !== 'MY_GEMINI_API_KEY'),
+      hasOpenrouterApiKey: Boolean(openrouterKey),
       groqApiKeyMasked: maskApiKey(groqKey),
       geminiApiKeyMasked: maskApiKey(geminiKey),
+      openrouterApiKeyMasked: maskApiKey(openrouterKey),
+      freeOnlyAiMode: db.settings.freeOnlyAiMode ?? true,
+      preferredAiProvider: db.settings.preferredAiProvider || 'groq',
+      customAiEndpoint: db.settings.customAiEndpoint || '',
     };
     delete safeSettings.groqApiKeyEnc;
     delete safeSettings.geminiApiKeyEnc;
+    delete safeSettings.openrouterApiKeyEnc;
     res.json(safeSettings);
   };
 
   app.put('/api/settings', requireAdmin, handleUpdateSettings);
   app.post('/api/settings', requireAdmin, handleUpdateSettings);
+
+  // AI Multi-Provider & Orchestrator Endpoints
+  app.get('/api/ai/models', requireAuth, (req, res) => {
+    syncAIProviders();
+    const freeOnlyQuery = req.query.freeOnly;
+    const freeOnly = freeOnlyQuery !== undefined ? freeOnlyQuery === 'true' : Boolean(db.settings.freeOnlyAiMode ?? true);
+    const models = aiRegistry.getAvailableModels(freeOnly);
+    res.json({
+      models,
+      freeOnly,
+      preferredProvider: db.settings.preferredAiProvider || 'groq',
+    });
+  });
+
+  app.post('/api/ai/test-connection', requireAuth, async (req, res) => {
+    syncAIProviders();
+    const providerId = req.body?.providerId || req.body?.provider;
+    const { model, apiKey, customEndpoint } = req.body || {};
+    if (!providerId) {
+      return res.status(400).json({ error: 'providerId wajib diisi.' });
+    }
+    let keyToTest = typeof apiKey === 'string' ? apiKey.trim() : '';
+    if (!keyToTest || keyToTest.includes('••••')) {
+      if (providerId === 'groq') keyToTest = getResolvedGroqApiKey();
+      else if (providerId === 'gemini') keyToTest = getResolvedGeminiApiKey();
+      else if (providerId === 'openrouter') keyToTest = getResolvedOpenRouterApiKey();
+    }
+    const result = await aiRegistry.testConnection(providerId, {
+      apiKey: keyToTest,
+      model,
+      customEndpoint: customEndpoint || db.settings.customAiEndpoint,
+    });
+    res.json(result);
+  });
+
+  app.post('/api/orchestrator/plan', requireAuth, async (req, res) => {
+    syncAIProviders();
+    const { projectId, clipId, prompt, freeOnly, preferredProvider } = req.body || {};
+    if (!projectId || !prompt || typeof prompt !== 'string' || !prompt.trim()) {
+      return res.status(400).json({ error: 'projectId dan prompt instruksi wajib diisi.' });
+    }
+    const user = (req as any).user as AuthUser;
+    const auth = getAuthorizedProject(projectId, user);
+    if (auth.error || !auth.project) {
+      return res.status(auth.status).json({ error: auth.error });
+    }
+    const proj = auth.project;
+    const clip = proj.clips.find((c) => c.id === (clipId || proj.activeClipId)) || proj.clips[0];
+    const brief = proj.campaignBriefSnapshot?.brief || db.campaignBriefs?.find((b) => b.id === proj.campaignBriefId);
+
+    const effectiveFreeOnly = freeOnly !== undefined ? Boolean(freeOnly) : Boolean(db.settings.freeOnlyAiMode ?? true);
+    const effectiveProvider = preferredProvider || db.settings.preferredAiProvider || 'groq';
+
+    try {
+      const plan = await createOrchestratorPlan({
+        prompt: prompt.trim(),
+        project: proj,
+        activeClip: clip,
+        brief,
+        preferredProvider: effectiveProvider,
+        freeOnly: effectiveFreeOnly,
+        registry: aiRegistry,
+      });
+      res.json({ plan });
+    } catch (err: any) {
+      logger.error('Error in createOrchestratorPlan endpoint:', err);
+      res.status(500).json({ error: `Gagal menyusun Orchestrator Plan: ${sanitizeErrorMessage(err?.message)}` });
+    }
+  });
+
+  app.post('/api/orchestrator/execute', requireAuth, async (req, res) => {
+    syncAIProviders();
+    const { projectId, plan, approvedActionIds } = req.body || {};
+    if (!projectId || !plan) {
+      return res.status(400).json({ error: 'projectId dan plan terstruktur wajib disertakan.' });
+    }
+    const user = (req as any).user as AuthUser;
+    const auth = getAuthorizedProject(projectId, user);
+    if (auth.error || !auth.project) {
+      return res.status(auth.status).json({ error: auth.error });
+    }
+    const proj = auth.project;
+    const projIndex = db.projects.findIndex((p) => p.id === proj.id);
+    const brief = proj.campaignBriefSnapshot?.brief || db.campaignBriefs?.find((b) => b.id === proj.campaignBriefId);
+
+    try {
+      const execResult = await executeOrchestratorPlan({
+        project: proj,
+        plan: plan as OrchestratorPlan,
+        approvedActionIds: Array.isArray(approvedActionIds) ? approvedActionIds : undefined,
+        brief,
+        userId: user.id,
+        renderClipFn: async (clipId: string) => {
+          const targetClip = proj.clips.find((c) => c.id === clipId);
+          if (!targetClip) throw new Error('Klip target render tidak ditemukan.');
+          const blocked = prepareManualRender(proj);
+          if (blocked) throw new Error(blocked);
+          await renderProjectClip(proj, targetClip, {
+            outputFilename: outputFilenameFor(proj, targetClip),
+            onUpdate: () => broadcastProjectUpdate(proj),
+          });
+          syncManifestEntry(proj, targetClip);
+          proj.activeClipId = targetClip.id;
+          proj.updatedAt = new Date().toISOString();
+        },
+      });
+
+      if (projIndex !== -1) {
+        db.projects[projIndex] = execResult.updatedProject;
+        saveDb(db);
+        broadcastProjectUpdate(db.projects[projIndex]);
+      }
+
+      res.json({
+        success: true,
+        appliedActions: execResult.appliedActions,
+        project: signProjectUrls(execResult.updatedProject, user.id),
+      });
+    } catch (err: any) {
+      logger.error('Error in executeOrchestratorPlan endpoint:', err);
+      res.status(500).json({ error: `Gagal mengeksekusi Orchestrator Plan: ${sanitizeErrorMessage(err?.message)}` });
+    }
+  });
 
   app.post('/api/cleanup', requireAdmin, (req, res) => {
     const clearCache = Boolean(req.body?.clearTranscriptCache);

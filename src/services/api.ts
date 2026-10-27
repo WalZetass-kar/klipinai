@@ -1382,6 +1382,63 @@ export class ApiClient {
     if (!res.ok) throw new Error(data.error || 'Gagal menautkan campaign brief');
     return data;
   }
+
+  // --- AI Multi-Provider & Orchestrator API Methods ---
+
+  async getAIModels(freeOnly = false): Promise<{ models: import('../types').AIModelInfo[]; freeOnly: boolean }> {
+    const res = await this.authFetch(`${this.baseUrl}/api/ai/models?freeOnly=${freeOnly}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal memuat katalog model AI');
+    return data;
+  }
+
+  async testAIConnection(payload: {
+    provider: string;
+    apiKey?: string;
+    baseUrl?: string;
+    model?: string;
+  }): Promise<{ success: boolean; latencyMs: number; message: string; modelUsed: string }> {
+    const res = await this.authFetch(`${this.baseUrl}/api/ai/test-connection`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal menguji koneksi AI provider');
+    return data;
+  }
+
+  async createOrchestratorPlan(payload: {
+    projectId: string;
+    clipId?: string;
+    prompt: string;
+    freeOnly?: boolean;
+    preferredProvider?: string;
+  }): Promise<import('../types').OrchestratorPlan> {
+    const res = await this.authFetch(`${this.baseUrl}/api/orchestrator/plan`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal menyusun rencana AI Orchestrator');
+    return data.plan;
+  }
+
+  async executeOrchestratorPlan(payload: {
+    projectId: string;
+    plan: import('../types').OrchestratorPlan;
+    approvedActionIds?: string[];
+  }): Promise<{ project: Project; executionLogs: any[]; appliedActions?: any[] }> {
+    const res = await this.authFetch(`${this.baseUrl}/api/orchestrator/execute`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal mengeksekusi rencana AI Orchestrator');
+    return data;
+  }
 }
 
 export type CampaignCaptionPlatform = 'tiktok' | 'instagram' | 'youtube' | 'threads';
